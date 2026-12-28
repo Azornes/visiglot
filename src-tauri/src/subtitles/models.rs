@@ -543,6 +543,10 @@ pub struct TtsGenerationPhaseEvent {
     pub progress: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vram_info: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_loaded: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

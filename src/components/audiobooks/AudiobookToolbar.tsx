@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import {
+  Activity,
   BookOpen,
   ClipboardPaste,
+  Clock,
   Download,
   FilePlus2,
   FolderOpen,
   Library,
+  Loader2,
   Pause,
   Play,
   Redo2,
@@ -22,12 +25,21 @@ import {
 import { ProgressBar } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import type { ActiveTtsLicenseInfo } from '../../utils/modelCenter';
-import type { AudiobookProject } from '../../types';
+import type { AudiobookGenerationPhaseEvent, AudiobookProject } from '../../types';
 import {
   formatAudiobookDuration,
   type AudiobookQaSummary,
   type AudiobookStats,
 } from '../../services/audiobookHelpers';
+import {
+  formatCompactDuration,
+  type DubbingProgressStats,
+} from '../../services/dubbingQueue';
+import {
+  getModelBadgeColorVar,
+  getPhaseToneColorVar,
+  resolveTtsPhaseDisplay,
+} from '../../services/ttsPhaseDisplay';
 
 export interface AudiobookToolbarProps {
   project: AudiobookProject | null;
@@ -41,7 +53,9 @@ export interface AudiobookToolbarProps {
   isPaused: boolean;
   queueCompleted: number;
   queueTotal: number;
-  phaseMessage: string | null;
+  phaseEvent?: AudiobookGenerationPhaseEvent | null;
+  phaseMessage?: string | null;
+  progressStats?: DubbingProgressStats | null;
   sidebarMode: 'chapters' | 'library';
   onToggleSidebarMode: (mode: 'chapters' | 'library') => void;
   onImportFile: () => void;
@@ -78,7 +92,9 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
   isPaused,
   queueCompleted,
   queueTotal,
-  phaseMessage,
+  phaseEvent = null,
+  phaseMessage = null,
+  progressStats = null,
   sidebarMode,
   onToggleSidebarMode,
   onImportFile,
@@ -106,6 +122,13 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
 
   const queuePct = queueTotal > 0 ? Math.round((queueCompleted / queueTotal) * 100) : 0;
+  const phaseDisplay = resolveTtsPhaseDisplay(
+    phaseEvent ?? (phaseMessage ? { phase: 'synthesizing', message: phaseMessage } : null),
+    t,
+    t('audiobooks.statusProcessing', { defaultValue: 'Generating...' })
+  );
+  const badgeColor = getModelBadgeColorVar(phaseDisplay.modelBadge);
+  const toneColor = getPhaseToneColorVar(phaseDisplay.tone);
 
   return (
     <header className="shrink-0 border-b border-[var(--border)] bg-[var(--panel)] px-3 py-2 flex flex-col gap-2">
@@ -461,20 +484,145 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
               </span>
             </button>
           )}
-          {isGenerating && (
-            <div className="flex items-center gap-2 flex-1 min-w-[180px] max-w-[360px]">
-              <div className="flex-1">
-                <ProgressBar percent={queuePct} />
-              </div>
-              <span className="text-[10px] tabular-nums text-[var(--fg)]">
-                {queueCompleted}/{queueTotal} ({queuePct}%)
+        </div>
+      )}
+
+      {/* Full-width live generation & model-loading progress strip */}
+      {project && isGenerating && (
+        <div
+          data-testid="audiobook-progress-panel"
+          className="flex flex-col gap-1.5 bg-[var(--control-bg)]/70 border border-[var(--border)] rounded-md p-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="font-medium text-[var(--fg-heading)] flex items-center gap-1.5 min-w-0">
+                {isPaused ? (
+                  <Pause size={12} className="text-[var(--c-new)] shrink-0" />
+                ) : phaseDisplay.modelBadge === 'loading' || phaseDisplay.modelBadge === 'starting' ? (
+                  <Loader2
+                    size={12}
+                    className="animate-spin shrink-0"
+                    style={{ color: toneColor }}
+                  />
+                ) : (
+                  <Activity
+                    size={12}
+                    className="animate-pulse shrink-0"
+                    style={{ color: toneColor }}
+                  />
+                )}
+                <span className="truncate">
+                  {isPaused
+                    ? t('subtitles.dubbingPausedLabel', { defaultValue: 'Paused' })
+                    : phaseDisplay.label}
+                </span>
               </span>
-              {phaseMessage && (
-                <span className="text-[10px] truncate max-w-[140px] text-[var(--c-processing)]">
-                  {phaseMessage}
+
+              {phaseDisplay.modelBadgeLabel && !isPaused && (
+                <span
+                  data-testid="audiobook-model-status-badge"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[10px] font-medium shrink-0"
+                  style={{
+                    color: badgeColor,
+                    borderColor: `color-mix(in srgb, ${badgeColor} 45%, transparent)`,
+                    backgroundColor: `color-mix(in srgb, ${badgeColor} 12%, transparent)`,
+                  }}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${phaseDisplay.modelBadge !== 'loaded' ? 'animate-pulse' : ''}`}
+                    style={{ backgroundColor: badgeColor }}
+                  />
+                  <span>{phaseDisplay.modelBadgeLabel}</span>
                 </span>
               )}
             </div>
+
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[var(--fg-dim)] shrink-0 tabular-nums">
+              <span>
+                <strong className="text-[var(--fg-heading)]">
+                  {queueCompleted}/{queueTotal}
+                </strong>
+              </span>
+              {progressStats && (
+                <span>
+                  {t('subtitles.dubbingEtaElapsed', {
+                    time: formatCompactDuration(progressStats.elapsedMs),
+                  })}
+                </span>
+              )}
+              {progressStats &&
+                (progressStats.remainingMs !== null ? (
+                  <>
+                    <span
+                      className="text-[var(--fg)] font-semibold"
+                      title={
+                        progressStats.avgWordsPerSec !== null &&
+                        progressStats.remainingWords !== null
+                          ? t('subtitles.dubbingEtaWordsRate', {
+                              wps: progressStats.avgWordsPerSec.toFixed(1),
+                              rem: progressStats.remainingWords,
+                            })
+                          : undefined
+                      }
+                    >
+                      {t('subtitles.dubbingEtaRemaining', {
+                        time: formatCompactDuration(progressStats.remainingMs),
+                      })}
+                    </span>
+                    {progressStats.estimatedFinishAtMs !== null && (
+                      <span className="inline-flex items-center gap-1 text-[var(--accent)] font-semibold">
+                        <Clock size={11} />
+                        <span>
+                          {t('subtitles.dubbingEtaFinish', {
+                            time: new Date(progressStats.estimatedFinishAtMs).toLocaleTimeString(
+                              [],
+                              { hour: '2-digit', minute: '2-digit' }
+                            ),
+                          })}
+                        </span>
+                      </span>
+                    )}
+                    {progressStats.avgSecPerItem !== null && (
+                      <span className="opacity-80">
+                        ({t('subtitles.dubbingEtaRate', {
+                          sec: progressStats.avgSecPerItem.toFixed(1),
+                        })}
+                        {progressStats.avgWordsPerSec !== null
+                          ? ` · ${progressStats.avgWordsPerSec.toFixed(1)} w/s`
+                          : ''}
+                        )
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span>{t('subtitles.dubbingEtaCalculating')}</span>
+                ))}
+              <span className="text-[var(--fg-heading)] font-semibold">{queuePct}%</span>
+            </div>
+          </div>
+
+          {!isPaused && (phaseDisplay.isIndeterminateLoad || phaseDisplay.modelLoadPct !== null) ? (
+            <div className="space-y-1">
+              <div className="w-full h-1.5 bg-[var(--panel)] rounded-full overflow-hidden border border-[var(--border)]">
+                {phaseDisplay.modelLoadPct !== null ? (
+                  <div
+                    className="h-full transition-all duration-200"
+                    style={{
+                      width: `${phaseDisplay.modelLoadPct}%`,
+                      backgroundColor: toneColor,
+                    }}
+                  />
+                ) : (
+                  <div
+                    className="h-full w-2/5 rounded-full animate-pulse"
+                    style={{ backgroundColor: toneColor }}
+                  />
+                )}
+              </div>
+              <ProgressBar percent={queuePct} variant="bar" />
+            </div>
+          ) : (
+            <ProgressBar percent={queuePct} variant="bar" />
           )}
         </div>
       )}

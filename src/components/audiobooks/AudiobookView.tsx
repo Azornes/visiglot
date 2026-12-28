@@ -46,6 +46,10 @@ import { AudiobookMiniPlayer } from './AudiobookMiniPlayer';
 import { useAudiobookQueue } from './useAudiobookQueue';
 import { useAudiobookLibrary } from './useAudiobookLibrary';
 import { useAudiobookPlayback } from './useAudiobookPlayback';
+import {
+  getPhaseToneColorVar,
+  resolveTtsPhaseDisplay,
+} from '../../services/ttsPhaseDisplay';
 
 export interface AudiobookViewProps {
   settings: AppSettings;
@@ -349,7 +353,9 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     queueCompleted,
     queueTotal,
     activeGeneratingSegmentId,
+    phaseEvent,
     phaseMessage,
+    progressStats,
     handleGenerateMissing,
     handleGenerateFailed,
     handleGenerateChapter,
@@ -549,6 +555,16 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     [settings.tts.active_provider, settings.tts.model]
   );
 
+  const activePhaseDisplay = useMemo(
+    () =>
+      resolveTtsPhaseDisplay(
+        phaseEvent,
+        t,
+        t('audiobooks.statusProcessing', { defaultValue: 'Generating...' })
+      ),
+    [phaseEvent, t]
+  );
+
   return (
     <div
       ref={dropRef}
@@ -575,7 +591,9 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         isPaused={isPaused}
         queueCompleted={queueCompleted}
         queueTotal={queueTotal}
+        phaseEvent={phaseEvent}
         phaseMessage={phaseMessage}
+        progressStats={progressStats}
         sidebarMode={sidebarMode}
         onToggleSidebarMode={setSidebarMode}
         onImportFile={() => void handleImportFile()}
@@ -740,6 +758,10 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
             externalFilter={workspacePreset === 'qa' ? 'flagged' : undefined}
             playingSegmentId={playback.playingSegmentId}
             activeGeneratingSegmentId={activeGeneratingSegmentId}
+            activePhaseLabel={activeGeneratingSegmentId ? activePhaseDisplay.compactLabel : null}
+            activePhaseToneColor={
+              activeGeneratingSegmentId ? getPhaseToneColorVar(activePhaseDisplay.tone) : null
+            }
             isGenerating={isGenerating}
             isPlayingChapter={playback.isContinuous}
             onUpdateSegment={handleUpdateSegment}

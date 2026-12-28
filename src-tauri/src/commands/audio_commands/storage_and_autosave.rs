@@ -73,6 +73,8 @@ pub(crate) async fn postprocess_generated_dub_audio(
             row: Some(row),
             message: "Converting and analyzing audio...",
             progress: Some(0.95),
+            model_loaded: None,
+            detail: None,
         },
     );
     let trim = trim_audio_silence.unwrap_or(false);
@@ -93,6 +95,8 @@ pub(crate) async fn postprocess_generated_dub_audio(
                 row: Some(row),
                 message: "Postprocessing completed",
                 progress: Some(1.0),
+                model_loaded: None,
+                detail: None,
             },
         );
     }

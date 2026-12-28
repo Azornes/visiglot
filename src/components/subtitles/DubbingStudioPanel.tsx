@@ -67,6 +67,11 @@ import { collectBatchAudioGroups } from '../../services/batchAlignment';
 import type { SubtitleQaIssue } from '../../services/subtitleQa';
 import { computeWordDiff } from '../../utils/wordDiff';
 import { getActiveDubbingText } from '../../utils/dubbingSettings';
+import {
+  getModelBadgeColorVar,
+  getPhaseToneColorVar,
+  resolveTtsPhaseDisplay,
+} from '../../services/ttsPhaseDisplay';
 import { DubbingTimingAssistantModal } from './DubbingTimingAssistantModal';
 import { DubbingQualityReviewModal } from './DubbingQualityReviewModal';
 import type { VideoExportInitialOptions } from './VideoExportMuxView';
@@ -289,6 +294,17 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
     () => resolveActiveTtsLicenseInfo(settings.tts.active_provider, settings.tts.model),
     [settings.tts.active_provider, settings.tts.model]
   );
+  const phaseDisplay = useMemo(
+    () =>
+      resolveTtsPhaseDisplay(
+        phaseEvent,
+        t,
+        t('subtitles.dubbingInProgress')
+      ),
+    [phaseEvent, t]
+  );
+  const modelBadgeColor = getModelBadgeColorVar(phaseDisplay.modelBadge);
+  const phaseToneColor = getPhaseToneColorVar(phaseDisplay.tone);
 
   // Export & Mix Tuning Controls (persisted in AppSettings.subtitles)
   const resolvedDubExport = resolveDubExportDefaults(settings.subtitles);
@@ -934,23 +950,53 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
       )}
 
       {(isDubbing || phaseEvent) && (
-        <div className="flex flex-col gap-1.5 bg-[var(--panel)] border border-[var(--border)] rounded-md p-2">
+        <div
+          data-testid="dubbing-progress-panel"
+          className="flex flex-col gap-1.5 bg-[var(--panel)] border border-[var(--border)] rounded-md p-2"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span className="font-medium text-[var(--fg-heading)] flex items-center gap-1.5 min-w-0">
-              {isPaused ? (
-                <Pause size={12} className="text-[var(--c-awaiting_permission)] shrink-0" />
-              ) : (
-                <Activity
-                  size={12}
-                  className={`text-[var(--c-processing)] shrink-0 ${isDubbing ? 'animate-pulse' : ''}`}
-                />
-              )}
-              <span className="truncate">
-                {isPaused
-                  ? t('subtitles.dubbingPausedLabel')
-                  : phaseEvent?.message || t('subtitles.dubbingInProgress')}
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="font-medium text-[var(--fg-heading)] flex items-center gap-1.5 min-w-0">
+                {isPaused ? (
+                  <Pause size={12} className="text-[var(--c-awaiting_permission)] shrink-0" />
+                ) : phaseDisplay.modelBadge === 'loading' || phaseDisplay.modelBadge === 'starting' ? (
+                  <Loader2
+                    size={12}
+                    className="animate-spin shrink-0"
+                    style={{ color: phaseToneColor }}
+                  />
+                ) : (
+                  <Activity
+                    size={12}
+                    className={`shrink-0 ${isDubbing ? 'animate-pulse' : ''}`}
+                    style={{ color: phaseToneColor }}
+                  />
+                )}
+                <span className="truncate">
+                  {isPaused
+                    ? t('subtitles.dubbingPausedLabel')
+                    : phaseDisplay.label}
+                </span>
               </span>
-            </span>
+
+              {phaseDisplay.modelBadgeLabel && !isPaused && (
+                <span
+                  data-testid="dubbing-model-status-badge"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[10px] font-medium shrink-0"
+                  style={{
+                    color: modelBadgeColor,
+                    borderColor: `color-mix(in srgb, ${modelBadgeColor} 45%, transparent)`,
+                    backgroundColor: `color-mix(in srgb, ${modelBadgeColor} 12%, transparent)`,
+                  }}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${phaseDisplay.modelBadge !== 'loaded' ? 'animate-pulse' : ''}`}
+                    style={{ backgroundColor: modelBadgeColor }}
+                  />
+                  <span>{phaseDisplay.modelBadgeLabel}</span>
+                </span>
+              )}
+            </div>
 
             <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[var(--fg-dim)] shrink-0">
               {dubStats && dubStats.total > 0 && (
@@ -1025,7 +1071,29 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
               </span>
             </div>
           </div>
-          <ProgressBar percent={dubProgressPct} variant="bar" />
+          {!isPaused && (phaseDisplay.isIndeterminateLoad || phaseDisplay.modelLoadPct !== null) ? (
+            <div className="space-y-1">
+              <div className="w-full h-1.5 bg-[var(--control-bg)] rounded-full overflow-hidden border border-[var(--border)]">
+                {phaseDisplay.modelLoadPct !== null ? (
+                  <div
+                    className="h-full transition-all duration-200"
+                    style={{
+                      width: `${phaseDisplay.modelLoadPct}%`,
+                      backgroundColor: phaseToneColor,
+                    }}
+                  />
+                ) : (
+                  <div
+                    className="h-full w-2/5 rounded-full animate-pulse"
+                    style={{ backgroundColor: phaseToneColor }}
+                  />
+                )}
+              </div>
+              <ProgressBar percent={dubProgressPct} variant="bar" />
+            </div>
+          ) : (
+            <ProgressBar percent={dubProgressPct} variant="bar" />
+          )}
         </div>
       )}
 

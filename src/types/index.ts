@@ -1596,6 +1596,17 @@ export interface TtsGenerationPhaseEvent {
   message: string;
   progress?: number | null;
   vramInfo?: string | null;
+  modelLoaded?: boolean | null;
+  detail?: string | null;
+}
+
+export interface AudioCppModelStatusEvent {
+  phase: string;
+  model: string;
+  progress?: number | null;
+  modelLoaded?: boolean | null;
+  message: string;
+  detail?: string | null;
 }
 
 export interface DubExportProgressEvent {
@@ -1906,6 +1917,10 @@ export interface AudiobookGenerationPhaseEvent {
   backend: string;
   message: string;
   progress?: number | null;
+  modelLoaded?: boolean | null;
+  detail?: string | null;
+  chunkIndex?: number | null;
+  chunkTotal?: number | null;
 }
 
 export interface AudiobookSfxCue {

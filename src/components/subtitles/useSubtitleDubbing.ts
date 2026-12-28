@@ -145,6 +145,7 @@ export function useSubtitleDubbing({
   // Subscribe to TTS backend progress phases
   useEffect(() => {
     let unlisten: (() => void) | null = null;
+    let unlistenModel: (() => void) | null = null;
     void api
       .onTtsGenerationPhase((event) => {
         setPhaseEvent(event);
@@ -155,8 +156,21 @@ export function useSubtitleDubbing({
       .catch(() => {
         // Ignore in non-event preview environments
       });
+    void api
+      .onAudioCppModelStatus((event) => {
+        if (event.phase === 'unloaded') {
+          setPhaseEvent((prev) => (prev ? { ...prev, modelLoaded: false } : prev));
+        }
+      })
+      .then((fn) => {
+        unlistenModel = fn;
+      })
+      .catch(() => {
+        // Ignore in non-event preview environments
+      });
     return () => {
       if (unlisten) unlisten();
+      if (unlistenModel) unlistenModel();
     };
   }, []);
 
@@ -377,6 +391,7 @@ export function useSubtitleDubbing({
       setIsPaused(false);
       setIsDubbing(true);
       setDubProgressPct(0);
+      setPhaseEvent(null);
 
       const isRemoteGemini = settings.tts.active_provider?.toLowerCase().includes('gemini');
       if (settings.ui?.commercial_safe_mode) {
@@ -503,6 +518,15 @@ export function useSubtitleDubbing({
       ) => {
         let current = baseEntry;
         if (autoVerifyAsr && current.audio_file) {
+          setPhaseEvent((prev) => ({
+            phase: 'verifying_asr',
+            model: prev?.model || settings.speech.runtime_model || 'asr',
+            voice: current.voice_name ?? prev?.voice ?? null,
+            backend: prev?.backend || settings.speech.active_provider || 'whisper',
+            row: rowIdx,
+            message: 'Verifying audio with ASR…',
+            modelLoaded: prev?.modelLoaded ?? null,
+          }));
           try {
             current = await verifyEntryWithAsr(current, workingEntries);
           } catch (asrErr) {
@@ -511,6 +535,15 @@ export function useSubtitleDubbing({
         }
         const refPath = (current.reference_audio_path || settings.tts.reference_audio_path || '').trim();
         if (autoVerifySpeaker && refPath && current.audio_file) {
+          setPhaseEvent((prev) => ({
+            phase: 'verifying_speaker',
+            model: prev?.model || 'wespeaker-resnet34-lm',
+            voice: current.voice_name ?? prev?.voice ?? null,
+            backend: prev?.backend || 'audiocpp',
+            row: rowIdx,
+            message: 'Checking voice similarity…',
+            modelLoaded: prev?.modelLoaded ?? null,
+          }));
           try {
             const simRes = await api.computeSpeakerSimilarityAudiocpp(
               refPath,
@@ -670,6 +703,7 @@ export function useSubtitleDubbing({
         runTimingRef.current = null;
         setIsDubbing(false);
         setIsPaused(false);
+        setPhaseEvent((prev) => (prev?.phase === 'failed' ? prev : null));
         clearGlobalTask('dubbing-queue');
         if (settings.tts.auto_release_models ?? true) {
           const provider = settings.tts.active_provider;

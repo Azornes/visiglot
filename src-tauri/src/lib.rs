@@ -922,6 +922,65 @@ pub fn run() {
                     settings.tts.audiocpp_max_loaded_models,
                     settings.tts.audiocpp_idle_unload_sec,
                 );
+                let telemetry_app = app.handle().clone();
+                ac.telemetry().set_listener(Arc::new(move |update| {
+                    let _ = telemetry_app.emit(
+                        "audiocpp-model-status",
+                        serde_json::json!({
+                            "phase": update.phase,
+                            "model": update.model,
+                            "progress": update.progress,
+                            "modelLoaded": update.model_loaded,
+                            "message": update.message,
+                            "detail": update.detail,
+                        }),
+                    );
+                    if let Some(ctx) = update.context {
+                        match ctx.target {
+                            audiocpp::AudioCppTarget::Audiobook {
+                                project_id,
+                                chapter_id,
+                                segment_id,
+                            } => {
+                                let _ = telemetry_app.emit(
+                                    "audiobook-generation-phase",
+                                    audiobooks::models::AudiobookGenerationPhaseEvent {
+                                        project_id,
+                                        chapter_id,
+                                        segment_id,
+                                        phase: update.phase,
+                                        model: ctx.model,
+                                        voice: ctx.voice,
+                                        backend: ctx.backend,
+                                        message: update.message,
+                                        progress: update.progress,
+                                        model_loaded: update.model_loaded,
+                                        detail: update.detail,
+                                        chunk_index: None,
+                                        chunk_total: None,
+                                    },
+                                );
+                            }
+                            audiocpp::AudioCppTarget::Dubbing { row } => {
+                                let _ = telemetry_app.emit(
+                                    "tts-generation-phase",
+                                    subtitles::models::TtsGenerationPhaseEvent {
+                                        phase: update.phase,
+                                        model: ctx.model,
+                                        voice: ctx.voice,
+                                        backend: ctx.backend,
+                                        row: Some(row),
+                                        message: update.message,
+                                        progress: update.progress,
+                                        vram_info: None,
+                                        model_loaded: update.model_loaded,
+                                        detail: update.detail,
+                                    },
+                                );
+                            }
+                        }
+                    }
+                }));
             }
             app.manage(audiocpp_state);
             let audiocpp_setup_state = audiocpp::new_setup_state();

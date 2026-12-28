@@ -1318,6 +1318,7 @@ pub struct AudioCppSpawnOptions<'a> {
     pub device_id: Option<i32>,
     pub max_loaded_models: Option<u32>,
     pub idle_unload_ms: Option<u64>,
+    pub telemetry: Option<super::telemetry::AudioCppTelemetry>,
 }
 
 pub fn spawn_audiocpp_server_with_dirs_and_hf(
@@ -1334,6 +1335,7 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
         device_id,
         max_loaded_models,
         idle_unload_ms,
+        telemetry,
     } = opts;
     if let Some(vox_path) =
         resolve_audiocpp_tts_path_with_hf("voxcpm", "", search_dirs, hf_hub_root)
@@ -1413,21 +1415,37 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
         .map_err(|e| format!("Failed to spawn audio.cpp server process: {e}"))?;
 
     if let Some(stdout) = child.stdout.take() {
+        let tel = telemetry.clone();
         std::thread::spawn(move || {
             use std::io::{BufRead, BufReader};
             let reader = BufReader::new(stdout);
             for line in reader.lines().map_while(Result::ok) {
-                log::debug!("[audiocpp] {}", line);
+                let promote = tel.as_ref().is_some_and(|t| t.ingest_log_line(&line));
+                if promote {
+                    log::info!("[audiocpp] {}", line);
+                } else {
+                    log::debug!("[audiocpp] {}", line);
+                }
             }
         });
     }
 
     if let Some(stderr) = child.stderr.take() {
+        let tel = telemetry;
         std::thread::spawn(move || {
             use std::io::{BufRead, BufReader};
             let reader = BufReader::new(stderr);
             for line in reader.lines().map_while(Result::ok) {
-                log::info!("[audiocpp] {}", line);
+                if let Some(ref t) = tel {
+                    let promote = t.ingest_log_line(&line);
+                    if promote {
+                        log::info!("[audiocpp] {}", line);
+                    } else {
+                        log::debug!("[audiocpp] {}", line);
+                    }
+                } else {
+                    log::info!("[audiocpp] {}", line);
+                }
             }
         });
     }

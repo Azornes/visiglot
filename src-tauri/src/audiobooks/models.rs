@@ -356,6 +356,14 @@ pub struct AudiobookGenerationPhaseEvent {
     pub backend: String,
     pub message: String,
     pub progress: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_loaded: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chunk_index: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chunk_total: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

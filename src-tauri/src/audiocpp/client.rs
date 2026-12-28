@@ -203,6 +203,24 @@ pub struct NamedAudioOutput {
     pub wav_bytes: Vec<u8>,
 }
 
+/// Parses `GET /v1/models` JSON payloads (`{"data":[...]}`, `{"models":[...]}`, or `[...]`)
+/// and returns the `"loaded"` boolean for the requested `model_id` when present.
+pub(crate) fn parse_models_loaded_flag(json_body: &str, model_id: &str) -> Option<bool> {
+    let parsed: serde_json::Value = serde_json::from_str(json_body).ok()?;
+    let list = parsed
+        .as_array()
+        .or_else(|| parsed.get("data").and_then(|v| v.as_array()))
+        .or_else(|| parsed.get("models").and_then(|v| v.as_array()))?;
+    let needle = model_id.trim();
+    for item in list {
+        let id = item.get("id").and_then(|v| v.as_str()).map(str::trim)?;
+        if id.eq_ignore_ascii_case(needle) {
+            return item.get("loaded").and_then(|v| v.as_bool());
+        }
+    }
+    None
+}
+
 pub(crate) fn build_audio_task_payload(model_id: &str, wav_bytes: &[u8]) -> serde_json::Value {
     use base64::{Engine as _, engine::general_purpose};
     json!({
@@ -292,6 +310,24 @@ impl AudioCppClient {
 
     pub fn base_url(&self) -> String {
         format!("http://127.0.0.1:{}", self.port)
+    }
+
+    /// Checks `GET /v1/models` with a short local timeout to determine whether `model_id`
+    /// is already resident in memory (`Some(true)`), lazy-unloaded (`Some(false)`), or unknown (`None`).
+    pub async fn is_model_loaded(&self, model_id: &str) -> Option<bool> {
+        let url = format!("{}/v1/models", self.base_url());
+        let resp = self
+            .client
+            .get(&url)
+            .timeout(Duration::from_millis(600))
+            .send()
+            .await
+            .ok()?;
+        if !resp.status().is_success() {
+            return None;
+        }
+        let body = resp.text().await.ok()?;
+        parse_models_loaded_flag(&body, model_id)
     }
 
     pub async fn synthesize(
@@ -989,5 +1025,19 @@ mod tests {
         assert_eq!(emb.len(), 2);
         assert!((emb[0] - 0.6).abs() < 1e-5);
         assert!((emb[1] - 0.8).abs() < 1e-5);
+    }
+
+    #[test]
+    fn parse_models_loaded_flag_supports_openai_and_array_shapes() {
+        let openai = r#"{"data":[{"id":"drama-3","loaded":true},{"id":"voxcpm","loaded":false}]}"#;
+        assert_eq!(super::parse_models_loaded_flag(openai, "drama-3"), Some(true));
+        assert_eq!(super::parse_models_loaded_flag(openai, "VOXCPM"), Some(false));
+        assert_eq!(super::parse_models_loaded_flag(openai, "missing"), None);
+
+        let wrapped = r#"{"models":[{"id":"drama-3","loaded":false}]}"#;
+        assert_eq!(super::parse_models_loaded_flag(wrapped, "drama-3"), Some(false));
+
+        let bare = r#"[{"id":"qwen3-asr","loaded":true}]"#;
+        assert_eq!(super::parse_models_loaded_flag(bare, "qwen3-asr"), Some(true));
     }
 }

@@ -127,6 +127,8 @@ pub(crate) struct DubPhaseUpdate<'a> {
     pub row: Option<usize>,
     pub message: &'a str,
     pub progress: Option<f32>,
+    pub model_loaded: Option<bool>,
+    pub detail: Option<String>,
 }
 
 pub(crate) fn emit_dub_phase(app: &tauri::AppHandle, update: DubPhaseUpdate<'_>) {
@@ -140,6 +142,8 @@ pub(crate) fn emit_dub_phase(app: &tauri::AppHandle, update: DubPhaseUpdate<'_>)
         message: update.message.to_string(),
         progress: update.progress,
         vram_info: None,
+        model_loaded: update.model_loaded,
+        detail: update.detail,
     };
     if let Err(err) = app.emit("tts-generation-phase", &event) {
         log::debug!("Failed to emit tts-generation-phase: {err}");
@@ -197,7 +201,13 @@ fn resolve_dubbing_context(
                     tts_cfg.gemini_model.as_str()
                 }
             }
-            "audiocpp" => "drama-3",
+            "audiocpp" => {
+                if tts_cfg.model.trim().is_empty() {
+                    "drama-3"
+                } else {
+                    tts_cfg.model.as_str()
+                }
+            }
             other => other,
         })
         .to_string();
@@ -331,6 +341,8 @@ pub(crate) async fn generate_dubbing_for_entry(
             row: Some(entry.index),
             message: "Preparing synthesis...",
             progress: Some(0.1),
+            model_loaded: None,
+            detail: None,
         },
     );
 
@@ -356,30 +368,48 @@ pub(crate) async fn generate_dubbing_for_entry(
         emit_dub_phase(
             app,
             DubPhaseUpdate {
-                phase: "completed",
+                phase: "cached",
                 model: &model,
                 voice: Some(&voice),
                 backend: &backend,
                 row: Some(entry.index),
                 message: "Loaded cached audio",
                 progress: Some(1.0),
+                model_loaded: None,
+                detail: None,
             },
         );
         return Ok(entry);
     }
 
-    emit_dub_phase(
-        app,
-        DubPhaseUpdate {
-            phase: "synthesizing",
-            model: &model,
-            voice: Some(&voice),
-            backend: &backend,
-            row: Some(entry.index),
-            message: "Synthesizing audio...",
-            progress: Some(0.4),
-        },
-    );
+    let _audiocpp_ctx_guard = if backend == "audiocpp" {
+        audiocpp_backend.lock().ok().map(|server| {
+            server.telemetry().set_context(
+                crate::audiocpp::AudioCppActiveContext {
+                    model: model.clone(),
+                    voice: Some(voice.clone()),
+                    backend: backend.clone(),
+                    target: crate::audiocpp::AudioCppTarget::Dubbing { row: entry.index },
+                },
+            )
+        })
+    } else {
+        emit_dub_phase(
+            app,
+            DubPhaseUpdate {
+                phase: "synthesizing",
+                model: &model,
+                voice: Some(&voice),
+                backend: &backend,
+                row: Some(entry.index),
+                message: "Synthesizing audio...",
+                progress: Some(0.4),
+                model_loaded: None,
+                detail: None,
+            },
+        );
+        None
+    };
 
     let synthesis_opts = TtsSynthesisOptions {
         language: target_language.map(ToOwned::to_owned),
@@ -469,6 +499,8 @@ pub(crate) async fn generate_dubbing_for_entry(
         }
     };
 
+    drop(_audiocpp_ctx_guard);
+
     let audio = match result {
         Ok(data) => data,
         Err(err) => {
@@ -482,6 +514,8 @@ pub(crate) async fn generate_dubbing_for_entry(
                     row: Some(entry.index),
                     message: &format!("Generation failed: {err}"),
                     progress: None,
+                    model_loaded: None,
+                    detail: Some(err.clone()),
                 },
             );
             return Err(err);
@@ -514,6 +548,8 @@ pub(crate) async fn generate_dubbing_for_entry(
             row: Some(entry.index),
             message: "Encoding and analyzing audio...",
             progress: Some(0.8),
+            model_loaded: (backend == "audiocpp").then_some(true),
+            detail: None,
         },
     );
     convert_pcm_at_sample_rate(audio.bytes, audio.sample_rate, &output_path, PcmFormat::Mp3)
@@ -545,6 +581,8 @@ pub(crate) async fn generate_dubbing_for_entry(
             row: Some(entry.index),
             message: "Generation finished",
             progress: Some(1.0),
+            model_loaded: (backend == "audiocpp").then_some(true),
+            detail: None,
         },
     );
     Ok(entry)
@@ -610,6 +648,8 @@ pub(crate) async fn generate_dubbing_batch(
             row: None,
             message: &format!("Batch synthesizing {} subtitle rows...", entries.len()),
             progress: Some(0.3),
+            model_loaded: None,
+            detail: None,
         },
     );
 
@@ -690,6 +730,8 @@ pub(crate) async fn generate_dubbing_batch(
             row: None,
             message: "Batch synthesis completed",
             progress: Some(1.0),
+            model_loaded: None,
+            detail: None,
         },
     );
     Ok(updated)

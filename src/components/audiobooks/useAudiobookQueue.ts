@@ -5,7 +5,13 @@ import { useTranslation } from '../../i18n';
 import { logger } from '../../services/logger';
 import { resolveActiveTtsLicenseInfo } from '../../utils/modelCenter';
 import { clearGlobalTask, reportGlobalTask } from '../../services/globalTaskStore';
-import { createBoundedAsyncTaskQueue } from '../../services/dubbingQueue';
+import {
+  computeDubbingProgressStats,
+  createBoundedAsyncTaskQueue,
+  estimateSubtitleTextWeight,
+  type DubbingProgressStats,
+  type DubbingTimingSample,
+} from '../../services/dubbingQueue';
 import {
   AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS,
   buildAudiobookSpeakerSettings,
@@ -25,6 +31,7 @@ import {
 import type {
   AppSettings,
   AudiobookChapter,
+  AudiobookGenerationPhaseEvent,
   AudiobookProject,
   AudiobookSegment,
 } from '../../types';
@@ -53,18 +60,69 @@ export function useAudiobookQueue({
   const [queueCompleted, setQueueCompleted] = useState(0);
   const [queueTotal, setQueueTotal] = useState(0);
   const [activeGeneratingSegmentId, setActiveGeneratingSegmentId] = useState<string | null>(null);
-  const [phaseMessage, setPhaseMessage] = useState<string | null>(null);
+  const [phaseEvent, setPhaseEvent] = useState<AudiobookGenerationPhaseEvent | null>(null);
+  const [progressStats, setProgressStats] = useState<DubbingProgressStats | null>(null);
 
   const pauseRef = useRef(false);
   const cancelRef = useRef(false);
   const cooldownUntilRef = useRef(0);
+  const runTimingRef = useRef<{
+    startedAtMs: number;
+    pausedAccumMs: number;
+    pauseStartedAtMs: number | null;
+    lastItemAtMs: number;
+    emaMsPerItem: number | null;
+    completed: number;
+    total: number;
+    completedUnits: number;
+    totalUnits: number;
+    completedWords: number;
+    totalWords: number;
+    concurrency: number;
+    samples: DubbingTimingSample[];
+  } | null>(null);
+
+  const refreshProgressStats = useCallback((nowMs: number = Date.now()) => {
+    const timing = runTimingRef.current;
+    if (!timing) return;
+    const ongoingPauseMs =
+      timing.pauseStartedAtMs !== null ? Math.max(0, nowMs - timing.pauseStartedAtMs) : 0;
+    const activeElapsedMs = Math.max(
+      0,
+      nowMs - timing.startedAtMs - timing.pausedAccumMs - ongoingPauseMs
+    );
+    setProgressStats(
+      computeDubbingProgressStats({
+        completed: timing.completed,
+        total: timing.total,
+        activeElapsedMs,
+        emaMsPerItem: timing.emaMsPerItem,
+        nowMs,
+        completedUnits: timing.completedUnits,
+        remainingUnits: Math.max(0, timing.totalUnits - timing.completedUnits),
+        completedWords: timing.completedWords,
+        remainingWords: Math.max(0, timing.totalWords - timing.completedWords),
+        samples: timing.samples,
+        concurrency: timing.concurrency,
+      })
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!isGenerating || isPaused) return;
+    const timer = window.setInterval(() => {
+      refreshProgressStats();
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isGenerating, isPaused, refreshProgressStats]);
 
   useEffect(() => {
     let unlistenGen: (() => void) | null = null;
+    let unlistenModel: (() => void) | null = null;
     void api
       .onAudiobookGenerationPhase((ev) => {
         if (projectRef.current && ev.projectId === projectRef.current.id) {
-          setPhaseMessage(ev.message);
+          setPhaseEvent(ev);
         }
       })
       .then((fn) => {
@@ -72,8 +130,22 @@ export function useAudiobookQueue({
       })
       .catch(() => {});
 
+    void api
+      .onAudioCppModelStatus((ev) => {
+        if (ev.phase === 'unloaded') {
+          setPhaseEvent((prev) =>
+            prev ? { ...prev, modelLoaded: false } : prev
+          );
+        }
+      })
+      .then((fn) => {
+        unlistenModel = fn;
+      })
+      .catch(() => {});
+
     return () => {
       unlistenGen?.();
+      unlistenModel?.();
     };
   }, [projectRef]);
 
@@ -149,13 +221,59 @@ export function useAudiobookQueue({
         : 1;
       const taskQueue = createBoundedAsyncTaskQueue(concurrency);
 
+      const targetWeights = new Map<string, { units: number; words: number }>();
+      let totalUnits = 0;
+      let totalWords = 0;
+      for (const target of targets) {
+        const ch = current.chapters.find((c) => c.id === target.chapterId);
+        const seg = ch?.segments.find((s) => s.id === target.segmentId);
+        const w = estimateSubtitleTextWeight(seg ? (seg.spokenTextOverride?.trim() || seg.text) : '');
+        targetWeights.set(`${target.chapterId}:${target.segmentId}`, {
+          units: w.units,
+          words: w.words,
+        });
+        totalUnits += w.units;
+        totalWords += w.words;
+      }
+
+      const nowStart = Date.now();
+      runTimingRef.current = {
+        startedAtMs: nowStart,
+        pausedAccumMs: 0,
+        pauseStartedAtMs: null,
+        lastItemAtMs: nowStart,
+        emaMsPerItem: null,
+        completed: 0,
+        total: targets.length,
+        completedUnits: 0,
+        totalUnits,
+        completedWords: 0,
+        totalWords,
+        concurrency,
+        samples: [],
+      };
+      setProgressStats(
+        computeDubbingProgressStats({
+          completed: 0,
+          total: targets.length,
+          activeElapsedMs: 0,
+          emaMsPerItem: null,
+          nowMs: nowStart,
+          completedUnits: 0,
+          remainingUnits: totalUnits,
+          completedWords: 0,
+          remainingWords: totalWords,
+          concurrency,
+        })
+      );
+
       pauseRef.current = false;
       cancelRef.current = false;
       setIsGenerating(true);
       setIsPaused(false);
       setQueueCompleted(0);
       setQueueTotal(targets.length);
-      setPhaseMessage(null);
+      setPhaseEvent(null);
       reportGlobalTask({
         id: 'audiobook-queue',
         label: current.metadata.title || 'Audiobook',
@@ -191,7 +309,23 @@ export function useAudiobookQueue({
           (settings.llm?.api_key || '').trim() ||
           null;
 
+        const itemStartMs = Date.now();
         setActiveGeneratingSegmentId(seg.id);
+        setPhaseEvent((prev) => ({
+          projectId: latestProject.id,
+          chapterId: ch.id,
+          segmentId: seg.id,
+          phase: 'starting',
+          model: resolved.model,
+          voice: resolved.voice,
+          backend: resolved.backend,
+          message: 'Preparing synthesis...',
+          progress: 0.05,
+          modelLoaded:
+            resolved.backend === 'audiocpp' && prev?.backend === 'audiocpp'
+              ? prev.modelLoaded ?? null
+              : null,
+        }));
         commitProject((prev) => ({
           ...prev,
           chapters: prev.chapters.map((c) =>
@@ -224,6 +358,16 @@ export function useAudiobookQueue({
         ): Promise<AudiobookSegment> => {
           const refPath = resolved.referenceAudioPath?.trim();
           if (!autoVerifySpeaker || !refPath || !generated.audioFile) return generated;
+          setPhaseEvent((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  phase: 'verifying_speaker',
+                  message: 'Checking voice similarity…',
+                  progress: 0.92,
+                }
+              : prev
+          );
           try {
             const simRes = await api.computeSpeakerSimilarityAudiocpp(
               refPath,
@@ -248,6 +392,16 @@ export function useAudiobookQueue({
           generated: AudiobookSegment
         ): Promise<AudiobookSegment> => {
           if (!autoVerifyAsr || !generated.audioFile) return generated;
+          setPhaseEvent((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  phase: 'verifying_asr',
+                  message: 'Verifying audio with ASR…',
+                  progress: 0.88,
+                }
+              : prev
+          );
           try {
             const expectedText = (generated.spokenTextOverride?.trim() || generated.text).trim();
             const res = await api.verifyAudioWithWhisper({
@@ -440,6 +594,28 @@ export function useAudiobookQueue({
         }
 
         counters.completed += 1;
+        const nowMs = Date.now();
+        const timing = runTimingRef.current;
+        if (timing) {
+          const rawItemMs = Math.max(200, nowMs - timing.lastItemAtMs);
+          const singleItemMs = Math.max(150, nowMs - itemStartMs);
+          const w = targetWeights.get(`${target.chapterId}:${target.segmentId}`);
+          if (w) {
+            timing.completedUnits += w.units;
+            timing.completedWords += w.words;
+            timing.samples.push({ units: w.units, durationMs: singleItemMs });
+            if (timing.samples.length > 60) {
+              timing.samples.shift();
+            }
+          }
+          timing.lastItemAtMs = nowMs;
+          timing.completed = counters.completed;
+          timing.emaMsPerItem =
+            timing.emaMsPerItem === null
+              ? rawItemMs
+              : timing.emaMsPerItem * 0.75 + rawItemMs * 0.25;
+          refreshProgressStats(nowMs);
+        }
         setQueueCompleted(counters.completed);
         reportGlobalTask({
           id: 'audiobook-queue',
@@ -467,10 +643,12 @@ export function useAudiobookQueue({
 
       await Promise.all(targets.map((target) => taskQueue.enqueue(() => processTarget(target))));
 
+      refreshProgressStats();
+      runTimingRef.current = null;
       setActiveGeneratingSegmentId(null);
       setIsGenerating(false);
       setIsPaused(false);
-      setPhaseMessage(null);
+      setPhaseEvent(null);
       clearGlobalTask('audiobook-queue');
 
       if (cancelRef.current) {
@@ -496,7 +674,7 @@ export function useAudiobookQueue({
         );
       }
     },
-    [commitProject, notify, projectRef, settings, t]
+    [commitProject, notify, projectRef, refreshProgressStats, settings, t]
   );
 
   const handleGenerateMissing = useCallback(() => {
@@ -591,9 +769,22 @@ export function useAudiobookQueue({
   }, [projectRef, runGenerationQueue]);
 
   const togglePause = useCallback(() => {
-    pauseRef.current = !pauseRef.current;
-    setIsPaused(pauseRef.current);
-  }, []);
+    const nextPaused = !pauseRef.current;
+    pauseRef.current = nextPaused;
+    setIsPaused(nextPaused);
+    const timing = runTimingRef.current;
+    if (timing) {
+      const nowMs = Date.now();
+      if (nextPaused) {
+        timing.pauseStartedAtMs = nowMs;
+      } else if (timing.pauseStartedAtMs !== null) {
+        timing.pausedAccumMs += Math.max(0, nowMs - timing.pauseStartedAtMs);
+        timing.pauseStartedAtMs = null;
+        timing.lastItemAtMs = nowMs;
+      }
+      refreshProgressStats(nowMs);
+    }
+  }, [refreshProgressStats]);
 
   const cancelGeneration = useCallback(() => {
     cancelRef.current = true;
@@ -607,7 +798,9 @@ export function useAudiobookQueue({
     queueCompleted,
     queueTotal,
     activeGeneratingSegmentId,
-    phaseMessage,
+    phaseEvent,
+    phaseMessage: phaseEvent?.message ?? null,
+    progressStats,
     handleGenerateMissing,
     handleGenerateFailed,
     handleGenerateChapter,

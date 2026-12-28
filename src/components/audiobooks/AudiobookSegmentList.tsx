@@ -34,6 +34,8 @@ export interface AudiobookSegmentListProps {
   voiceProfiles: VoiceProfile[];
   playingSegmentId: string | null;
   activeGeneratingSegmentId: string | null;
+  activePhaseLabel?: string | null;
+  activePhaseToneColor?: string | null;
   isGenerating: boolean;
   isPlayingChapter?: boolean;
   onUpdateSegment: (segmentId: string, patch: Partial<AudiobookSegment>) => void;
@@ -67,6 +69,8 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   voiceProfiles,
   playingSegmentId,
   activeGeneratingSegmentId,
+  activePhaseLabel = null,
+  activePhaseToneColor = null,
   isGenerating,
   isPlayingChapter = false,
   onUpdateSegment,
@@ -294,9 +298,15 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                       #{fullIndex + 1}
                     </span>
                     {isBusy && (
-                      <span className="inline-flex items-center gap-1 text-[var(--c-processing)] font-medium">
+                      <span
+                        className="inline-flex items-center gap-1 font-medium"
+                        style={{ color: activePhaseToneColor || 'var(--c-processing)' }}
+                      >
                         <Loader2 size={11} className="animate-spin" />
-                        <span>{t('audiobooks.statusProcessing', { defaultValue: 'Generating...' })}</span>
+                        <span>
+                          {activePhaseLabel ||
+                            t('audiobooks.statusProcessing', { defaultValue: 'Generating...' })}
+                        </span>
                       </span>
                     )}
                     {!isBusy && ready && !isQualityWarn && (

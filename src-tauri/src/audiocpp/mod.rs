@@ -9,7 +9,13 @@ use serde_json::json;
 pub mod client;
 pub mod process;
 pub mod pth_converter;
+pub mod telemetry;
 pub mod text_matching;
+
+pub use telemetry::{
+    AudioCppActiveContext, AudioCppContextGuard, AudioCppPhaseListener, AudioCppPhaseUpdate,
+    AudioCppTarget, AudioCppTelemetry,
+};
 
 use crate::runtime_models::{
     ForcedAlignRequest, ForcedAlignResult, WhisperVerifyRequest, WhisperVerifyResult,
@@ -67,9 +73,14 @@ pub struct AudioCppServer {
     device_id: Option<i32>,
     max_loaded_models: Option<u32>,
     idle_unload_ms: Option<u64>,
+    telemetry: AudioCppTelemetry,
 }
 
 impl AudioCppServer {
+    pub fn telemetry(&self) -> AudioCppTelemetry {
+        self.telemetry.clone()
+    }
+
     pub fn set_paths(&mut self, app_data_dir: Option<PathBuf>, custom_models_dir: Option<PathBuf>) {
         self.app_data_dir = app_data_dir;
         self.custom_models_dir = custom_models_dir.filter(|p| !p.as_os_str().is_empty());
@@ -98,6 +109,7 @@ impl AudioCppServer {
             self.idle_unload_ms = Some(next_idle_ms);
             // Force clean restart on next call so updated VRAM limits take effect.
             self.active_process = None;
+            self.telemetry.clear_loaded_models();
         }
     }
 
@@ -135,6 +147,7 @@ impl AudioCppServer {
         if was_running {
             self.backend_type = None;
         }
+        self.telemetry.clear_loaded_models();
         was_running
     }
 
@@ -153,6 +166,22 @@ impl AudioCppServer {
         drama_model: Option<&str>,
         device_id: Option<i32>,
     ) -> Result<u16, String> {
+        let (port, _cold) = self.ensure_started_with_status(
+            backend,
+            cpu_expert_layers,
+            drama_model,
+            device_id,
+        )?;
+        Ok(port)
+    }
+
+    fn ensure_started_with_status(
+        &mut self,
+        backend: Option<&str>,
+        cpu_expert_layers: Option<u32>,
+        drama_model: Option<&str>,
+        device_id: Option<i32>,
+    ) -> Result<(u16, bool), String> {
         let requested_backend = backend.unwrap_or("cuda");
         let requested_expert_layers = cpu_expert_layers.map(|v| v.min(40));
         let requested_drama_model = drama_model
@@ -169,10 +198,19 @@ impl AudioCppServer {
             && (requested_drama_model.is_none() || self.drama_model == requested_drama_model)
             && (requested_device.is_none() || self.device_id == requested_device)
         {
-            return Ok(proc.port);
+            return Ok((proc.port, false));
         }
 
         self.active_process = None;
+        self.telemetry.clear_loaded_models();
+        self.telemetry.emit_phase(
+            "starting_server",
+            "",
+            None,
+            Some(false),
+            "Starting audio.cpp server...",
+            Some(requested_backend.to_string()),
+        );
 
         let binary_path = find_audiocpp_binary_with_app_data(self.app_data_dir.as_deref())?;
         let port = find_free_port()?;
@@ -194,6 +232,7 @@ impl AudioCppServer {
             device_id: effective_device,
             max_loaded_models: self.max_loaded_models,
             idle_unload_ms: self.idle_unload_ms,
+            telemetry: Some(self.telemetry.clone()),
         })?;
 
         block_on_current_thread(wait_for_server_healthy(port, Duration::from_secs(10)))??;
@@ -210,7 +249,7 @@ impl AudioCppServer {
             self.device_id = requested_device;
         }
 
-        Ok(port)
+        Ok((port, true))
     }
 
     pub fn synthesize_with_options(
@@ -220,7 +259,7 @@ impl AudioCppServer {
         speech_options: &AudioCppSpeechOptions<'_>,
         runtime: AudioCppRuntimeOverrides<'_>,
     ) -> Result<(Vec<u8>, u32), String> {
-        let port = self.ensure_started_full(
+        let (port, was_cold_start) = self.ensure_started_with_status(
             runtime.backend_override,
             runtime.cpu_expert_layers,
             runtime.drama_model_override,
@@ -228,7 +267,37 @@ impl AudioCppServer {
         )?;
         let client = AudioCppClient::new(port);
 
-        block_on_current_thread(client.synthesize(model_id, text, speech_options))?
+        let loaded_flag = block_on_current_thread(client.is_model_loaded(model_id))
+            .ok()
+            .flatten();
+        let is_loaded = loaded_flag.unwrap_or(!was_cold_start && self.telemetry.is_model_loaded(model_id));
+        self.telemetry.set_model_loaded(model_id, is_loaded);
+
+        if is_loaded {
+            self.telemetry.emit_phase(
+                "synthesizing",
+                model_id,
+                Some(0.4),
+                Some(true),
+                "Synthesizing audio...",
+                None,
+            );
+        } else {
+            self.telemetry.emit_phase(
+                "loading_model",
+                model_id,
+                None,
+                Some(false),
+                format!("Loading model {model_id}..."),
+                Some(model_id.to_string()),
+            );
+        }
+
+        let result = block_on_current_thread(client.synthesize(model_id, text, speech_options))?;
+        if result.is_ok() {
+            self.telemetry.set_model_loaded(model_id, true);
+        }
+        result
     }
 
     pub fn generate_audio(

@@ -55,6 +55,7 @@ import type {
   DubExportProgressEvent,
   MediaFileProbeResult,
   TtsGenerationPhaseEvent,
+  AudioCppModelStatusEvent,
   DubbingProjectDocument,
   DubbingProjectAssetReport,
   DubbingPackageImport,
@@ -1110,6 +1111,14 @@ export const api = {
     callback: (event: AudiobookGenerationPhaseEvent) => void
   ): Promise<UnlistenFn> {
     return await listen<AudiobookGenerationPhaseEvent>('audiobook-generation-phase', (event) => {
+      callback(event.payload);
+    });
+  },
+
+  async onAudioCppModelStatus(
+    callback: (event: AudioCppModelStatusEvent) => void
+  ): Promise<UnlistenFn> {
+    return await listen<AudioCppModelStatusEvent>('audiocpp-model-status', (event) => {
       callback(event.payload);
     });
   },

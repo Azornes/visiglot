@@ -36,6 +36,10 @@ struct PhaseNotice<'a> {
     backend: &'a str,
     message: &'a str,
     progress: Option<f32>,
+    model_loaded: Option<bool>,
+    detail: Option<String>,
+    chunk_index: Option<usize>,
+    chunk_total: Option<usize>,
 }
 
 fn emit_phase(
@@ -55,6 +59,10 @@ fn emit_phase(
             backend: notice.backend.to_string(),
             message: notice.message.to_string(),
             progress: notice.progress,
+            model_loaded: notice.model_loaded,
+            detail: notice.detail,
+            chunk_index: notice.chunk_index,
+            chunk_total: notice.chunk_total,
         },
     );
 }
@@ -454,6 +462,10 @@ pub(crate) async fn generate_segment_audio(
             backend: &backend,
             message: "Preparing synthesis...",
             progress: Some(0.1),
+            model_loaded: None,
+            detail: None,
+            chunk_index: None,
+            chunk_total: None,
         },
     );
 
@@ -484,29 +496,55 @@ pub(crate) async fn generate_segment_audio(
             app,
             &request,
             PhaseNotice {
-                phase: "completed",
+                phase: "cached",
                 model: &model,
                 voice: Some(&voice),
                 backend: &backend,
                 message: "Loaded cached audio",
                 progress: Some(1.0),
+                model_loaded: None,
+                detail: None,
+                chunk_index: None,
+                chunk_total: None,
             },
         );
         return Ok(segment);
     }
 
-    emit_phase(
-        app,
-        &request,
-        PhaseNotice {
-            phase: "synthesizing",
-            model: &model,
-            voice: Some(&voice),
-            backend: &backend,
-            message: "Synthesizing audio...",
-            progress: Some(0.4),
-        },
-    );
+    let _audiocpp_ctx_guard = if backend == "audiocpp" {
+        audiocpp_backend.lock().ok().map(|server| {
+            server.telemetry().set_context(
+                crate::audiocpp::AudioCppActiveContext {
+                    model: model.clone(),
+                    voice: Some(voice.clone()),
+                    backend: backend.clone(),
+                    target: crate::audiocpp::AudioCppTarget::Audiobook {
+                        project_id: request.project_id.clone(),
+                        chapter_id: request.chapter_id.clone(),
+                        segment_id: request.segment.id.clone(),
+                    },
+                },
+            )
+        })
+    } else {
+        emit_phase(
+            app,
+            &request,
+            PhaseNotice {
+                phase: "synthesizing",
+                model: &model,
+                voice: Some(&voice),
+                backend: &backend,
+                message: "Synthesizing audio...",
+                progress: Some(0.4),
+                model_loaded: None,
+                detail: None,
+                chunk_index: None,
+                chunk_total: None,
+            },
+        );
+        None
+    };
 
     let take_seed = opts.seed.and_then(|s| u64::try_from(s).ok());
     let take_temperature = opts.temperature;
@@ -601,9 +639,28 @@ pub(crate) async fn generate_segment_audio(
                 Err(err) => Err(err),
             }
         } else {
-            let mut parts = Vec::with_capacity(chunks.len());
+            let total_chunks = chunks.len();
+            let mut parts = Vec::with_capacity(total_chunks);
             let mut chunk_err = None;
-            for chunk in chunks {
+            for (idx, chunk) in chunks.into_iter().enumerate() {
+                if idx > 0 || backend != "audiocpp" {
+                    emit_phase(
+                        app,
+                        &request,
+                        PhaseNotice {
+                            phase: "synthesizing",
+                            model: &model,
+                            voice: Some(&voice),
+                            backend: &backend,
+                            message: &format!("Synthesizing chunk {}/{total_chunks}...", idx + 1),
+                            progress: Some(0.2 + 0.55 * (idx as f32 / total_chunks as f32)),
+                            model_loaded: (backend == "audiocpp").then_some(true),
+                            detail: None,
+                            chunk_index: Some(idx + 1),
+                            chunk_total: Some(total_chunks),
+                        },
+                    );
+                }
                 match tts_manager
                     .synthesize_with_options(
                         &chunk,
@@ -630,6 +687,8 @@ pub(crate) async fn generate_segment_audio(
         }
     };
 
+    drop(_audiocpp_ctx_guard);
+
     let audio = match result {
         Ok(data) => data,
         Err(err) => {
@@ -643,6 +702,10 @@ pub(crate) async fn generate_segment_audio(
                     backend: &backend,
                     message: &format!("Generation failed: {err}"),
                     progress: None,
+                    model_loaded: None,
+                    detail: Some(err.clone()),
+                    chunk_index: None,
+                    chunk_total: None,
                 },
             );
             return Err(err);
@@ -659,6 +722,10 @@ pub(crate) async fn generate_segment_audio(
             backend: &backend,
             message: "Encoding and analyzing audio...",
             progress: Some(0.8),
+            model_loaded: (backend == "audiocpp").then_some(true),
+            detail: None,
+            chunk_index: None,
+            chunk_total: None,
         },
     );
 
@@ -702,6 +769,10 @@ pub(crate) async fn generate_segment_audio(
             backend: &backend,
             message: "Generation finished",
             progress: Some(1.0),
+            model_loaded: (backend == "audiocpp").then_some(true),
+            detail: None,
+            chunk_index: None,
+            chunk_total: None,
         },
     );
 
