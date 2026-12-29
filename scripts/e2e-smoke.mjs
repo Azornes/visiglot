@@ -21,6 +21,8 @@
  *   - i18n-4locale-smoke
  *   - subtitles-timeshift-and-tools
  *   - themes-and-appearance
+ *   - history-cross-module-and-empty
+ *   - audiobooks-chapter-lifecycle
  *
  * Usage:
  *   npm run test:e2e
@@ -48,6 +50,8 @@ import { spec as settingsAllTabsAuditSpec } from './e2e/specs/settings-all-tabs-
 import { spec as i18n4LocaleSmokeSpec } from './e2e/specs/i18n-4locale-smoke.mjs';
 import { spec as subtitlesTimeshiftAndToolsSpec } from './e2e/specs/subtitles-timeshift-and-tools.mjs';
 import { spec as themesAndAppearanceSpec } from './e2e/specs/themes-and-appearance.mjs';
+import { spec as historyCrossModuleAndEmptySpec } from './e2e/specs/history-cross-module-and-empty.mjs';
+import { spec as audiobooksChapterLifecycleSpec } from './e2e/specs/audiobooks-chapter-lifecycle.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -98,6 +102,8 @@ async function main() {
     i18n4LocaleSmokeSpec,
     subtitlesTimeshiftAndToolsSpec,
     themesAndAppearanceSpec,
+    historyCrossModuleAndEmptySpec,
+    audiobooksChapterLifecycleSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
