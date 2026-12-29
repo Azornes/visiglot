@@ -72,14 +72,17 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
+          Write-Host "=== Active visiglot/webview2 processes ==="
+          Get-Process -Name visiglot, msedgewebview2 -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, StartTime, MainWindowTitle | Format-Table -AutoSize
           $appLog = Join-Path $env:RUNNER_TEMP 'desktop-app.log'
           if (Test-Path $appLog) {
             Write-Host "=== desktop-app.log ==="
             Get-Content $appLog -Tail 80
           }
-          $wvLog = Get-ChildItem -Path $env:LOCALAPPDATA -Filter 'Visiglot.log' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($wvLog) {
-            Write-Host "=== $($wvLog.FullName) ==="
+          $wvLogs = Get-ChildItem -Path $env:LOCALAPPDATA -Filter '*.log' -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -like '*com.azornes.visiglot*' }
+          foreach ($wvLog in $wvLogs) {
+            Write-Host "=== $($wvLog.FullName) ($($wvLog.Length) bytes) ==="
             Get-Content $wvLog.FullName -Tail 80
           }
 

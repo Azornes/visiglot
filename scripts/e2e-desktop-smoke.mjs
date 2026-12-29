@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 /**
- * Real Windows Desktop E2E Smoke Test (Tauri 2 + WebView2 via CDP).
+ * Real Windows Desktop E2E Suite (Tauri 2 + WebView2 via CDP).
  *
  * Launches the compiled `visiglot.exe`, attaches over the Chrome DevTools Protocol
  * (`http://127.0.0.1:<CDP_PORT>/json/list` + Node 22 built-in `WebSocket`), and
  * verifies:
  *   - Real WebView2 AppShell boot (non-polyfill, window.__TAURI_INTERNALS__ present)
  *   - Strict CSP hygiene (0 inline <script> blocks)
- *   - Real Rust IPC round-trips (`get_system_diagnostics`, `get_settings`, plugins)
+ *   - Real Rust IPC health (`get_system_diagnostics`, `get_settings`, OCR/translator/plugin registries)
+ *   - Real Settings persistence round-trip (`save_settings` -> `get_settings` -> restore)
+ *   - Real Subtitle import & export round-trip (`.srt` -> `load_subtitles` -> `export_subtitles` `.ass`/`.vtt`)
+ *   - Real Audiobook import & library CRUD round-trip (`import_audiobook_source` -> list -> load -> delete)
+ *   - Real WebView2 tab navigation sweep across all main views with 0 uncaught JS exceptions
  *   - Screenshot capture (`Page.captureScreenshot`)
  *
  * Zero extra npm dependencies and zero `tauri-driver` / `msedgedriver` version drift.
@@ -30,6 +34,7 @@
 
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 
@@ -37,6 +42,8 @@ const CDP_PORT = Number(process.env.E2E_CDP_PORT || 9222);
 const CDP_URL = `http://127.0.0.1:${CDP_PORT}`;
 const SCREENSHOT_PATH = process.env.E2E_SCREENSHOT_PATH || '';
 const APP_LOG_PATH = process.env.E2E_APP_LOG_PATH || '';
+const MAX_LAUNCH_ATTEMPTS = 2;
+const TARGET_WAIT_TIMEOUT_MS = 90000;
 
 function resolveAppExecutable(argv) {
   for (const arg of argv) {
@@ -67,9 +74,28 @@ function resolveAppExecutable(argv) {
   );
 }
 
-async function waitForMainCdpTarget(appProcess, timeoutMs = 45000) {
-  const deadline = Date.now() + timeoutMs;
+async function dumpCdpDiagnostics() {
+  for (const endpoint of ['/json/version', '/json/list']) {
+    try {
+      const res = await fetch(`${CDP_URL}${endpoint}`);
+      const text = await res.text();
+      console.warn(`[CDP diag] ${endpoint} (${res.status}): ${text.slice(0, 800)}`);
+    } catch (err) {
+      console.warn(
+        `[CDP diag] ${endpoint} unreachable: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  }
+}
+
+async function waitForMainCdpTarget(appProcess, timeoutMs = TARGET_WAIT_TIMEOUT_MS) {
+  const startedAt = Date.now();
+  const deadline = startedAt + timeoutMs;
   let lastError = '';
+  let lastLogAt = startedAt;
+  let fallbackTarget = null;
+  let fallbackSeenAt = 0;
+
   while (Date.now() < deadline) {
     if (appProcess.exitCode !== null) {
       throw new Error(`visiglot.exe exited early with code ${appProcess.exitCode}`);
@@ -78,8 +104,8 @@ async function waitForMainCdpTarget(appProcess, timeoutMs = 45000) {
       const res = await fetch(`${CDP_URL}/json/list`);
       if (res.ok) {
         const targets = await res.json();
-        const mainTarget = Array.isArray(targets)
-          ? targets.find(
+        const pageTargets = Array.isArray(targets)
+          ? targets.filter(
               (t) =>
                 t &&
                 t.type === 'page' &&
@@ -87,8 +113,17 @@ async function waitForMainCdpTarget(appProcess, timeoutMs = 45000) {
                 typeof t.url === 'string' &&
                 !t.url.includes('?window=')
             )
-          : null;
-        if (mainTarget) return mainTarget;
+          : [];
+        const loadedTarget = pageTargets.find((t) => t.url !== 'about:blank' && t.url.length > 0);
+        if (loadedTarget) return loadedTarget;
+        if (pageTargets.length > 0) {
+          if (!fallbackTarget) {
+            fallbackTarget = pageTargets[0];
+            fallbackSeenAt = Date.now();
+          } else if (Date.now() - fallbackSeenAt >= 4000) {
+            return fallbackTarget;
+          }
+        }
         lastError = `CDP alive but main page target not ready yet (targets=${Array.isArray(targets) ? targets.length : 0})`;
       } else {
         lastError = `HTTP ${res.status} from ${CDP_URL}/json/list`;
@@ -96,8 +131,14 @@ async function waitForMainCdpTarget(appProcess, timeoutMs = 45000) {
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
     }
+    if (Date.now() - lastLogAt >= 10000) {
+      const elapsedSec = Math.round((Date.now() - startedAt) / 1000);
+      console.log(`   ...waiting for WebView2 main target (${elapsedSec}s): ${lastError}`);
+      lastLogAt = Date.now();
+    }
     await new Promise((r) => setTimeout(r, 300));
   }
+  await dumpCdpDiagnostics();
   throw new Error(`Timed out waiting for WebView2 CDP main target on ${CDP_URL}: ${lastError}`);
 }
 
@@ -106,6 +147,7 @@ class CdpClient {
     this.wsUrl = wsUrl;
     this.nextId = 1;
     this.pending = new Map();
+    this.exceptions = [];
     this.ws = null;
   }
 
@@ -120,6 +162,13 @@ class CdpClient {
       ws.addEventListener('message', (ev) => {
         try {
           const msg = JSON.parse(String(ev.data));
+          if (msg.method === 'Runtime.exceptionThrown') {
+            const details = msg.params?.exceptionDetails;
+            const summary =
+              details?.exception?.description || details?.text || JSON.stringify(details);
+            this.exceptions.push(String(summary));
+            return;
+          }
           if (typeof msg.id === 'number' && this.pending.has(msg.id)) {
             const { resolve: res, reject: rej } = this.pending.get(msg.id);
             this.pending.delete(msg.id);
@@ -191,13 +240,324 @@ function stopProcessTree(proc) {
   } catch {}
 }
 
+function spawnAppAndLog(exePath, mergedArgs, appLogs) {
+  const appProcess = spawn(exePath, [], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: {
+      ...process.env,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: mergedArgs,
+    },
+  });
+  appProcess.stdout.on('data', (chunk) => appLogs.push(String(chunk)));
+  appProcess.stderr.on('data', (chunk) => appLogs.push(String(chunk)));
+  return appProcess;
+}
+
+async function launchWithCdpRetry(exePath, mergedArgs, appLogs) {
+  let lastErr = null;
+  for (let attempt = 1; attempt <= MAX_LAUNCH_ATTEMPTS; attempt += 1) {
+    console.log(`   Launch attempt ${attempt}/${MAX_LAUNCH_ATTEMPTS}...`);
+    const appProcess = spawnAppAndLog(exePath, mergedArgs, appLogs);
+    try {
+      const mainTarget = await waitForMainCdpTarget(appProcess, TARGET_WAIT_TIMEOUT_MS);
+      return { appProcess, mainTarget };
+    } catch (err) {
+      lastErr = err;
+      stopProcessTree(appProcess);
+      if (attempt < MAX_LAUNCH_ATTEMPTS) {
+        console.warn(
+          `WARN: Launch attempt ${attempt} failed (${err instanceof Error ? err.message : String(err)}). Retrying after cleanup...`
+        );
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+  }
+  throw lastErr || new Error('Failed to launch Visiglot with WebView2 CDP target');
+}
+
+async function runRealE2eFlows(cdp, expectedVersion) {
+  // 1. Core read IPC checks
+  const ipcResult = await cdp.evalValue(
+    `(async () => {
+      const diagnostics = await window.__TAURI_INTERNALS__.invoke('get_system_diagnostics');
+      const settings = await window.__TAURI_INTERNALS__.invoke('get_settings');
+      const translators = await window.__TAURI_INTERNALS__.invoke('get_dynamic_translators');
+      const ocrEngines = await window.__TAURI_INTERNALS__.invoke('get_dynamic_ocr_engines');
+      const nativePlugins = await window.__TAURI_INTERNALS__.invoke('get_native_plugins');
+      return {
+        diagnostics,
+        hasSettings: Boolean(settings && settings.ui && settings.translation),
+        translatorCount: Array.isArray(translators) ? translators.length : -1,
+        ocrEngineCount: Array.isArray(ocrEngines) ? ocrEngines.length : -1,
+        nativePluginCount: Array.isArray(nativePlugins) ? nativePlugins.length : -1,
+      };
+    })()`,
+    { awaitPromise: true }
+  );
+
+  if (ipcResult?.diagnostics?.os !== 'windows') {
+    throw new Error(
+      `Expected diagnostics.os === 'windows', got: ${JSON.stringify(ipcResult?.diagnostics)}`
+    );
+  }
+  if (ipcResult?.diagnostics?.app_version !== expectedVersion) {
+    throw new Error(
+      `Expected diagnostics.app_version === '${expectedVersion}', got '${ipcResult?.diagnostics?.app_version}'`
+    );
+  }
+  if (!ipcResult?.hasSettings) {
+    throw new Error('get_settings IPC did not return expected AppSettings shape');
+  }
+  if (ipcResult.translatorCount < 1) {
+    throw new Error(
+      `Expected >= 1 dynamic translator loaded from disk, got ${ipcResult.translatorCount}`
+    );
+  }
+  console.log(
+    `PASS: Real Rust IPC verified (os=${ipcResult.diagnostics.os}, app_version=${ipcResult.diagnostics.app_version}, dynamic_translators=${ipcResult.translatorCount}, dynamic_ocr=${ipcResult.ocrEngineCount}, native_plugins=${ipcResult.nativePluginCount})`
+  );
+
+  // 2. Real Settings persistence round-trip (toggle harmless boolean, verify, restore)
+  const settingsRoundTrip = await cdp.evalValue(
+    `(async () => {
+      const original = await window.__TAURI_INTERNALS__.invoke('get_settings');
+      const flipped = !original.ui.sound_cues_enabled;
+      const updated = structuredClone(original);
+      updated.ui.sound_cues_enabled = flipped;
+      await window.__TAURI_INTERNALS__.invoke('save_settings', { settings: updated });
+      try {
+        const reloaded = await window.__TAURI_INTERNALS__.invoke('get_settings');
+        return {
+          originalVal: original.ui.sound_cues_enabled,
+          flippedVal: flipped,
+          reloadedVal: reloaded.ui.sound_cues_enabled,
+        };
+      } finally {
+        await window.__TAURI_INTERNALS__.invoke('save_settings', { settings: original });
+      }
+    })()`,
+    { awaitPromise: true }
+  );
+  if (settingsRoundTrip?.reloadedVal !== settingsRoundTrip?.flippedVal) {
+    throw new Error(`Settings persistence round-trip failed: ${JSON.stringify(settingsRoundTrip)}`);
+  }
+  console.log(
+    `PASS: Real settings persistence round-trip verified (${settingsRoundTrip.originalVal} -> ${settingsRoundTrip.reloadedVal} -> restored)`
+  );
+
+  // 3. Real Subtitle import + export round-trip with Polish diacritics
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-desktop-e2e-'));
+  let createdBookId = null;
+  try {
+    const srtPath = path.join(tempDir, 'sample.srt');
+    const assOut = path.join(tempDir, 'exported.ass');
+    const vttOut = path.join(tempDir, 'exported.vtt');
+    const srtContent = [
+      '1',
+      '00:00:01,250 --> 00:00:03,500',
+      'Hello desktop world!',
+      '',
+      '2',
+      '00:00:04,000 --> 00:00:06,750',
+      'Zażółć gęślą jaźń',
+      '',
+    ].join('\n');
+    fs.writeFileSync(srtPath, srtContent, 'utf8');
+
+    const subResult = await cdp.evalValue(
+      `(async () => {
+        const project = await window.__TAURI_INTERNALS__.invoke('load_subtitles', {
+          filePath: ${JSON.stringify(srtPath)},
+        });
+        project.entries[0].translated_text = 'Witaj świecie desktop!';
+        project.entries[0].is_translated = true;
+        project.entries[1].translated_text = 'Zażółć gęślą jaźń!';
+        project.entries[1].is_translated = true;
+        await window.__TAURI_INTERNALS__.invoke('export_subtitles', {
+          params: {
+            output_path: ${JSON.stringify(assOut)},
+            project,
+            use_translated: true,
+            merge_dual: false,
+            secondary_on_top: false,
+            secondary_scale: 80,
+            secondary_alpha: 0,
+            line_char_limit: 42,
+          },
+        });
+        await window.__TAURI_INTERNALS__.invoke('export_subtitles', {
+          params: {
+            output_path: ${JSON.stringify(vttOut)},
+            project,
+            use_translated: true,
+            merge_dual: false,
+            secondary_on_top: false,
+            secondary_scale: 80,
+            secondary_alpha: 0,
+            line_char_limit: 42,
+          },
+        });
+        return {
+          count: project.entries.length,
+          firstStartMs: project.entries[0].start_ms,
+          secondText: project.entries[1].original_text,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    if (
+      subResult?.count !== 2 ||
+      subResult.firstStartMs !== 1250 ||
+      subResult.secondText !== 'Zażółć gęślą jaźń'
+    ) {
+      throw new Error(`Subtitle import mismatch: ${JSON.stringify(subResult)}`);
+    }
+    const assText = fs.readFileSync(assOut, 'utf8');
+    const vttText = fs.readFileSync(vttOut, 'utf8');
+    if (!assText.includes('Witaj świecie desktop!') || !assText.includes('Zażółć gęślą jaźń!')) {
+      throw new Error(`Exported ASS missing translated Polish text:\n${assText}`);
+    }
+    if (!vttText.startsWith('WEBVTT') || !vttText.includes('00:00:01.250 --> 00:00:03.500')) {
+      throw new Error(`Exported VTT invalid:\n${vttText}`);
+    }
+    console.log('PASS: Real subtitle import & export round-trip (.srt -> .ass/.vtt) verified');
+
+    // 4. Real Audiobook import + library CRUD round-trip
+    const bookPath = path.join(tempDir, 'e2e_book.txt');
+    const bookText = [
+      'Rozdział 1: Początek',
+      '',
+      'To jest pierwszy akapit testowej książki audio z polskimi znakami: zażółć gęślą jaźń.',
+      '',
+      'Rozdział 2: Finał',
+      '',
+      'Drugi rozdział potwierdza pełny zapis i odczyt projektu z biblioteki.',
+      '',
+    ].join('\n');
+    fs.writeFileSync(bookPath, bookText, 'utf8');
+
+    const bookResult = await cdp.evalValue(
+      `(async () => {
+        const imported = await window.__TAURI_INTERNALS__.invoke('import_audiobook_source', {
+          path: ${JSON.stringify(bookPath)},
+          options: null,
+        });
+        const listAfterImport = await window.__TAURI_INTERNALS__.invoke('list_audiobook_projects');
+        const loaded = await window.__TAURI_INTERNALS__.invoke('load_audiobook_project', {
+          projectId: imported.id,
+        });
+        return {
+          id: imported.id,
+          sourceFormat: imported.source_format,
+          chapterCount: Array.isArray(imported.chapters) ? imported.chapters.length : 0,
+          segmentCount: Array.isArray(imported.chapters)
+            ? imported.chapters.reduce((sum, ch) => sum + (ch.segments?.length || 0), 0)
+            : 0,
+          inLibrary: Array.isArray(listAfterImport)
+            ? listAfterImport.some((p) => p.id === imported.id)
+            : false,
+          loadedMatches: loaded && loaded.id === imported.id,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+    createdBookId = bookResult?.id || null;
+
+    if (
+      !createdBookId ||
+      bookResult.sourceFormat !== 'txt' ||
+      bookResult.chapterCount < 2 ||
+      bookResult.segmentCount < 2 ||
+      !bookResult.inLibrary ||
+      !bookResult.loadedMatches
+    ) {
+      throw new Error(`Audiobook import/CRUD round-trip failed: ${JSON.stringify(bookResult)}`);
+    }
+    console.log(
+      `PASS: Real audiobook import & CRUD round-trip verified (${bookResult.chapterCount} chapters, ${bookResult.segmentCount} segments)`
+    );
+  } finally {
+    if (createdBookId) {
+      const deletedOk = await cdp
+        .evalValue(
+          `(async () => {
+            await window.__TAURI_INTERNALS__.invoke('delete_audiobook_project', {
+              projectId: ${JSON.stringify(createdBookId)},
+              deleteAudioCache: true,
+            });
+            const listAfterDelete = await window.__TAURI_INTERNALS__.invoke('list_audiobook_projects');
+            return Array.isArray(listAfterDelete) && !listAfterDelete.some((p) => p.id === ${JSON.stringify(createdBookId)});
+          })()`,
+          { awaitPromise: true }
+        )
+        .catch(() => false);
+      if (!deletedOk) {
+        console.warn(`WARN: Cleanup delete_audiobook_project(${createdBookId}) did not confirm removal`);
+      }
+    }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+
+  // 5. Real WebView2 UI navigation sweep across all primary views
+  const navTargets = [
+    { label: 'subtitles', selector: '[data-testid="sidebar-nav-subtitles"]' },
+    { label: 'audiobooks', selector: '[data-testid="sidebar-nav-audiobooks"]' },
+    { label: 'chat', selector: '[data-testid="sidebar-nav-chat"]' },
+    { label: 'benchmarks', selector: '[data-testid="sidebar-nav-benchmarks"]' },
+    { label: 'history', selector: '[data-testid="sidebar-nav-history"]' },
+    { label: 'settings', selector: 'aside button.sidebar-nav-item', pick: 'last' },
+    { label: 'ocr', selector: '[data-testid="sidebar-nav-ocr"]' },
+  ];
+  for (const target of navTargets) {
+    const res = await cdp.evalValue(
+      `(async () => {
+        const matches = Array.from(document.querySelectorAll(${JSON.stringify(target.selector)}));
+        const btn = ${target.pick === 'last' ? 'matches.at(-1)' : 'matches[0]'};
+        if (!btn) return { found: false };
+        btn.click();
+        const deadline = Date.now() + 8000;
+        let snapshot = null;
+        while (Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 150));
+          const main = document.querySelector('main');
+          const rect = main ? main.getBoundingClientRect() : null;
+          snapshot = {
+            found: true,
+            active: btn.classList.contains('active'),
+            label: (btn.innerText || btn.getAttribute('title') || '').trim().slice(0, 40),
+            mainWidth: rect ? Math.round(rect.width) : 0,
+            mainHeight: rect ? Math.round(rect.height) : 0,
+            textLen: main ? (main.innerText || '').trim().length : 0,
+          };
+          if (snapshot.active && snapshot.mainWidth >= 300 && snapshot.textLen > 0) {
+            await new Promise((r) => setTimeout(r, 200));
+            return snapshot;
+          }
+        }
+        return snapshot;
+      })()`,
+      { awaitPromise: true }
+    );
+    if (!res?.found || !res.active || res.mainWidth < 300 || res.textLen === 0) {
+      throw new Error(`Tab navigation check failed for '${target.label}': ${JSON.stringify(res)}`);
+    }
+  }
+  if (cdp.exceptions.length > 0) {
+    throw new Error(`Uncaught JS exceptions in WebView2:\n${cdp.exceptions.join('\n---\n')}`);
+  }
+  console.log(
+    `PASS: Real WebView2 navigation sweep verified (${navTargets.map((t) => t.label).join(', ')}, 0 uncaught JS exceptions)`
+  );
+}
+
 async function main() {
   const exePath = resolveAppExecutable(process.argv.slice(2));
   const expectedVersion = JSON.parse(
     fs.readFileSync(path.resolve('src-tauri/tauri.conf.json'), 'utf8')
   ).version;
 
-  console.log(`🚀 Visiglot Desktop Smoke Test (WebView2 CDP)`);
+  console.log(`🚀 Visiglot Desktop E2E Suite (WebView2 CDP)`);
   console.log(`   Binary: ${exePath}`);
   console.log(`   Expected version: ${expectedVersion}`);
   console.log(`   CDP endpoint: ${CDP_URL}`);
@@ -209,19 +569,12 @@ async function main() {
     ? existingArgs
     : `${cdpFlag} ${existingArgs}`.trim();
 
-  const appProcess = spawn(exePath, [], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: mergedArgs,
-    },
-  });
-  appProcess.stdout.on('data', (chunk) => appLogs.push(String(chunk)));
-  appProcess.stderr.on('data', (chunk) => appLogs.push(String(chunk)));
-
+  let appProcess = null;
   let cdp = null;
   try {
-    const mainTarget = await waitForMainCdpTarget(appProcess);
+    const launched = await launchWithCdpRetry(exePath, mergedArgs, appLogs);
+    appProcess = launched.appProcess;
+    const mainTarget = launched.mainTarget;
     console.log(`PASS: Connected to WebView2 target (${mainTarget.url})`);
 
     cdp = new CdpClient(mainTarget.webSocketDebuggerUrl);
@@ -229,32 +582,36 @@ async function main() {
     await cdp.send('Runtime.enable');
     await cdp.send('Page.enable');
 
-    const deadline = Date.now() + 30000;
+    const deadline = Date.now() + 45000;
     let bootMetrics = null;
     while (Date.now() < deadline) {
       if (appProcess.exitCode !== null) {
         throw new Error(`visiglot.exe exited during boot with code ${appProcess.exitCode}`);
       }
-      bootMetrics = await cdp.evalValue(`(() => {
-        const aside = document.querySelector('aside');
-        const main = document.querySelector('main');
-        const asideRect = aside ? aside.getBoundingClientRect() : null;
-        const mainRect = main ? main.getBoundingClientRect() : null;
-        return {
-          hasAside: Boolean(aside),
-          asideWidth: asideRect ? asideRect.width : 0,
-          mainWidth: mainRect ? mainRect.width : 0,
-          mainHeight: mainRect ? mainRect.height : 0,
-          navButtons: document.querySelectorAll('aside button').length,
-          isPolyfill: Boolean(window.__VISIGLOT_BROWSER_POLYFILL__),
-          hasTauriInternals: Boolean(window.__TAURI_INTERNALS__),
-          inlineScripts: Array.from(document.querySelectorAll('script'))
-            .filter((el) => !el.getAttribute('src') && (el.textContent || '').trim().length > 0)
-            .length,
-        };
-      })()`);
-      if (bootMetrics?.hasAside && bootMetrics.mainWidth >= 300) {
-        break;
+      try {
+        bootMetrics = await cdp.evalValue(`(() => {
+          const aside = document.querySelector('aside');
+          const main = document.querySelector('main');
+          const asideRect = aside ? aside.getBoundingClientRect() : null;
+          const mainRect = main ? main.getBoundingClientRect() : null;
+          return {
+            hasAside: Boolean(aside),
+            asideWidth: asideRect ? asideRect.width : 0,
+            mainWidth: mainRect ? mainRect.width : 0,
+            mainHeight: mainRect ? mainRect.height : 0,
+            navButtons: document.querySelectorAll('aside button').length,
+            isPolyfill: Boolean(window.__VISIGLOT_BROWSER_POLYFILL__),
+            hasTauriInternals: Boolean(window.__TAURI_INTERNALS__),
+            inlineScripts: Array.from(document.querySelectorAll('script'))
+              .filter((el) => !el.getAttribute('src') && (el.textContent || '').trim().length > 0)
+              .length,
+          };
+        })()`);
+        if (bootMetrics?.hasAside && bootMetrics.mainWidth >= 300) {
+          break;
+        }
+      } catch {
+        // Ignore transient execution context errors while WebView2 navigates from about:blank.
       }
       await new Promise((r) => setTimeout(r, 300));
     }
@@ -269,7 +626,9 @@ async function main() {
       throw new Error('Missing window.__TAURI_INTERNALS__ in desktop WebView2 runtime');
     }
     if (bootMetrics.inlineScripts !== 0) {
-      throw new Error(`Expected 0 inline scripts under strict CSP, found ${bootMetrics.inlineScripts}`);
+      throw new Error(
+        `Expected 0 inline scripts under strict CSP, found ${bootMetrics.inlineScripts}`
+      );
     }
     if (bootMetrics.navButtons < 5) {
       throw new Error(`Expected >= 5 sidebar nav buttons, found ${bootMetrics.navButtons}`);
@@ -278,41 +637,7 @@ async function main() {
       `PASS: Real WebView2 AppShell rendered (non-polyfill, strict CSP, ${bootMetrics.navButtons} nav buttons, main=${Math.round(bootMetrics.mainWidth)}x${Math.round(bootMetrics.mainHeight)})`
     );
 
-    const ipcResult = await cdp.evalValue(
-      `(async () => {
-        const diagnostics = await window.__TAURI_INTERNALS__.invoke('get_system_diagnostics');
-        const settings = await window.__TAURI_INTERNALS__.invoke('get_settings');
-        const translators = await window.__TAURI_INTERNALS__.invoke('get_dynamic_translators');
-        return {
-          diagnostics,
-          hasSettings: Boolean(settings && settings.ui && settings.translation),
-          translatorCount: Array.isArray(translators) ? translators.length : -1,
-        };
-      })()`,
-      { awaitPromise: true }
-    );
-
-    if (ipcResult?.diagnostics?.os !== 'windows') {
-      throw new Error(
-        `Expected diagnostics.os === 'windows', got: ${JSON.stringify(ipcResult?.diagnostics)}`
-      );
-    }
-    if (ipcResult?.diagnostics?.app_version !== expectedVersion) {
-      throw new Error(
-        `Expected diagnostics.app_version === '${expectedVersion}', got '${ipcResult?.diagnostics?.app_version}'`
-      );
-    }
-    if (!ipcResult?.hasSettings) {
-      throw new Error('get_settings IPC did not return expected AppSettings shape');
-    }
-    if (ipcResult.translatorCount < 1) {
-      throw new Error(
-        `Expected >= 1 dynamic translator loaded from disk, got ${ipcResult.translatorCount}`
-      );
-    }
-    console.log(
-      `PASS: Real Rust IPC verified (os=${ipcResult.diagnostics.os}, app_version=${ipcResult.diagnostics.app_version}, dynamic_translators=${ipcResult.translatorCount})`
-    );
+    await runRealE2eFlows(cdp, expectedVersion);
 
     if (SCREENSHOT_PATH) {
       const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
@@ -322,7 +647,7 @@ async function main() {
       }
     }
 
-    console.log('✅ Visiglot Windows Desktop Smoke Test PASSED.');
+    console.log('✅ Visiglot Windows Desktop E2E Suite PASSED.');
   } finally {
     cdp?.close();
     stopProcessTree(appProcess);
