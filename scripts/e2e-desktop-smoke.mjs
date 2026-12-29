@@ -15,6 +15,11 @@
  *   - Real local mock HTTP LLM & dynamic QuickJS translation (`fetch_llm_models`, `test_llm_connection`, `translate_text`, `translate_subtitle_chunk` via `dynamic:hy_mt3`)
  *   - Real audio DSP & FFmpeg dubbing export (`get_audio_waveform_peaks`, `export_dubbed_audio` WAV + MP3, `probe_media_streams`)
  *   - Real secondary WebView2 windows (`game-hud`, `dictation-overlay`) over CDP
+ *   - Real Live MCP bridge lifecycle & Bearer-token security boundary
+ *   - Real FFmpeg video pipeline (MKV mux, subtitle track list/extract, dubbed MP4 mux)
+ *   - Real dubbing persistence, secret-key rejection, autosave, `.stdpack` & Audacity ZIP export
+ *   - Real audiobook speech preview, file portability, DSP reanalysis & EPUB3/Audacity export
+ *   - Real dual-subtitle ASS merge, extension toggle, `clean_text`, diagnostics & PNG sanity check
  *   - Screenshot capture (`Page.captureScreenshot`)
  *
  * Zero extra npm dependencies and zero `tauri-driver` / `msedgedriver` version drift.
@@ -751,6 +756,21 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 8. Real secondary WebView2 windows E2E (game-hud & dictation-overlay)
   await runSecondaryWindowsE2e(cdp);
+
+  // 9. Real Live MCP bridge security & lifecycle E2E
+  await runLiveMcpBridgeE2e(cdp);
+
+  // 10. Real FFmpeg video pipeline (MKV mux, subtitle extract, dubbed MP4 mux)
+  await runVideoPipelineE2e(cdp);
+
+  // 11. Real dubbing persistence, secret guard, autosave, .stdpack & Audacity ZIP
+  await runDubbingPersistenceAndSecurityE2e(cdp);
+
+  // 12. Real audiobook speech preview, portability, DSP reanalysis & EPUB3/Audacity export
+  await runAudiobookAdvancedAndDspE2e(cdp);
+
+  // 13. Real dual-sub ASS merge, clean_text, extension toggle, judge & system diagnostics IPC
+  await runDiagnosticsExtensionsAndDualSubE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -1118,6 +1138,671 @@ async function runSecondaryWindowsE2e(cdp) {
   }
 }
 
+async function runLiveMcpBridgeE2e(cdp) {
+  const initial = await cdp.evalValue(
+    `window.__TAURI_INTERNALS__.invoke('get_live_mcp_bridge_status')`,
+    { awaitPromise: true }
+  );
+  if (initial?.running) {
+    await cdp.evalValue(`window.__TAURI_INTERNALS__.invoke('stop_live_mcp_bridge')`, {
+      awaitPromise: true,
+    });
+  }
+  let stateFile = '';
+  let stopped = null;
+  let passedError = null;
+  try {
+    const started = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('start_live_mcp_bridge')`,
+      { awaitPromise: true }
+    );
+    if (!started?.running || started.host !== '127.0.0.1' || !started.port || !started.stateFile) {
+      throw new Error(`start_live_mcp_bridge returned unexpected status: ${JSON.stringify(started)}`);
+    }
+    stateFile = started.stateFile;
+    const stateJson = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    if (!stateJson?.token || stateJson.port !== started.port) {
+      throw new Error(`mcp-live.json invalid: ${JSON.stringify(stateJson)}`);
+    }
+    const baseUrl = `http://127.0.0.1:${started.port}`;
+
+    const healthRes = await fetch(`${baseUrl}/health`);
+    const healthJson = await healthRes.json();
+    if (healthRes.status !== 200 || healthJson?.ok !== true) {
+      throw new Error(`MCP /health failed: ${healthRes.status} ${JSON.stringify(healthJson)}`);
+    }
+
+    const unauthRes = await fetch(`${baseUrl}/status`);
+    if (unauthRes.status !== 401) {
+      throw new Error(`Expected 401 without Bearer token, got ${unauthRes.status}`);
+    }
+
+    const badAuthRes = await fetch(`${baseUrl}/status`, {
+      headers: { Authorization: 'Bearer wrong-token-e2e' },
+    });
+    if (badAuthRes.status !== 401) {
+      throw new Error(`Expected 401 with bad Bearer token, got ${badAuthRes.status}`);
+    }
+
+    const authStatusRes = await fetch(`${baseUrl}/status`, {
+      headers: { Authorization: `Bearer ${stateJson.token}` },
+    });
+    const authStatusJson = await authStatusRes.json();
+    if (authStatusRes.status !== 200 || authStatusJson?.ok !== true) {
+      throw new Error(
+        `MCP authorized /status failed: ${authStatusRes.status} ${JSON.stringify(authStatusJson)}`
+      );
+    }
+
+    const projectsRes = await fetch(`${baseUrl}/projects`, {
+      headers: { Authorization: `Bearer ${stateJson.token}` },
+    });
+    const projectsJson = await projectsRes.json();
+    if (projectsRes.status !== 200 || !Array.isArray(projectsJson?.projects)) {
+      throw new Error(
+        `MCP authorized /projects failed: ${projectsRes.status} ${JSON.stringify(projectsJson)}`
+      );
+    }
+    console.log(
+      `PASS: Live MCP bridge security & lifecycle verified (127.0.0.1:${started.port}, health=200, unauth/bad=401, auth /status & /projects=200)`
+    );
+  } catch (err) {
+    passedError = err;
+  } finally {
+    stopped = await cdp
+      .evalValue(`window.__TAURI_INTERNALS__.invoke('stop_live_mcp_bridge')`, {
+        awaitPromise: true,
+      })
+      .catch(() => null);
+  }
+  if (passedError) throw passedError;
+  if (stopped && stopped.running !== false) {
+    throw new Error(`stop_live_mcp_bridge failed to stop: ${JSON.stringify(stopped)}`);
+  }
+  if (stateFile && fs.existsSync(stateFile)) {
+    throw new Error(`mcp-live.json was not removed on stop: ${stateFile}`);
+  }
+}
+
+async function runVideoPipelineE2e(cdp) {
+  const hasFfmpeg = await cdp.evalValue(`window.__TAURI_INTERNALS__.invoke('check_ffmpeg')`, {
+    awaitPromise: true,
+  });
+  if (!hasFfmpeg) {
+    if (process.env.E2E_REQUIRE_FFMPEG === '1') {
+      throw new Error('check_ffmpeg returned false while E2E_REQUIRE_FFMPEG=1 (video pipeline)');
+    }
+    console.log('SKIP: Video pipeline E2E (ffmpeg not in PATH)');
+    return;
+  }
+
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-video-'));
+  try {
+    const srcSrt = path.join(tempDir, 'embedded.srt');
+    const mkvPath = path.join(tempDir, 'source.mkv');
+    const extractedSrt = path.join(tempDir, 'extracted.srt');
+    const clipWav = path.join(tempDir, 'dub_clip.wav');
+    const dubbedMp4 = path.join(tempDir, 'dubbed_out.mp4');
+
+    fs.writeFileSync(
+      srcSrt,
+      [
+        '1',
+        '00:00:00,200 --> 00:00:02,000',
+        'Zażółć gęślą jaźń',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+    writeTestWavFile(clipWav, 392, 0.9, 24000);
+
+    execFileSync(
+      'ffmpeg',
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=navy:s=320x180:r=15:d=3',
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=frequency=220:duration=3',
+        '-i',
+        srcSrt,
+        '-map',
+        '0:v:0',
+        '-map',
+        '1:a:0',
+        '-map',
+        '2:s:0',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        '-c:a',
+        'aac',
+        '-c:s',
+        'srt',
+        '-metadata:s:s:0',
+        'language=pol',
+        '-metadata:s:s:0',
+        'title=Polish E2E',
+        mkvPath,
+      ],
+      { stdio: 'pipe' }
+    );
+
+    const probeMkv = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('probe_media_streams', { path: ${JSON.stringify(mkvPath)} })`,
+      { awaitPromise: true }
+    );
+    const streamTypes = Array.isArray(probeMkv?.streams)
+      ? probeMkv.streams.map((s) => s.codecType)
+      : [];
+    if (
+      !streamTypes.includes('video') ||
+      !streamTypes.includes('audio') ||
+      !streamTypes.includes('subtitle')
+    ) {
+      throw new Error(`probe_media_streams(source.mkv) missing streams: ${JSON.stringify(probeMkv)}`);
+    }
+
+    const tracks = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('list_video_subtitle_tracks', { videoPath: ${JSON.stringify(mkvPath)} })`,
+      { awaitPromise: true }
+    );
+    if (!Array.isArray(tracks) || tracks.length < 1) {
+      throw new Error(`list_video_subtitle_tracks returned empty: ${JSON.stringify(tracks)}`);
+    }
+
+    const outSubPath = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('extract_video_subtitles', {
+        videoPath: ${JSON.stringify(mkvPath)},
+        trackIndex: ${tracks[0].track_index ?? 0},
+        outputPath: ${JSON.stringify(extractedSrt)},
+        codecName: ${JSON.stringify(tracks[0].codec_name || null)},
+      })`,
+      { awaitPromise: true }
+    );
+    const extractedText = fs.readFileSync(String(outSubPath || extractedSrt), 'utf8');
+    if (!extractedText.includes('Zażółć gęślą jaźń')) {
+      throw new Error(`Extracted subtitle lost Polish text:\n${extractedText}`);
+    }
+
+    await cdp.evalValue(
+      `(async () => {
+        const project = await window.__TAURI_INTERNALS__.invoke('load_subtitles', {
+          filePath: ${JSON.stringify(extractedSrt)},
+        });
+        project.entries[0].translated_text = 'Testowy dubbing wideo';
+        project.entries[0].is_translated = true;
+        project.entries[0].audio_file = ${JSON.stringify(clipWav)};
+        project.entries[0].audio_duration = 0.9;
+        await window.__TAURI_INTERNALS__.invoke('export_dubbed_video', {
+          request: {
+            videoPath: ${JSON.stringify(mkvPath)},
+            outputPath: ${JSON.stringify(dubbedMp4)},
+            entries: project.entries,
+            smartPlacement: true,
+            normalizeLoudness: true,
+            targetLufs: -16,
+            maxSpeedup: 1.5,
+            clipFadeMs: 10,
+            audioMixMode: 'duck',
+            originalAudioVolume: 0.7,
+            duckAttenuationPercent: 60,
+          },
+        });
+      })()`,
+      { awaitPromise: true }
+    );
+    const mp4Stat = fs.statSync(dubbedMp4);
+    const probeMp4 = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('probe_media_streams', { path: ${JSON.stringify(dubbedMp4)} })`,
+      { awaitPromise: true }
+    );
+    const mp4Types = Array.isArray(probeMp4?.streams)
+      ? probeMp4.streams.map((s) => s.codecType)
+      : [];
+    if (
+      mp4Stat.size < 5000 ||
+      !mp4Types.includes('video') ||
+      !mp4Types.includes('audio') ||
+      (probeMp4.durationSeconds || 0) < 2.5
+    ) {
+      throw new Error(
+        `export_dubbed_video output invalid (size=${mp4Stat.size}): ${JSON.stringify(probeMp4)}`
+      );
+    }
+    console.log(
+      `PASS: Real FFmpeg video pipeline E2E verified (MKV streams=${streamTypes.join('+')}, subtitle extract PL ok, dubbed MP4=${mp4Stat.size}B, duration=${probeMp4.durationSeconds.toFixed(2)}s)`
+    );
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runDubbingPersistenceAndSecurityE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-dubpersist-'));
+  try {
+    const srtPath = path.join(tempDir, 'persist.srt');
+    const wavPath = path.join(tempDir, 'voice.wav');
+    const projPath = path.join(tempDir, 'project.stdproj');
+    const packPath = path.join(tempDir, 'bundle.stdpack');
+    const audacityZip = path.join(tempDir, 'dub_audacity.zip');
+    writeTestWavFile(wavPath, 349, 0.7, 24000);
+    fs.writeFileSync(
+      srtPath,
+      [
+        '1',
+        '00:00:00,100 --> 00:00:01,100',
+        'Line one source',
+        '',
+        '2',
+        '00:00:01,400 --> 00:00:02,400',
+        'Line two source',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const project = await window.__TAURI_INTERNALS__.invoke('load_subtitles', {
+          filePath: ${JSON.stringify(srtPath)},
+        });
+        project.entries[0].translated_text = 'Linia pierwsza PL';
+        project.entries[0].is_translated = true;
+        project.entries[0].audio_file = ${JSON.stringify(wavPath)};
+        project.entries[0].audio_duration = 0.7;
+        project.entries[1].translated_text = 'Linia druga PL';
+        project.entries[1].is_translated = true;
+
+        // .progress.json recovery round-trip
+        await window.__TAURI_INTERNALS__.invoke('save_progress', { project });
+        const hasProg = await window.__TAURI_INTERNALS__.invoke('check_progress', {
+          filePath: ${JSON.stringify(srtPath)},
+        });
+        const loadedProg = await window.__TAURI_INTERNALS__.invoke('load_progress', {
+          filePath: ${JSON.stringify(srtPath)},
+        });
+
+        // Secret-key rejection guard in save_dubbing_project
+        let secretRejected = false;
+        try {
+          await window.__TAURI_INTERNALS__.invoke('save_dubbing_project', {
+            path: ${JSON.stringify(projPath)},
+            document: {
+              schema_version: 2,
+              app: 'Visiglot',
+              saved_at: new Date().toISOString(),
+              project,
+              settings: { geminiApiKey: 'secret-must-fail' },
+              model_profiles: {},
+              voice_profiles: {},
+            },
+          });
+        } catch {
+          secretRejected = true;
+        }
+
+        const cleanDoc = {
+          schema_version: 2,
+          app: 'Visiglot',
+          saved_at: new Date().toISOString(),
+          project,
+          settings: { targetLanguage: 'pl' },
+          model_profiles: {},
+          voice_profiles: {},
+        };
+        await window.__TAURI_INTERNALS__.invoke('save_dubbing_project', {
+          path: ${JSON.stringify(projPath)},
+          document: cleanDoc,
+        });
+        const loadedDoc = await window.__TAURI_INTERNALS__.invoke('load_dubbing_project', {
+          path: ${JSON.stringify(projPath)},
+        });
+        const assetReport = await window.__TAURI_INTERNALS__.invoke('dubbing_project_asset_report', {
+          document: loadedDoc,
+        });
+
+        // Autosave lifecycle
+        await window.__TAURI_INTERNALS__.invoke('save_dubbing_autosave', { document: cleanDoc });
+        const autosaveLoaded = await window.__TAURI_INTERNALS__.invoke('load_dubbing_autosave');
+        await window.__TAURI_INTERNALS__.invoke('clear_dubbing_autosave');
+        const autosaveAfterClear = await window.__TAURI_INTERNALS__.invoke('load_dubbing_autosave');
+
+        // Portable .stdpack export/import
+        await window.__TAURI_INTERNALS__.invoke('export_dubbing_package', {
+          path: ${JSON.stringify(packPath)},
+          document: cleanDoc,
+        });
+        const importedPack = await window.__TAURI_INTERNALS__.invoke('import_dubbing_package', {
+          path: ${JSON.stringify(packPath)},
+        });
+
+        // Audacity multitrack ZIP export
+        const audRes = await window.__TAURI_INTERNALS__.invoke('export_dubbing_audacity_zip', {
+          path: ${JSON.stringify(audacityZip)},
+          entries: project.entries,
+          title: 'E2E Dubbing',
+          sampleRate: 24000,
+        });
+
+        return {
+          hasProg,
+          progText: loadedProg?.entries?.[0]?.translated_text || '',
+          secretRejected,
+          loadedEntries: loadedDoc?.project?.entries?.length || 0,
+          assetExists: Boolean(
+            Array.isArray(assetReport?.assets) && assetReport.assets.some((a) => a.exists === true)
+          ),
+          autosaveMatched: autosaveLoaded?.project?.entries?.length === 2,
+          autosaveCleared: autosaveAfterClear === null,
+          importedPackEntries: importedPack?.document?.project?.entries?.length || 0,
+          audacitySize: audRes?.fileSizeBytes || 0,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    if (
+      !res?.hasProg ||
+      res.progText !== 'Linia pierwsza PL' ||
+      !res.secretRejected ||
+      res.loadedEntries !== 2 ||
+      !res.assetExists ||
+      !res.autosaveMatched ||
+      !res.autosaveCleared ||
+      res.importedPackEntries !== 2 ||
+      res.audacitySize <= 500
+    ) {
+      throw new Error(`Dubbing persistence/security E2E failed: ${JSON.stringify(res)}`);
+    }
+    const zipHeader = fs.readFileSync(audacityZip).subarray(0, 2).toString('ascii');
+    if (zipHeader !== 'PK') {
+      throw new Error(`Audacity ZIP missing PK magic header: ${zipHeader}`);
+    }
+    console.log(
+      `PASS: Dubbing persistence, secret guard, autosave, .stdpack & Audacity ZIP verified (audacity=${res.audacitySize}B)`
+    );
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runAudiobookAdvancedAndDspE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-bookadv-'));
+  const createdIds = [];
+  try {
+    const wavPath = path.join(tempDir, 'seg.wav');
+    const savedBookPath = path.join(tempDir, 'book.abproj');
+    const epubOut = path.join(tempDir, 'book.epub');
+    const audOut = path.join(tempDir, 'book_audacity.zip');
+    writeTestWavFile(wavPath, 293, 0.9, 24000);
+
+    const preview = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('preview_audiobook_speech_text', {
+        text: 'Dr Kowalski ma 2 koty i Visiglot.',
+        cleanTextForSpeech: true,
+        normalizePolishText: true,
+        language: 'pl',
+        pronunciationRules: [{ source: 'Visiglot', replacement: 'Wiziglot', enabled: true, isRegex: false, caseSensitive: false }],
+      })`,
+      { awaitPromise: true }
+    );
+    if (!String(preview || '').toLowerCase().includes('wiziglot')) {
+      throw new Error(`preview_audiobook_speech_text did not apply rule: ${JSON.stringify(preview)}`);
+    }
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const pasted = 'Rozdział 1: Start\\n\\nPierwszy akapit książki audio.\\n\\nRozdział 2: Koniec\\n\\nDrugi akapit książki audio.';
+        const project = await window.__TAURI_INTERNALS__.invoke('parse_audiobook_text', {
+          text: pasted,
+          options: null,
+        });
+        const seg = project.chapters[0].segments[0];
+        seg.audioFile = ${JSON.stringify(wavPath)};
+        seg.audioDuration = 0.9;
+        const analyzed = await window.__TAURI_INTERNALS__.invoke('reanalyze_audiobook_segment_audio', {
+          segment: seg,
+        });
+        project.chapters[0].segments[0] = analyzed;
+
+        // Save/load portable project file
+        await window.__TAURI_INTERNALS__.invoke('save_audiobook_project_file', {
+          path: ${JSON.stringify(savedBookPath)},
+          project,
+        });
+        const reloaded = await window.__TAURI_INTERNALS__.invoke('load_audiobook_project_file', {
+          path: ${JSON.stringify(savedBookPath)},
+        });
+
+        // Export EPUB3 read-along SMIL ZIP
+        const epubRes = await window.__TAURI_INTERNALS__.invoke('export_audiobook', {
+          request: {
+            project,
+            outputPath: ${JSON.stringify(epubOut)},
+            format: 'epub',
+            normalizeLoudness: false,
+            includeChapters: true,
+            includeCover: false,
+            includeAiDisclosure: true,
+            masteringPreset: '',
+          },
+        });
+
+        // Export Audacity multitrack ZIP
+        const audRes = await window.__TAURI_INTERNALS__.invoke('export_audiobook', {
+          request: {
+            project,
+            outputPath: ${JSON.stringify(audOut)},
+            format: 'audacity',
+            normalizeLoudness: false,
+            includeChapters: true,
+            includeCover: false,
+            includeAiDisclosure: false,
+            masteringPreset: '',
+          },
+        });
+
+        return {
+          id: project.id,
+          reloadedId: reloaded.id,
+          audioDuration: analyzed?.audioDuration || 0,
+          hasPeakDb: typeof analyzed?.audioPeakDb === 'number',
+          hasQuality: Boolean(analyzed?.audioQuality),
+          epubSize: epubRes?.fileSizeBytes || 0,
+          audSize: audRes?.fileSizeBytes || 0,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+    if (res?.id) createdIds.push(res.id);
+    if (res?.reloadedId && res.reloadedId !== res.id) createdIds.push(res.reloadedId);
+
+    if (
+      !res?.id ||
+      res.reloadedId !== res.id ||
+      res.audioDuration < 0.7 ||
+      !res.hasPeakDb ||
+      !res.hasQuality ||
+      res.epubSize <= 500 ||
+      res.audSize <= 500
+    ) {
+      throw new Error(`Audiobook advanced/DSP E2E failed: ${JSON.stringify(res)}`);
+    }
+    const epubHeader = fs.readFileSync(epubOut).subarray(0, 2).toString('ascii');
+    const audHeader = fs.readFileSync(audOut).subarray(0, 2).toString('ascii');
+    if (epubHeader !== 'PK' || audHeader !== 'PK') {
+      throw new Error(`Audiobook export missing PK header (epub=${epubHeader}, aud=${audHeader})`);
+    }
+    console.log(
+      `PASS: Audiobook speech preview, portability, DSP reanalysis & EPUB3/Audacity export verified (epub=${res.epubSize}B, audacity=${res.audSize}B)`
+    );
+  } finally {
+    for (const id of createdIds) {
+      await cdp
+        .evalValue(
+          `window.__TAURI_INTERNALS__.invoke('delete_audiobook_project', { projectId: ${JSON.stringify(id)}, deleteAudioCache: true })`,
+          { awaitPromise: true }
+        )
+        .catch(() => {});
+    }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runDiagnosticsExtensionsAndDualSubE2e(cdp) {
+  const mockServer = await createMockLlmServer();
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-diag-'));
+  let hyMt3Toggled = false;
+  try {
+    // Dual-subtitle ASS merge export
+    const srtPath = path.join(tempDir, 'dual.srt');
+    const dualAss = path.join(tempDir, 'dual.ass');
+    fs.writeFileSync(srtPath, '1\n00:00:00,500 --> 00:00:02,500\nOriginal English\n\n', 'utf8');
+    await cdp.evalValue(
+      `(async () => {
+        const project = await window.__TAURI_INTERNALS__.invoke('load_subtitles', {
+          filePath: ${JSON.stringify(srtPath)},
+        });
+        project.entries[0].translated_text = 'Polskie tłumaczenie';
+        project.entries[0].is_translated = true;
+        await window.__TAURI_INTERNALS__.invoke('export_subtitles', {
+          params: {
+            output_path: ${JSON.stringify(dualAss)},
+            project,
+            use_translated: true,
+            merge_dual: true,
+            secondary_on_top: true,
+            secondary_scale: 80,
+            secondary_alpha: 20,
+            line_char_limit: 42,
+          },
+        });
+      })()`,
+      { awaitPromise: true }
+    );
+    const dualText = fs.readFileSync(dualAss, 'utf8');
+    if (
+      !dualText.includes('Original English') ||
+      !dualText.includes('Polskie tłumaczenie') ||
+      !dualText.includes('\\fscx80\\fscy80\\alpha&H')
+    ) {
+      throw new Error(`Dual ASS export missing expected bilingual tags:\n${dualText}`);
+    }
+
+    // clean_text, evaluate_llm_judge, extension toggle & system diagnostics IPC
+    const judge = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('evaluate_llm_judge', {
+        prompt: 'Judge quality',
+        apiUrl: ${JSON.stringify(mockServer.apiUrl)},
+        apiKey: 'e2e-key',
+        model: 'e2e-mock-model',
+      })`,
+      { awaitPromise: true }
+    );
+    if (!String(judge?.content || '').includes('Przetłumaczony tekst z mock serwera')) {
+      throw new Error(`evaluate_llm_judge failed: ${JSON.stringify(judge)}`);
+    }
+
+    const cleaned = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('clean_text', { text: '  Hello   world\\r\\n\\r\\nline2  ', settings: null })`,
+      { awaitPromise: true }
+    );
+    if (!String(cleaned || '').includes('Hello') || !String(cleaned || '').includes('line2')) {
+      throw new Error(`clean_text unexpected output: ${JSON.stringify(cleaned)}`);
+    }
+
+    const disabledOk = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('toggle_dynamic_translator', { id: 'hy_mt3', enabled: false })`,
+      { awaitPromise: true }
+    );
+    hyMt3Toggled = true;
+    const afterDisable = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('get_dynamic_translators')`,
+      { awaitPromise: true }
+    );
+    const hyEntry = Array.isArray(afterDisable)
+      ? afterDisable.find((x) => x.id === 'hy_mt3')
+      : null;
+    if (disabledOk !== true || !hyEntry || hyEntry.enabled !== false) {
+      throw new Error(`toggle_dynamic_translator(false) failed: ${JSON.stringify(hyEntry)}`);
+    }
+    await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('toggle_dynamic_translator', { id: 'hy_mt3', enabled: true })`,
+      { awaitPromise: true }
+    );
+    hyMt3Toggled = false;
+
+    const diag = await cdp.evalValue(
+      `(async () => {
+        const metrics = await window.__TAURI_INTERNALS__.invoke('get_process_resource_metrics');
+        const logs = await window.__TAURI_INTERNALS__.invoke('get_recent_backend_logs');
+        const fonts = await window.__TAURI_INTERNALS__.invoke('get_system_font_families');
+        const ocrAvail = await window.__TAURI_INTERNALS__.invoke('check_ocr_engines_availability');
+        const audioDevs = await window.__TAURI_INTERNALS__.invoke('list_native_audio_devices');
+        const procs = await window.__TAURI_INTERNALS__.invoke('get_hookable_processes');
+        return {
+          hasMetrics: Boolean(metrics && typeof metrics === 'object'),
+          logsArray: Array.isArray(logs),
+          fontCount: Array.isArray(fonts) ? fonts.length : 0,
+          ocrAvailObj: Boolean(ocrAvail && typeof ocrAvail === 'object'),
+          audioDevsArray: Array.isArray(audioDevs),
+          procsArray: Array.isArray(procs),
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+    if (
+      !diag?.hasMetrics ||
+      !diag.logsArray ||
+      diag.fontCount < 1 ||
+      !diag.ocrAvailObj ||
+      !diag.audioDevsArray ||
+      !diag.procsArray
+    ) {
+      throw new Error(`Diagnostics IPC sweep failed: ${JSON.stringify(diag)}`);
+    }
+    console.log(
+      `PASS: Dual-sub ASS merge, clean_text, judge, extension toggle & diagnostics IPC verified (fonts=${diag.fontCount})`
+    );
+  } finally {
+    if (hyMt3Toggled) {
+      await cdp
+        .evalValue(
+          `window.__TAURI_INTERNALS__.invoke('toggle_dynamic_translator', { id: 'hy_mt3', enabled: true })`,
+          { awaitPromise: true }
+        )
+        .catch(() => {});
+    }
+    await mockServer.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+function verifyPngSanity(pngPath) {
+  const buf = fs.readFileSync(pngPath);
+  const sig = buf.subarray(0, 8).toString('hex');
+  if (sig !== '89504e470d0a1a0a') {
+    throw new Error(`Screenshot is not a valid PNG (sig=${sig})`);
+  }
+  const width = buf.readUInt32BE(16);
+  const height = buf.readUInt32BE(20);
+  if (buf.length < 10000 || width < 640 || height < 400) {
+    throw new Error(
+      `Screenshot failed sanity check (size=${buf.length}B, dims=${width}x${height})`
+    );
+  }
+  console.log(`PASS: Screenshot PNG sanity verified (${width}x${height}, ${buf.length}B)`);
+}
+
 async function main() {
   const exePath = resolveAppExecutable(process.argv.slice(2));
   const expectedVersion = JSON.parse(
@@ -1210,6 +1895,7 @@ async function main() {
       const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
       if (shot?.data) {
         fs.writeFileSync(SCREENSHOT_PATH, Buffer.from(shot.data, 'base64'));
+        verifyPngSanity(SCREENSHOT_PATH);
         console.log(`📸 Saved desktop E2E screenshot to ${SCREENSHOT_PATH}`);
       }
     }
