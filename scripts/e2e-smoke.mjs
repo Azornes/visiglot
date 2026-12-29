@@ -40,6 +40,8 @@
  *   - tts-audiocpp-and-subtitle-mux
  *   - subtitles-manual-mismatch-and-export
  *   - ocr-batch-sort-and-hooker
+ *   - plugins-marketplace-and-tests
+ *   - benchmarks-snapshot-diff-and-export
  *
  * Usage:
  *   npm run test:e2e
@@ -86,6 +88,8 @@ import { spec as settingsBackupAndTmEdgesSpec } from './e2e/specs/settings-backu
 import { spec as ttsAudiocppAndSubtitleMuxSpec } from './e2e/specs/tts-audiocpp-and-subtitle-mux.mjs';
 import { spec as subtitlesManualMismatchAndExportSpec } from './e2e/specs/subtitles-manual-mismatch-and-export.mjs';
 import { spec as ocrBatchSortAndHookerSpec } from './e2e/specs/ocr-batch-sort-and-hooker.mjs';
+import { spec as pluginsMarketplaceAndTestsSpec } from './e2e/specs/plugins-marketplace-and-tests.mjs';
+import { spec as benchmarksSnapshotDiffAndExportSpec } from './e2e/specs/benchmarks-snapshot-diff-and-export.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -155,6 +159,8 @@ async function main() {
     ttsAudiocppAndSubtitleMuxSpec,
     subtitlesManualMismatchAndExportSpec,
     ocrBatchSortAndHookerSpec,
+    pluginsMarketplaceAndTestsSpec,
+    benchmarksSnapshotDiffAndExportSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
