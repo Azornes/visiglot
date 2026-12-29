@@ -411,9 +411,12 @@ class CdpClient {
       awaitPromise,
     });
     if (res?.exceptionDetails) {
-      throw new Error(
-        `WebView2 JS exception: ${res.exceptionDetails.text || JSON.stringify(res.exceptionDetails)}`
-      );
+      const detail =
+        res.exceptionDetails.exception?.description ||
+        res.exceptionDetails.exception?.value ||
+        res.exceptionDetails.text ||
+        JSON.stringify(res.exceptionDetails);
+      throw new Error(`WebView2 JS exception: ${detail}`);
     }
     return res?.result?.value;
   }
@@ -1437,13 +1440,13 @@ async function runDubbingPersistenceAndSecurityE2e(cdp) {
           await window.__TAURI_INTERNALS__.invoke('save_dubbing_project', {
             path: ${JSON.stringify(projPath)},
             document: {
-              schema_version: 2,
+              schemaVersion: 2,
               app: 'Visiglot',
-              saved_at: new Date().toISOString(),
+              savedAt: new Date().toISOString(),
               project,
               settings: { geminiApiKey: 'secret-must-fail' },
-              model_profiles: {},
-              voice_profiles: {},
+              modelProfiles: {},
+              voiceProfiles: {},
             },
           });
         } catch {
@@ -1451,13 +1454,13 @@ async function runDubbingPersistenceAndSecurityE2e(cdp) {
         }
 
         const cleanDoc = {
-          schema_version: 2,
+          schemaVersion: 2,
           app: 'Visiglot',
-          saved_at: new Date().toISOString(),
+          savedAt: new Date().toISOString(),
           project,
           settings: { targetLanguage: 'pl' },
-          model_profiles: {},
-          voice_profiles: {},
+          modelProfiles: {},
+          voiceProfiles: {},
         };
         await window.__TAURI_INTERNALS__.invoke('save_dubbing_project', {
           path: ${JSON.stringify(projPath)},
@@ -1551,7 +1554,7 @@ async function runAudiobookAdvancedAndDspE2e(cdp) {
         cleanTextForSpeech: true,
         normalizePolishText: true,
         language: 'pl',
-        pronunciationRules: [{ source: 'Visiglot', replacement: 'Wiziglot', enabled: true, isRegex: false, caseSensitive: false }],
+        pronunciationRules: [{ term: 'Visiglot', spoken: 'Wiziglot', enabled: true, is_regex: false, case_sensitive: false }],
       })`,
       { awaitPromise: true }
     );

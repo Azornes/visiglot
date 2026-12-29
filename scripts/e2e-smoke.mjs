@@ -18,6 +18,9 @@
  *   - video-mux-and-ocr-modes
  *   - audiobooks-ai-and-guard
  *   - settings-all-tabs-audit
+ *   - i18n-4locale-smoke
+ *   - subtitles-timeshift-and-tools
+ *   - themes-and-appearance
  *
  * Usage:
  *   npm run test:e2e
@@ -42,6 +45,9 @@ import { spec as responsiveAndA11ySpec } from './e2e/specs/responsive-and-a11y.m
 import { spec as videoMuxAndOcrModesSpec } from './e2e/specs/video-mux-and-ocr-modes.mjs';
 import { spec as audiobooksAiAndGuardSpec } from './e2e/specs/audiobooks-ai-and-guard.mjs';
 import { spec as settingsAllTabsAuditSpec } from './e2e/specs/settings-all-tabs-audit.mjs';
+import { spec as i18n4LocaleSmokeSpec } from './e2e/specs/i18n-4locale-smoke.mjs';
+import { spec as subtitlesTimeshiftAndToolsSpec } from './e2e/specs/subtitles-timeshift-and-tools.mjs';
+import { spec as themesAndAppearanceSpec } from './e2e/specs/themes-and-appearance.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -89,6 +95,9 @@ async function main() {
     videoMuxAndOcrModesSpec,
     audiobooksAiAndGuardSpec,
     settingsAllTabsAuditSpec,
+    i18n4LocaleSmokeSpec,
+    subtitlesTimeshiftAndToolsSpec,
+    themesAndAppearanceSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
