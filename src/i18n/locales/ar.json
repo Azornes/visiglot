@@ -4952,7 +4952,7 @@
     "modelResidencyLoaded": "النموذج محمّل في الذاكرة (جاهز)",
     "chapterProgressBadge": "{{ready}}/{{total}} جاهز",
     "durationIncludesPausesHint": "يشمل وقفات المقاطع والفصول (تعرض البطاقات مدة المقطع الصوتي فقط)",
-    "dspLufsTooltip": "علوّ الصوت المتكامل: {{lufs}} LUFS (الهدف المعتاد للكتب الصوتية: ‎-18 إلى ‎-16 LUFS)",
+    "dspLufsTooltip": "علوّ الصوت المتكامل: {{lufs}} LUFS (الهدف المعتاد للكتب الصوتية: \u200e-18 إلى \u200e-16 LUFS)",
     "dspSnrTooltip": "نسبة الإشارة إلى الضوضاء (~{{snr}} dB؛ الأعلى أنقى، أكثر من 30 dB نقي جداً)",
     "rangePlaceholderCompact": "1-5, 9",
     "prevChapterNav": "السابق: {{title}}",
