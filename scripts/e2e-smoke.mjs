@@ -32,6 +32,8 @@
  *   - locales-pl-de-deep-audit
  *   - subtitles-qa-and-cleanup
  *   - ocr-failover-and-rolling-context
+ *   - benchmarks-labs-and-arena
+ *   - benchmarks-inspector-and-pending
  *
  * Usage:
  *   npm run test:e2e
@@ -70,6 +72,8 @@ import { spec as ttsVoiceProfilesAndRuntimeSpec } from './e2e/specs/tts-voice-pr
 import { spec as localesPlDeDeepAuditSpec } from './e2e/specs/locales-pl-de-deep-audit.mjs';
 import { spec as subtitlesQaAndCleanupSpec } from './e2e/specs/subtitles-qa-and-cleanup.mjs';
 import { spec as ocrFailoverAndRollingContextSpec } from './e2e/specs/ocr-failover-and-rolling-context.mjs';
+import { spec as benchmarksLabsAndArenaSpec } from './e2e/specs/benchmarks-labs-and-arena.mjs';
+import { spec as benchmarksInspectorAndPendingSpec } from './e2e/specs/benchmarks-inspector-and-pending.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -131,6 +135,8 @@ async function main() {
     localesPlDeDeepAuditSpec,
     subtitlesQaAndCleanupSpec,
     ocrFailoverAndRollingContextSpec,
+    benchmarksLabsAndArenaSpec,
+    benchmarksInspectorAndPendingSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
