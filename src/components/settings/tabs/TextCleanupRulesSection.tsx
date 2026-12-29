@@ -52,13 +52,13 @@ export const TextCleanupRulesSection: React.FC<TextCleanupRulesSectionProps> = (
   }, [pattern, isRegex]);
 
   const preResult = useMemo(
-    () => applyTextCleanupRules(sandboxInput, rules, 'pre', true),
-    [sandboxInput, rules]
+    () => applyTextCleanupRules(sandboxInput, rules, 'pre', enabled),
+    [sandboxInput, rules, enabled]
   );
 
   const postResult = useMemo(
-    () => applyTextCleanupRules(preResult.text, rules, 'post', true),
-    [preResult.text, rules]
+    () => applyTextCleanupRules(preResult.text, rules, 'post', enabled),
+    [preResult.text, rules, enabled]
   );
 
   const handleAddRule = (e?: React.FormEvent) => {

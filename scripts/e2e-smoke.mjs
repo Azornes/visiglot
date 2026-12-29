@@ -36,6 +36,8 @@
  *   - benchmarks-inspector-and-pending
  *   - speech-recordings-and-quick-glossary
  *   - audiobooks-metadata-and-batch
+ *   - settings-backup-and-tm-edges
+ *   - tts-audiocpp-and-subtitle-mux
  *
  * Usage:
  *   npm run test:e2e
@@ -78,6 +80,8 @@ import { spec as benchmarksLabsAndArenaSpec } from './e2e/specs/benchmarks-labs-
 import { spec as benchmarksInspectorAndPendingSpec } from './e2e/specs/benchmarks-inspector-and-pending.mjs';
 import { spec as speechRecordingsAndQuickGlossarySpec } from './e2e/specs/speech-recordings-and-quick-glossary.mjs';
 import { spec as audiobooksMetadataAndBatchSpec } from './e2e/specs/audiobooks-metadata-and-batch.mjs';
+import { spec as settingsBackupAndTmEdgesSpec } from './e2e/specs/settings-backup-and-tm-edges.mjs';
+import { spec as ttsAudiocppAndSubtitleMuxSpec } from './e2e/specs/tts-audiocpp-and-subtitle-mux.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -143,6 +147,8 @@ async function main() {
     benchmarksInspectorAndPendingSpec,
     speechRecordingsAndQuickGlossarySpec,
     audiobooksMetadataAndBatchSpec,
+    settingsBackupAndTmEdgesSpec,
+    ttsAudiocppAndSubtitleMuxSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
