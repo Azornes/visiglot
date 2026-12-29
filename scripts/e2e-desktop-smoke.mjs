@@ -790,6 +790,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 17. Real OCR cleaner bracket balance, ROI watch engine, speech/notices/jobs guards & audio error paths
   await runOcrCleanerSpeechAndAudioEdgesE2e(cdp);
+
+  // 18. Real runtime model catalog/inventory/cache, plugin reloads/OCR toggle, audiobook cover/cancel & MCP bridge extra routes
+  await runRuntimePluginsCoverAndMcpEdgesE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -2728,6 +2731,228 @@ async function runOcrCleanerSpeechAndAudioEdgesE2e(cdp) {
         { awaitPromise: true }
       )
       .catch(() => {});
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runRuntimePluginsCoverAndMcpEdgesE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-loop18-'));
+  let createdBookId = null;
+  let ocrToggledId = null;
+  let bridgeStateFile = '';
+  try {
+    // 1x1 valid PNG bytes
+    const pngPath = path.join(tempDir, 'cover.png');
+    fs.writeFileSync(
+      pngPath,
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64'
+      )
+    );
+    const badCoverPath = path.join(tempDir, 'bad_cover.txt');
+    fs.writeFileSync(badCoverPath, 'not an image', 'ascii');
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const expectErr = async (fn) => {
+          try {
+            await fn();
+            return { threw: false, msg: '' };
+          } catch (e) {
+            return { threw: true, msg: String(e || '') };
+          }
+        };
+
+        // 1. Runtime & audio.cpp read-only IPC contracts
+        const catalog = await window.__TAURI_INTERNALS__.invoke('runtime_model_catalog');
+        const inventory = await window.__TAURI_INTERNALS__.invoke('runtime_model_inventory');
+        const cacheSummary = await window.__TAURI_INTERNALS__.invoke('runtime_model_cache_summary');
+        const backendStatus = await window.__TAURI_INTERNALS__.invoke('runtime_model_backend_status');
+        const acStatus = await window.__TAURI_INTERNALS__.invoke('audiocpp_status');
+        const acSetup = await window.__TAURI_INTERNALS__.invoke('audiocpp_setup_status');
+        const acModels = await window.__TAURI_INTERNALS__.invoke('list_audiocpp_models');
+        const acVersion = await window.__TAURI_INTERNALS__.invoke('get_audiocpp_version');
+        const gpus = await window.__TAURI_INTERNALS__.invoke('list_cuda_gpus').catch(() => []);
+        const modelStatus = await window.__TAURI_INTERNALS__.invoke('check_model_status', {
+          engineName: 'nonexistent_e2e_engine',
+        });
+
+        // 2. Dynamic OCR & translator reloads + toggle round-trip
+        const dynOcrBefore = await window.__TAURI_INTERNALS__.invoke('get_dynamic_ocr_engines');
+        await window.__TAURI_INTERNALS__.invoke('reload_dynamic_ocr_engines');
+        await window.__TAURI_INTERNALS__.invoke('reload_dynamic_translators');
+        await window.__TAURI_INTERNALS__.invoke('reload_native_plugins');
+        let ocrToggleOk = true;
+        let ocrToggleId = null;
+        if (Array.isArray(dynOcrBefore) && dynOcrBefore.length > 0) {
+          const target = dynOcrBefore[0];
+          ocrToggleId = target.id;
+          const origEnabled = Boolean(target.enabled);
+          const flipped = await window.__TAURI_INTERNALS__.invoke('toggle_dynamic_ocr_engine', {
+            id: target.id,
+            enabled: !origEnabled,
+          });
+          const restored = await window.__TAURI_INTERNALS__.invoke('toggle_dynamic_ocr_engine', {
+            id: target.id,
+            enabled: origEnabled,
+          });
+          ocrToggleOk = flipped === !origEnabled && restored === origEnabled;
+        }
+
+        // 3. Audiobook cover import/read + empty-text & bad-segment error guards + cancel
+        const emptyBookErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('parse_audiobook_text', { text: '   ', options: null })
+        );
+        const reanalyzeNoAudioErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('reanalyze_audiobook_segment_audio', {
+            segment: {
+              id: 's1',
+              index: 0,
+              text: 'Hello',
+              pauseAfterMs: 300,
+              status: 'pending',
+            },
+          })
+        );
+        await window.__TAURI_INTERNALS__.invoke('cancel_audiobook_export');
+        const book = await window.__TAURI_INTERNALS__.invoke('parse_audiobook_text', {
+          text: '# Chapter 1\\n\\nCover test paragraph with Polish text: zażółć gęślą jaźń.',
+          options: null,
+        });
+        const badCoverErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('import_audiobook_cover', {
+            projectId: book.id,
+            sourcePath: ${JSON.stringify(badCoverPath)},
+          })
+        );
+        const savedCover = await window.__TAURI_INTERNALS__.invoke('import_audiobook_cover', {
+          projectId: book.id,
+          sourcePath: ${JSON.stringify(pngPath)},
+        });
+        const coverUrl = await window.__TAURI_INTERNALS__.invoke('read_audiobook_cover_data_url', {
+          path: savedCover,
+        });
+
+        // 4. list_gemini_tts_models error path must NOT leak the supplied API key
+        const sentinelKey = 'AIzaSyFakeSentinelKey99999';
+        const geminiErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('list_gemini_tts_models', { apiKey: sentinelKey })
+        );
+        const geminiNoLeak = !geminiErr.msg.includes(sentinelKey);
+
+        return {
+          catalogOk: Boolean(catalog && (Array.isArray(catalog) ? catalog.length >= 1 : typeof catalog === 'object')),
+          inventoryOk: Boolean(inventory && typeof inventory === 'object'),
+          cacheOk: Boolean(cacheSummary && typeof cacheSummary === 'object'),
+          backendOk: Boolean(backendStatus && typeof backendStatus === 'object'),
+          acStatusOk: Boolean(acStatus && typeof acStatus === 'object'),
+          acSetupOk: Boolean(acSetup && typeof acSetup === 'object'),
+          acModelsArr: Array.isArray(acModels),
+          acVersionType: typeof acVersion,
+          gpusArr: Array.isArray(gpus),
+          modelStatusOk: Boolean(modelStatus && typeof modelStatus === 'object'),
+          ocrToggleId,
+          ocrToggleOk,
+          emptyBookErr,
+          reanalyzeNoAudioErr,
+          badCoverErr,
+          bookId: book.id,
+          coverUrlOk: String(coverUrl || '').startsWith('data:image/png;base64,'),
+          geminiNoLeak,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+    createdBookId = res?.bookId || null;
+    ocrToggledId = res?.ocrToggleId || null;
+
+    if (
+      !res?.catalogOk ||
+      !res.inventoryOk ||
+      !res.cacheOk ||
+      !res.backendOk ||
+      !res.acStatusOk ||
+      !res.acSetupOk ||
+      !res.acModelsArr ||
+      !res.gpusArr ||
+      !res.modelStatusOk ||
+      !res.ocrToggleOk
+    ) {
+      throw new Error(`Runtime/plugin IPC contract check failed: ${JSON.stringify(res)}`);
+    }
+    if (
+      !res.emptyBookErr?.threw ||
+      !res.reanalyzeNoAudioErr?.threw ||
+      !res.badCoverErr?.threw ||
+      !res.coverUrlOk ||
+      !res.geminiNoLeak
+    ) {
+      throw new Error(`Audiobook cover/error/gemini-secret check failed: ${JSON.stringify(res)}`);
+    }
+
+    // 5. Extra Live MCP bridge security checks (SSE auth, unknown route 404, wrong method, idempotent stop)
+    const started = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('start_live_mcp_bridge')`,
+      { awaitPromise: true }
+    );
+    bridgeStateFile = started?.stateFile || '';
+    const stateJson = JSON.parse(fs.readFileSync(bridgeStateFile, 'utf8'));
+    const baseUrl = `http://127.0.0.1:${started.port}`;
+    const authHdr = { Authorization: `Bearer ${stateJson.token}` };
+
+    const sseUnauth = await fetch(`${baseUrl}/events`);
+    const notFoundRes = await fetch(`${baseUrl}/does-not-exist-e2e`, { headers: authHdr });
+    const badMethodRes = await fetch(`${baseUrl}/status`, { method: 'POST', headers: authHdr });
+    const badQaBodyRes = await fetch(`${baseUrl}/audiobook/qa-summary`, {
+      method: 'POST',
+      headers: { ...authHdr, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ projectId: 'missing-e2e-project' }),
+    });
+
+    await cdp.evalValue(`window.__TAURI_INTERNALS__.invoke('stop_live_mcp_bridge')`, {
+      awaitPromise: true,
+    });
+    const stopTwice = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('stop_live_mcp_bridge')`,
+      { awaitPromise: true }
+    );
+    bridgeStateFile = '';
+
+    if (
+      sseUnauth.status !== 401 ||
+      notFoundRes.status !== 404 ||
+      ![404, 405].includes(badMethodRes.status) ||
+      badQaBodyRes.status < 400 ||
+      stopTwice?.running !== false
+    ) {
+      throw new Error(
+        `MCP extra security checks failed: sse=${sseUnauth.status}, 404=${notFoundRes.status}, method=${badMethodRes.status}, qa=${badQaBodyRes.status}, stopTwice=${JSON.stringify(stopTwice)}`
+      );
+    }
+
+    console.log(
+      `PASS: Runtime/audio.cpp contracts, OCR toggle/reload, cover PNG import, Gemini key leak guard & MCP extra routes (sse=401, 404, method=${badMethodRes.status}, qa=${badQaBodyRes.status}) verified`
+    );
+  } finally {
+    if (bridgeStateFile) {
+      await cdp
+        .evalValue(`window.__TAURI_INTERNALS__.invoke('stop_live_mcp_bridge')`, {
+          awaitPromise: true,
+        })
+        .catch(() => {});
+    }
+    if (createdBookId) {
+      await cdp
+        .evalValue(
+          `window.__TAURI_INTERNALS__.invoke('delete_audiobook_project', { projectId: ${JSON.stringify(createdBookId)}, deleteAudioCache: true })`,
+          { awaitPromise: true }
+        )
+        .catch(() => {});
+    }
+    if (ocrToggledId) {
+      // Nothing else needed; toggle restored inside evalValue
+    }
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }

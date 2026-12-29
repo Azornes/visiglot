@@ -294,6 +294,13 @@ pub(crate) fn import_audiobook_file(
     let cover = parsed.cover_bytes.clone();
     let source_str = path.to_string_lossy().to_string();
     let project = build_project_from_parsed(parsed, Some(source_str), options);
+    let has_text = project.chapters.iter().any(|c| !c.segments.is_empty());
+    if !has_text {
+        return Err(format!(
+            "No readable text found in audiobook source '{}'.",
+            path.display()
+        ));
+    }
     Ok((project, cover))
 }
 
@@ -878,5 +885,18 @@ mod tests {
         assert_eq!(parsed.chapters[0].title, "Rozdział 1");
         assert_eq!(parsed.chapters[0].paragraphs.len(), 2);
         assert!(parsed.cover_bytes.is_some());
+    }
+
+    #[test]
+    fn rejects_empty_whitespace_txt_audiobook_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let empty_path = dir.path().join("empty.txt");
+        fs::write(&empty_path, "   \n\t\r\n  ").expect("write empty txt");
+        let err = import_audiobook_file(&empty_path, &AudiobookImportOptions::default())
+            .expect_err("empty whitespace audiobook file must fail");
+        assert!(
+            err.contains("No readable text"),
+            "unexpected empty book error: {err}"
+        );
     }
 }
