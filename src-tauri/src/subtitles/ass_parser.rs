@@ -134,11 +134,19 @@ impl AssParser {
         for entry in entries {
             let text = entry.display_text(use_translated);
             let ass_text = text.replace('\n', "\\N");
+            let start_ass = format_ass_time(&entry.start_time);
+            let end_ass = format_ass_time(&entry.end_time);
+            let style_raw = entry.style_name.replace([',', '\r', '\n'], " ");
+            let style_name = if style_raw.trim().is_empty() {
+                "Default"
+            } else {
+                style_raw.trim()
+            };
             let full_dialogue = format!(
                 "Dialogue: 0,{},{},{},,0,0,0,,{}{}{}\n",
-                entry.start_time,
-                entry.end_time,
-                entry.style_name,
+                start_ass,
+                end_ass,
+                style_name,
                 entry.open_style,
                 ass_text,
                 entry.close_style
@@ -148,6 +156,12 @@ impl AssParser {
 
         fs::write(path, out).map_err(|e| format!("Failed to write ASS file: {}", e))
     }
+}
+
+fn format_ass_time(time_str: &str) -> String {
+    let (h, m, s, ms) = crate::time_utils::parse_export_time(time_str);
+    let cs = ms / 10;
+    format!("{h}:{m:02}:{s:02}.{cs:02}")
 }
 
 #[cfg(test)]
@@ -171,5 +185,57 @@ mod tests {
     fn test_ass_time_conversion() {
         let ms = parse_timestamp_to_ms("1:02:03.50");
         assert_eq!(ms, (3600 + 2 * 60 + 3) * 1000 + 500);
+    }
+
+    #[test]
+    fn test_write_ass_normalizes_srt_and_vtt_timestamps_and_roundtrips() {
+        let dir = tempfile::tempdir().expect("temp ass dir");
+        let path = dir.path().join("roundtrip.ass");
+        let mut e1 = SubtitleEntry::new(
+            1,
+            "00:00:01,250".to_string(),
+            "00:00:03,500".to_string(),
+            1250,
+            3500,
+            "Hello".to_string(),
+        );
+        e1.translated_text = "Witaj, świecie!".to_string();
+        e1.is_translated = true;
+        e1.style_name = String::new();
+
+        let mut e2 = SubtitleEntry::new(
+            2,
+            "00:00:04.000".to_string(),
+            "00:00:06.750".to_string(),
+            4000,
+            6750,
+            "Line 2".to_string(),
+        );
+        e2.translated_text = "Zażółć gęślą jaźń!".to_string();
+        e2.is_translated = true;
+        e2.style_name = "Top,Alt".to_string();
+
+        AssParser::write_ass(&path, &[], &[e1, e2], true).expect("write ass");
+        let written = fs::read_to_string(&path).expect("read ass");
+        assert!(
+            written.contains("Dialogue: 0,0:00:01.25,0:00:03.50,Default,,0,0,0,,Witaj, świecie!"),
+            "unexpected ASS output:\n{written}"
+        );
+        assert!(
+            written
+                .contains("Dialogue: 0,0:00:04.00,0:00:06.75,Top Alt,,0,0,0,,Zażółć gęślą jaźń!"),
+            "unexpected ASS output:\n{written}"
+        );
+
+        let (_, parsed) = AssParser::parse_str(&written).expect("re-parse written ass");
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].start_ms, 1250);
+        assert_eq!(parsed[0].end_ms, 3500);
+        assert_eq!(parsed[0].style_name, "Default");
+        assert_eq!(parsed[0].original_text, "Witaj, świecie!");
+        assert_eq!(parsed[1].start_ms, 4000);
+        assert_eq!(parsed[1].end_ms, 6750);
+        assert_eq!(parsed[1].style_name, "Top Alt");
+        assert_eq!(parsed[1].original_text, "Zażółć gęślą jaźń!");
     }
 }
