@@ -14,6 +14,34 @@ export const spec = {
   buildBody() {
     return `
       const tinyPngB64 = ${JSON.stringify(TINY_PNG_B64)};
+      // Stub external OCR.space endpoint so batch OCR stays deterministic and avoids CI runner 429 rate limits
+      await page.route('https://api.ocr.space/**', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            IsErroredOnProcessing: false,
+            ParsedResults: [
+              {
+                ParsedText: 'Ancient Dragon Shrine Gate',
+                TextOverlay: {
+                  Lines: [
+                    {
+                      LineText: 'Ancient Dragon Shrine Gate',
+                      MinTop: 10,
+                      MaxHeight: 16,
+                      Words: [
+                        { WordText: 'Ancient', Left: 4, Top: 10, Width: 40, Height: 14 },
+                        { WordText: 'Dragon', Left: 48, Top: 10, Width: 38, Height: 14 },
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        });
+      });
       await page.locator('[data-testid="sidebar-nav-ocr"]').first().click();
 
       // 1. Open BatchImageOcrModal and upload 3 images out of natural order
