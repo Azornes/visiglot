@@ -46,6 +46,8 @@
  *   - a11y-focus-escape-audit
  *   - cross-tab-state-and-errors
  *   - responsive-compact-modals
+ *   - audiobooks-workspaces-and-export
+ *   - history-batch-and-filters
  *
  * Usage:
  *   npm run test:e2e
@@ -98,6 +100,8 @@ import { spec as rtlInteractiveModalsSpec } from './e2e/specs/rtl-interactive-mo
 import { spec as a11yFocusEscapeAuditSpec } from './e2e/specs/a11y-focus-escape-audit.mjs';
 import { spec as crossTabStateAndErrorsSpec } from './e2e/specs/cross-tab-state-and-errors.mjs';
 import { spec as responsiveCompactModalsSpec } from './e2e/specs/responsive-compact-modals.mjs';
+import { spec as audiobooksWorkspacesAndExportSpec } from './e2e/specs/audiobooks-workspaces-and-export.mjs';
+import { spec as historyBatchAndFiltersSpec } from './e2e/specs/history-batch-and-filters.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -173,6 +177,8 @@ async function main() {
     a11yFocusEscapeAuditSpec,
     crossTabStateAndErrorsSpec,
     responsiveCompactModalsSpec,
+    audiobooksWorkspacesAndExportSpec,
+    historyBatchAndFiltersSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
