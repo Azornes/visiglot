@@ -28,6 +28,8 @@
  *   - subtitles-dialogs-deep
  *   - model-center-and-scaffold
  *   - chat-threads-and-history-lightbox
+ *   - tts-voice-profiles-and-runtime
+ *   - locales-pl-de-deep-audit
  *
  * Usage:
  *   npm run test:e2e
@@ -62,6 +64,8 @@ import { spec as tmAndSubtitleSettingsSpec } from './e2e/specs/tm-and-subtitle-s
 import { spec as subtitlesDialogsDeepSpec } from './e2e/specs/subtitles-dialogs-deep.mjs';
 import { spec as modelCenterAndScaffoldSpec } from './e2e/specs/model-center-and-scaffold.mjs';
 import { spec as chatThreadsAndHistoryLightboxSpec } from './e2e/specs/chat-threads-and-history-lightbox.mjs';
+import { spec as ttsVoiceProfilesAndRuntimeSpec } from './e2e/specs/tts-voice-profiles-and-runtime.mjs';
+import { spec as localesPlDeDeepAuditSpec } from './e2e/specs/locales-pl-de-deep-audit.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -119,6 +123,8 @@ async function main() {
     subtitlesDialogsDeepSpec,
     modelCenterAndScaffoldSpec,
     chatThreadsAndHistoryLightboxSpec,
+    ttsVoiceProfilesAndRuntimeSpec,
+    localesPlDeDeepAuditSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
