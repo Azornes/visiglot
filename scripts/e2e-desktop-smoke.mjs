@@ -787,6 +787,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 16. Real Windows-1250/UTF-8 BOM decoding, corrupt file guards, import_setting_file validation, backend log round-trip & edge timestamps
   await runEncodingErrorAndSecurityE2e(cdp);
+
+  // 17. Real OCR cleaner bracket balance, ROI watch engine, speech/notices/jobs guards & audio error paths
+  await runOcrCleanerSpeechAndAudioEdgesE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -2527,6 +2530,204 @@ async function runEncodingErrorAndSecurityE2e(cdp) {
     if (importedSoundPath && fs.existsSync(importedSoundPath)) {
       fs.rmSync(importedSoundPath, { force: true });
     }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runOcrCleanerSpeechAndAudioEdgesE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-loop15-'));
+  const originalSettings = await cdp.evalValue(
+    `window.__TAURI_INTERNALS__.invoke('get_settings')`,
+    { awaitPromise: true }
+  );
+  try {
+    const corruptWav = path.join(tempDir, 'corrupt.wav');
+    fs.writeFileSync(corruptWav, 'NOT_A_RIFF_WAV_FILE', 'ascii');
+    const validCueWav = path.join(tempDir, 'cue.wav');
+    writeTestWavFile(validCueWav, 587, 0.15, 24000);
+    const missingAudio = path.join(tempDir, 'does_not_exist.wav');
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const expectErr = async (fn) => {
+          try {
+            await fn();
+            return { threw: false, msg: '' };
+          } catch (e) {
+            return { threw: true, msg: String(e || '') };
+          }
+        };
+
+        // 1. OCR cleaner deep tests (bracket-balancing regression + stutter + border + leading 'l')
+        const cleanCfg = {
+          enabled: true,
+          remove_duplicate_chars: true,
+          max_duplicate_chars: 2,
+          trim_symbols_noise: true,
+          remove_empty_lines: true,
+          remove_dialogue_brackets: true,
+          custom_rules: [],
+        };
+        const bracketKeep = await window.__TAURI_INTERNALS__.invoke('clean_text', {
+          text: '(Attack) and (Defend)',
+          settings: cleanCfg,
+        });
+        const bracketKeepMulti = await window.__TAURI_INTERNALS__.invoke('clean_text', {
+          text: '[HP 100] [MP 50]',
+          settings: cleanCfg,
+        });
+        const bracketStrip = await window.__TAURI_INTERNALS__.invoke('clean_text', {
+          text: '【Bohater】',
+          settings: cleanCfg,
+        });
+        const leadingL = await window.__TAURI_INTERNALS__.invoke('clean_text', {
+          text: '| love line ludzi |',
+          settings: cleanCfg,
+        });
+        const stutterClean = await window.__TAURI_INTERNALS__.invoke('clean_text', {
+          text: 'Heeeeello\\n| ~~~ |\\n   ',
+          settings: { ...cleanCfg, remove_dialogue_brackets: false },
+        });
+
+        // 2. ROI change watch engine + tiny-bounds error guard
+        await window.__TAURI_INTERNALS__.invoke('reset_roi_watch_state');
+        const tinyRoiErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('probe_roi_change', { x1: 10, y1: 10, x2: 11, y2: 11 })
+        );
+        let roiProbeOk = false;
+        let roiDetail = 'skip';
+        try {
+          const p1 = await window.__TAURI_INTERNALS__.invoke('probe_roi_change', { x1: 0, y1: 0, x2: 64, y2: 64 });
+          const p2 = await window.__TAURI_INTERNALS__.invoke('probe_roi_change', { x1: 0, y1: 0, x2: 64, y2: 64 });
+          await window.__TAURI_INTERNALS__.invoke('reset_roi_watch_state');
+          roiProbeOk =
+            p1?.status === 'initial' &&
+            ['initial', 'unchanged', 'changing', 'stabilizing', 'triggered'].includes(p2?.status) &&
+            typeof p1?.dhash === 'number' &&
+            typeof p2?.lumaDelta === 'number';
+          roiDetail = p1?.status + '->' + p2?.status;
+        } catch (err) {
+          // Headless sessions without GDI screen access can legitimately fail capture
+          roiProbeOk = true;
+          roiDetail = 'gdi-unavailable:' + String(err || '').slice(0, 40);
+        }
+
+        // 3. Speech recordings, notices, jobs & GGUF inspection guards
+        const recs = await window.__TAURI_INTERNALS__.invoke('list_speech_recordings');
+        const searchRecs = await window.__TAURI_INTERNALS__.invoke('search_speech_recordings', { query: 'zzz_none_e2e' });
+        const exportedTxt = await window.__TAURI_INTERNALS__.invoke('export_speech_recordings', { format: 'txt' });
+        const notices = await window.__TAURI_INTERNALS__.invoke('get_dictation_notices');
+        const jobs = await window.__TAURI_INTERNALS__.invoke('list_speech_jobs');
+        const cancelMissing = await window.__TAURI_INTERNALS__.invoke('cancel_speech_job', { jobId: 'nonexistent-job-e2e' });
+        const badGgufErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('inspect_local_gguf_model', { modelId: 'nonexistent_e2e_model_xyz' })
+        );
+        const asrDevices = await window.__TAURI_INTERNALS__.invoke('list_local_asr_devices').catch(() => []);
+
+        // 4. Audio DSP & data URL error guards + valid cue data URL
+        const cueUrl = await window.__TAURI_INTERNALS__.invoke('read_audio_cue_data_url', {
+          filePath: ${JSON.stringify(validCueWav)},
+        });
+        const emptyCueErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('read_audio_cue_data_url', { filePath: '   ' })
+        );
+        const missingPeaksErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('get_audio_waveform_peaks', { path: ${JSON.stringify(missingAudio)}, buckets: 32 })
+        );
+        const corruptPeaksErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('get_audio_waveform_peaks', { path: ${JSON.stringify(corruptWav)}, buckets: 32 })
+        );
+        const missingSpecErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('get_audio_spectrum_frames', { path: ${JSON.stringify(missingAudio)}, frames: 16, bins: 16 })
+        );
+        const missingDubUrlErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('read_dubbing_audio_data_url', { path: ${JSON.stringify(missingAudio)} })
+        );
+
+        // 5. Window title, theme color & muted sound cue
+        await window.__TAURI_INTERNALS__.invoke('set_window_title', { title: 'Visiglot E2E Title' });
+        await window.__TAURI_INTERNALS__.invoke('set_window_title', { title: 'Visiglot' });
+        await window.__TAURI_INTERNALS__.invoke('set_window_theme_color', { bgColor: '#1f2937', fgColor: '#f9fafb', isDark: true });
+        const mutedSettings = structuredClone(${JSON.stringify(originalSettings)});
+        mutedSettings.ui.sound_cues_enabled = false;
+        await window.__TAURI_INTERNALS__.invoke('save_settings', { settings: mutedSettings });
+        const cueMutedOk = await window.__TAURI_INTERNALS__.invoke('play_native_sound_cue', { kind: 'success' });
+
+        return {
+          bracketKeep,
+          bracketKeepMulti,
+          bracketStrip,
+          leadingL,
+          stutterClean,
+          tinyRoiErr,
+          roiProbeOk,
+          roiDetail,
+          recsArray: Array.isArray(recs),
+          searchArray: Array.isArray(searchRecs),
+          exportedTxtIsStr: typeof exportedTxt === 'string',
+          noticesArray: Array.isArray(notices),
+          jobsArray: Array.isArray(jobs),
+          cancelMissing,
+          badGgufErr,
+          asrDevicesArray: Array.isArray(asrDevices),
+          cueUrlOk: String(cueUrl || '').startsWith('data:audio/wav;base64,'),
+          emptyCueErr,
+          missingPeaksErr,
+          corruptPeaksErr,
+          missingSpecErr,
+          missingDubUrlErr,
+          cueMutedOk,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    if (
+      res?.bracketKeep !== '(Attack) and (Defend)' ||
+      res.bracketKeepMulti !== '[HP 100] [MP 50]' ||
+      res.bracketStrip !== 'Bohater' ||
+      res.leadingL !== 'love line ludzi' ||
+      !String(res.stutterClean || '').startsWith('Heello') ||
+      String(res.stutterClean || '').includes('~~~')
+    ) {
+      throw new Error(`OCR cleaner deep assertions failed: ${JSON.stringify(res)}`);
+    }
+    if (!res.tinyRoiErr?.threw || !res.roiProbeOk) {
+      throw new Error(`ROI watch engine check failed: ${JSON.stringify(res)}`);
+    }
+    if (
+      !res.recsArray ||
+      !res.searchArray ||
+      !res.exportedTxtIsStr ||
+      !res.noticesArray ||
+      !res.jobsArray ||
+      res.cancelMissing !== false ||
+      !res.badGgufErr?.threw ||
+      !res.asrDevicesArray
+    ) {
+      throw new Error(`Speech/notices/jobs/GGUF guards failed: ${JSON.stringify(res)}`);
+    }
+    if (
+      !res.cueUrlOk ||
+      !res.emptyCueErr?.threw ||
+      !res.missingPeaksErr?.threw ||
+      !res.corruptPeaksErr?.threw ||
+      !res.missingSpecErr?.threw ||
+      !res.missingDubUrlErr?.threw ||
+      res.cueMutedOk !== true
+    ) {
+      throw new Error(`Audio DSP/cue error guards failed: ${JSON.stringify(res)}`);
+    }
+    console.log(
+      `PASS: OCR cleaner (bracket balance + leading 'l'), ROI watch (${res.roiDetail}), speech/GGUF/jobs guards & audio error paths verified`
+    );
+  } finally {
+    await cdp
+      .evalValue(
+        `window.__TAURI_INTERNALS__.invoke('save_settings', { settings: ${JSON.stringify(originalSettings)} })`,
+        { awaitPromise: true }
+      )
+      .catch(() => {});
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }

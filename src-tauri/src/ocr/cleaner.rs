@@ -146,6 +146,25 @@ fn strip_outer_dialogue_brackets(text: &str) -> Option<String> {
             && text.ends_with(close)
             && text.len() > open.len_utf8() + close.len_utf8()
         {
+            // Ensure the opening delimiter matches the final closing delimiter
+            // (so "(Attack) and (Defend)" is NOT mangled into "Attack) and (Defend").
+            let mut depth = 0usize;
+            let mut wraps_whole = true;
+            let last_idx = text.char_indices().last().map(|(i, _)| i).unwrap_or(0);
+            for (idx, ch) in text.char_indices() {
+                if ch == open {
+                    depth += 1;
+                } else if ch == close {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 && idx < last_idx {
+                        wraps_whole = false;
+                        break;
+                    }
+                }
+            }
+            if !wraps_whole || depth != 0 {
+                continue;
+            }
             let start = open.len_utf8();
             let end = text.len() - close.len_utf8();
             return Some(text[start..end].trim().to_string());
@@ -223,6 +242,19 @@ mod tests {
             "To jest test"
         );
         assert_eq!(clean_ocr_text("[Player 1]", &settings), "Player 1");
+        assert_eq!(
+            clean_ocr_text("(hello (world))", &settings),
+            "hello (world)"
+        );
+        // Must NOT strip when the first bracket closes before the end of the line
+        assert_eq!(
+            clean_ocr_text("(Attack) and (Defend)", &settings),
+            "(Attack) and (Defend)"
+        );
+        assert_eq!(
+            clean_ocr_text("[HP 100] [MP 50]", &settings),
+            "[HP 100] [MP 50]"
+        );
     }
 
     #[test]
