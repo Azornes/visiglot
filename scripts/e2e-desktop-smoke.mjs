@@ -793,6 +793,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 18. Real runtime model catalog/inventory/cache, plugin reloads/OCR toggle, audiobook cover/cancel & MCP bridge extra routes
   await runRuntimePluginsCoverAndMcpEdgesE2e(cdp);
+
+  // 19. Real FFmpeg advanced audio (split timestamps, 5.1 center channel, overlap/fade dub mix, MP3/WAV audiobook export, missing asset report)
+  await runFfmpegAdvancedAndAssetReportE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -2952,6 +2955,215 @@ async function runRuntimePluginsCoverAndMcpEdgesE2e(cdp) {
     }
     if (ocrToggledId) {
       // Nothing else needed; toggle restored inside evalValue
+    }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runFfmpegAdvancedAndAssetReportE2e(cdp) {
+  const hasFfmpeg = await cdp.evalValue(`window.__TAURI_INTERNALS__.invoke('check_ffmpeg')`, {
+    awaitPromise: true,
+  });
+  if (!hasFfmpeg) {
+    if (process.env.E2E_REQUIRE_FFMPEG === '1') {
+      throw new Error('check_ffmpeg returned false while E2E_REQUIRE_FFMPEG=1 (Loop 19)');
+    }
+    console.log('SKIP: FFmpeg advanced audio E2E (ffmpeg not in PATH)');
+    return;
+  }
+
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-loop19-'));
+  const cleanupFiles = [];
+  let createdBookId = null;
+  try {
+    const longWav = path.join(tempDir, 'batch_2s.wav');
+    const surroundWav = path.join(tempDir, 'surround_51.wav');
+    const overlapSrt = path.join(tempDir, 'overlap.srt');
+    const overlapOutWav = path.join(tempDir, 'overlap_mix.wav');
+    const bookMp3 = path.join(tempDir, 'book_podcast.mp3');
+    const bookWav = path.join(tempDir, 'book_master.wav');
+    const missingAudioPath = path.join(tempDir, 'definitely_missing_audio.wav');
+    writeTestWavFile(longWav, 440, 2.2, 24000);
+    fs.writeFileSync(
+      overlapSrt,
+      [
+        '1',
+        '00:00:00,000 --> 00:00:00,900',
+        'First overlapping line',
+        '',
+        '2',
+        '00:00:00,500 --> 00:00:01,500',
+        'Second overlapping line',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+
+    // Synthesize a real 5.1 surround WAV with active FC center dialogue channel
+    execFileSync(
+      'ffmpeg',
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=frequency=500:duration=1',
+        '-af',
+        'pan=5.1|FC=c0|FL=0.2*c0|FR=0.2*c0|BL=0.1*c0|BR=0.1*c0|LFE=0.05*c0',
+        '-c:a',
+        'pcm_s16le',
+        surroundWav,
+      ],
+      { stdio: 'pipe' }
+    );
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        // 1. split_dub_batch_audio_by_timestamps (snake_case fields start_time/end_time)
+        const splits = await window.__TAURI_INTERNALS__.invoke('split_dub_batch_audio_by_timestamps', {
+          path: ${JSON.stringify(longWav)},
+          segments: [
+            { start_time: 0.0, end_time: 0.8 },
+            { start_time: 1.0, end_time: 1.9 },
+          ],
+        });
+
+        // 2. extract_surround_center_channel (5.1 FC -> mono WAV)
+        const centerRes = await window.__TAURI_INTERNALS__.invoke('extract_surround_center_channel', {
+          mediaPath: ${JSON.stringify(surroundWav)},
+          audioStreamIndex: null,
+        });
+
+        // 3. export_dubbed_audio with allowTailOverlap + normalizePerClip + clipFadeMs=25
+        const project = await window.__TAURI_INTERNALS__.invoke('load_subtitles', {
+          filePath: ${JSON.stringify(overlapSrt)},
+        });
+        project.entries[0].translated_text = 'Pierwsza linia';
+        project.entries[0].is_translated = true;
+        project.entries[0].audio_file = splits[0];
+        project.entries[0].audio_duration = 0.8;
+        project.entries[1].translated_text = 'Druga linia';
+        project.entries[1].is_translated = true;
+        project.entries[1].audio_file = splits[1];
+        project.entries[1].audio_duration = 0.9;
+        await window.__TAURI_INTERNALS__.invoke('export_dubbed_audio', {
+          request: {
+            path: ${JSON.stringify(overlapOutWav)},
+            entries: project.entries,
+            smartPlacement: true,
+            normalizeLoudness: true,
+            targetLufs: -16,
+            maxSpeedup: 1.5,
+            normalizePerClip: true,
+            clipFadeMs: 25,
+            allowTailOverlap: true,
+          },
+        });
+
+        // 4. dubbing_project_asset_report accurately flags missing audio file
+        const missingProj = structuredClone(project);
+        missingProj.entries[0].audio_file = ${JSON.stringify(missingAudioPath)};
+        const report = await window.__TAURI_INTERNALS__.invoke('dubbing_project_asset_report', {
+          document: {
+            schemaVersion: 2,
+            app: 'Visiglot',
+            savedAt: new Date().toISOString(),
+            project: missingProj,
+            settings: { targetLanguage: 'pl' },
+            modelProfiles: [],
+            voiceProfiles: [],
+          },
+        });
+        const missingFlagged = Array.isArray(report?.assets)
+          ? report.assets.some((a) => String(a.path || '').includes('definitely_missing_audio.wav') && a.exists === false)
+          : false;
+
+        // 5. export_audiobook to MP3 & WAV with chapters + AI disclosure + podcast preset
+        const book = await window.__TAURI_INTERNALS__.invoke('parse_audiobook_text', {
+          text: '# Rozdział 1\\n\\nPierwszy akapit.\\n\\n# Rozdział 2\\n\\nDrugi akapit.',
+          options: null,
+        });
+        book.chapters[0].segments[0].audioFile = splits[0];
+        book.chapters[0].segments[0].audioDuration = 0.8;
+        book.chapters[1].segments[0].audioFile = splits[1];
+        book.chapters[1].segments[0].audioDuration = 0.9;
+
+        const mp3Res = await window.__TAURI_INTERNALS__.invoke('export_audiobook', {
+          request: {
+            project: book,
+            outputPath: ${JSON.stringify(bookMp3)},
+            format: 'mp3',
+            normalizeLoudness: true,
+            includeChapters: true,
+            includeCover: false,
+            includeAiDisclosure: true,
+            masteringPreset: 'podcast',
+          },
+        });
+        const wavRes = await window.__TAURI_INTERNALS__.invoke('export_audiobook', {
+          request: {
+            project: book,
+            outputPath: ${JSON.stringify(bookWav)},
+            format: 'wav',
+            normalizeLoudness: false,
+            includeChapters: false,
+            includeCover: false,
+            includeAiDisclosure: false,
+            masteringPreset: '',
+          },
+        });
+
+        return {
+          splits,
+          centerRes,
+          missingFlagged,
+          bookId: book.id,
+          mp3Size: mp3Res?.fileSizeBytes || 0,
+          wavSize: wavRes?.fileSizeBytes || 0,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+    createdBookId = res?.bookId || null;
+    if (Array.isArray(res?.splits)) cleanupFiles.push(...res.splits);
+    if (res?.centerRes?.output_path) cleanupFiles.push(res.centerRes.output_path);
+
+    if (!Array.isArray(res?.splits) || res.splits.length !== 2) {
+      throw new Error(`split_dub_batch_audio_by_timestamps failed: ${JSON.stringify(res?.splits)}`);
+    }
+    for (const s of res.splits) {
+      if (!fs.existsSync(s) || fs.statSync(s).size < 1000) {
+        throw new Error(`Split segment missing or too small: ${s}`);
+      }
+    }
+    if (
+      !res?.centerRes?.output_path ||
+      !fs.existsSync(res.centerRes.output_path) ||
+      res.centerRes.channels !== 6 ||
+      fs.statSync(overlapOutWav).size < 1000 ||
+      !res.missingFlagged ||
+      res.mp3Size < 1000 ||
+      res.wavSize < 1000
+    ) {
+      throw new Error(`FFmpeg advanced / missing asset report check failed: ${JSON.stringify(res)}`);
+    }
+    console.log(
+      `PASS: FFmpeg advanced E2E verified (split=2 segs, 5.1 FC center ok, overlap mix=${fs.statSync(overlapOutWav).size}B, missing asset flagged, audiobook mp3=${res.mp3Size}B wav=${res.wavSize}B)`
+    );
+  } finally {
+    if (createdBookId) {
+      await cdp
+        .evalValue(
+          `window.__TAURI_INTERNALS__.invoke('delete_audiobook_project', { projectId: ${JSON.stringify(createdBookId)}, deleteAudioCache: true })`,
+          { awaitPromise: true }
+        )
+        .catch(() => {});
+    }
+    for (const f of cleanupFiles) {
+      if (f && fs.existsSync(f)) fs.rmSync(f, { force: true });
     }
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
