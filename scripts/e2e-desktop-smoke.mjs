@@ -1445,8 +1445,8 @@ async function runDubbingPersistenceAndSecurityE2e(cdp) {
               savedAt: new Date().toISOString(),
               project,
               settings: { geminiApiKey: 'secret-must-fail' },
-              modelProfiles: {},
-              voiceProfiles: {},
+              modelProfiles: [],
+              voiceProfiles: [],
             },
           });
         } catch {
@@ -1459,8 +1459,8 @@ async function runDubbingPersistenceAndSecurityE2e(cdp) {
           savedAt: new Date().toISOString(),
           project,
           settings: { targetLanguage: 'pl' },
-          modelProfiles: {},
-          voiceProfiles: {},
+          modelProfiles: [],
+          voiceProfiles: [],
         };
         await window.__TAURI_INTERNALS__.invoke('save_dubbing_project', {
           path: ${JSON.stringify(projPath)},
