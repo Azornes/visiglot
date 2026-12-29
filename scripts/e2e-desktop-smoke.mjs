@@ -449,7 +449,7 @@ async function runRealE2eFlows(cdp, expectedVersion) {
         });
         return {
           id: imported.id,
-          sourceFormat: imported.source_format,
+          sourceFormat: imported.sourceFormat,
           chapterCount: Array.isArray(imported.chapters) ? imported.chapters.length : 0,
           segmentCount: Array.isArray(imported.chapters)
             ? imported.chapters.reduce((sum, ch) => sum + (ch.segments?.length || 0), 0)
