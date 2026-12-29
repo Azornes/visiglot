@@ -1434,25 +1434,27 @@ async function runDubbingPersistenceAndSecurityE2e(cdp) {
           filePath: ${JSON.stringify(srtPath)},
         });
 
-        // Secret-key rejection guard in save_dubbing_project
-        let secretRejected = false;
-        try {
-          await window.__TAURI_INTERNALS__.invoke('save_dubbing_project', {
-            path: ${JSON.stringify(projPath)},
-            document: {
-              schemaVersion: 2,
-              app: 'Visiglot',
-              savedAt: new Date().toISOString(),
-              project,
-              settings: { geminiApiKey: 'secret-must-fail' },
-              modelProfiles: [],
-              voiceProfiles: [],
-            },
-          });
-        } catch {
-          secretRejected = true;
-        }
+        // Secret-key redaction on save_dubbing_project
+        await window.__TAURI_INTERNALS__.invoke('save_dubbing_project', {
+          path: ${JSON.stringify(projPath)},
+          document: {
+            schemaVersion: 2,
+            app: 'Visiglot',
+            savedAt: new Date().toISOString(),
+            project,
+            settings: { targetLanguage: 'pl', geminiApiKey: 'secret-must-be-redacted' },
+            modelProfiles: [],
+            voiceProfiles: [],
+          },
+        });
+        const redactedDoc = await window.__TAURI_INTERNALS__.invoke('load_dubbing_project', {
+          path: ${JSON.stringify(projPath)},
+        });
+        const secretRedactedOnSave =
+          !redactedDoc?.settings?.geminiApiKey &&
+          !JSON.stringify(redactedDoc?.settings || {}).includes('secret-must-be-redacted');
 
+        // Clean save/load round-trip
         const cleanDoc = {
           schemaVersion: 2,
           app: 'Visiglot',
@@ -1499,7 +1501,7 @@ async function runDubbingPersistenceAndSecurityE2e(cdp) {
         return {
           hasProg,
           progText: loadedProg?.entries?.[0]?.translated_text || '',
-          secretRejected,
+          secretRedactedOnSave,
           loadedEntries: loadedDoc?.project?.entries?.length || 0,
           assetExists: Boolean(
             Array.isArray(assetReport?.assets) && assetReport.assets.some((a) => a.exists === true)
@@ -1513,10 +1515,30 @@ async function runDubbingPersistenceAndSecurityE2e(cdp) {
       { awaitPromise: true }
     );
 
+    // Also verify tampered .stdproj containing an API key is rejected on load
+    const tamperedPath = path.join(tempDir, 'tampered.stdproj');
+    const diskDoc = JSON.parse(fs.readFileSync(projPath, 'utf8'));
+    diskDoc.settings = { targetLanguage: 'pl', geminiApiKey: 'tampered-secret-key' };
+    fs.writeFileSync(tamperedPath, JSON.stringify(diskDoc), 'utf8');
+    const secretRejectedOnLoad = await cdp.evalValue(
+      `(async () => {
+        try {
+          await window.__TAURI_INTERNALS__.invoke('load_dubbing_project', {
+            path: ${JSON.stringify(tamperedPath)},
+          });
+          return false;
+        } catch (err) {
+          return String(err || '').includes('API key');
+        }
+      })()`,
+      { awaitPromise: true }
+    );
+
     if (
       !res?.hasProg ||
       res.progText !== 'Linia pierwsza PL' ||
-      !res.secretRejected ||
+      !res.secretRedactedOnSave ||
+      !secretRejectedOnLoad ||
       res.loadedEntries !== 2 ||
       !res.assetExists ||
       !res.autosaveMatched ||
@@ -1524,7 +1546,9 @@ async function runDubbingPersistenceAndSecurityE2e(cdp) {
       res.importedPackEntries !== 2 ||
       res.audacitySize <= 500
     ) {
-      throw new Error(`Dubbing persistence/security E2E failed: ${JSON.stringify(res)}`);
+      throw new Error(
+        `Dubbing persistence/security E2E failed: ${JSON.stringify({ ...res, secretRejectedOnLoad })}`
+      );
     }
     const zipHeader = fs.readFileSync(audacityZip).subarray(0, 2).toString('ascii');
     if (zipHeader !== 'PK') {
@@ -1735,13 +1759,18 @@ async function runDiagnosticsExtensionsAndDualSubE2e(cdp) {
     const hyEntry = Array.isArray(afterDisable)
       ? afterDisable.find((x) => x.id === 'hy_mt3')
       : null;
-    if (disabledOk !== true || !hyEntry || hyEntry.enabled !== false) {
-      throw new Error(`toggle_dynamic_translator(false) failed: ${JSON.stringify(hyEntry)}`);
+    if (disabledOk !== false || !hyEntry || hyEntry.enabled !== false) {
+      throw new Error(
+        `toggle_dynamic_translator(false) failed: ret=${JSON.stringify(disabledOk)}, entry=${JSON.stringify(hyEntry)}`
+      );
     }
-    await cdp.evalValue(
+    const enabledOk = await cdp.evalValue(
       `window.__TAURI_INTERNALS__.invoke('toggle_dynamic_translator', { id: 'hy_mt3', enabled: true })`,
       { awaitPromise: true }
     );
+    if (enabledOk !== true) {
+      throw new Error(`toggle_dynamic_translator(true) failed: ret=${JSON.stringify(enabledOk)}`);
+    }
     hyMt3Toggled = false;
 
     const diag = await cdp.evalValue(
