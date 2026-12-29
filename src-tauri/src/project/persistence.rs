@@ -35,6 +35,8 @@ const FORBIDDEN_SECRET_KEYS: &[&str] = &[
     "groq_api_key",
     "elevenlabsApiKey",
     "elevenlabs_api_key",
+    "baiduApiKey",
+    "baidu_api_key",
 ];
 
 fn map_optional_path<F>(value: &mut Option<String>, transform: F)

@@ -1,6 +1,6 @@
-use super::common::{normalize_subtitle_newlines, parse_subtitle_file_with, parse_timestamp_to_ms};
+use super::common::{normalize_subtitle_newlines, parse_subtitle_file_with};
 use super::models::SubtitleEntry;
-use crate::time_utils::format_export_time;
+use crate::time_utils::{format_export_time, hms_ms_to_total_ms, parse_validated_hms_ms};
 use std::fs;
 use std::path::Path;
 
@@ -49,8 +49,16 @@ impl SrtParser {
 
             let start_time = parts[0].trim().to_string();
             let end_time = parts[1].trim().to_string();
-            let start_ms = parse_timestamp_to_ms(&start_time);
-            let end_ms = parse_timestamp_to_ms(&end_time);
+            let Some((sh, sm, ss, sms)) = parse_validated_hms_ms(&start_time.replace(',', "."))
+            else {
+                continue;
+            };
+            let Some((eh, em, es, ems)) = parse_validated_hms_ms(&end_time.replace(',', "."))
+            else {
+                continue;
+            };
+            let start_ms = hms_ms_to_total_ms(sh, sm, ss, sms);
+            let end_ms = hms_ms_to_total_ms(eh, em, es, ems);
 
             let text = lines[text_start..].join("\n").trim().to_string();
 
@@ -106,9 +114,27 @@ mod tests {
     #[test]
     fn test_time_conversion() {
         let time_str = "01:02:03,456";
-        let ms = parse_timestamp_to_ms(time_str);
-        assert_eq!(ms, (3600 + 2 * 60 + 3) * 1000 + 456);
+        let (h, m, s, ms) = parse_validated_hms_ms(&time_str.replace(',', ".")).unwrap();
+        assert_eq!(
+            hms_ms_to_total_ms(h, m, s, ms),
+            (3600 + 2 * 60 + 3) * 1000 + 456
+        );
         assert_eq!(format_export_time("1:02:03.456", ','), "01:02:03,456");
+    }
+
+    #[test]
+    fn rejects_corrupt_srt_timestamps_and_skips_bad_cues() {
+        let only_bad =
+            "1\ngarbage --> bad\nBroken cue\n\n2\n00:65:00,000 --> 00:66:00,000\nOut of range\n";
+        assert!(SrtParser::parse_str(only_bad).is_err());
+
+        let mixed =
+            "1\ngarbage --> bad\nBroken cue\n\n2\n00:00:01,250 --> 00:00:03,500\nValid cue\n";
+        let entries = SrtParser::parse_str(mixed).expect("Should skip corrupt cue and keep valid");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].original_text, "Valid cue");
+        assert_eq!(entries[0].start_ms, 1250);
+        assert_eq!(entries[0].end_ms, 3500);
     }
 
     #[test]

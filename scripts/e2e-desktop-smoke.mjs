@@ -784,6 +784,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 15. Real rustfft spectrogram, audio data URL, FFmpeg fit-to-slot & parallel translate_text_multi (no silent fallback)
   await runDspFitAndMultiTranslateE2e(cdp);
+
+  // 16. Real Windows-1250/UTF-8 BOM decoding, corrupt file guards, import_setting_file validation, backend log round-trip & edge timestamps
+  await runEncodingErrorAndSecurityE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -2269,6 +2272,261 @@ async function runDspFitAndMultiTranslateE2e(cdp) {
       )
       .catch(() => {});
     await mockServer.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runEncodingErrorAndSecurityE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-encsec-'));
+  let importedSoundPath = null;
+  try {
+    // 1. UTF-8 BOM + Windows-1250 Polish diacritics SRT loading
+    const bomSrt = path.join(tempDir, 'bom_pl.srt');
+    const bomPrefix = Buffer.from([0xef, 0xbb, 0xbf]);
+    const bomBody = Buffer.from(
+      '1\r\n00:00:00,000 --> 00:00:02,050\r\n{\\an8}Pierwsza linia\r\nDruga linia\r\n\r\n2\r\n01:45:12,050 --> 01:45:15,999\r\nZażółć gęślą jaźń\r\n',
+      'utf8'
+    );
+    fs.writeFileSync(bomSrt, Buffer.concat([bomPrefix, bomBody]));
+
+    // Windows-1250 bytes for "Zażółć gęślą jaźń"
+    // Z=5A a=61 ż=BF ó=F3 ł=B3 ć=E6 ' '=20 g=67 ę=EA ś=9C l=6C ą=B9 ' '=20 j=6A a=61 ź=9F ń=F1
+    const win1250Srt = path.join(tempDir, 'win1250_pl.srt');
+    const winHeader = Buffer.from('1\r\n00:00:01,000 --> 00:00:03,000\r\n', 'ascii');
+    const winBody = Buffer.from([
+      0x5a, 0x61, 0xbf, 0xf3, 0xb3, 0xe6, 0x20, 0x67, 0xea, 0x9c, 0x6c, 0xb9, 0x20, 0x6a, 0x61, 0x9f, 0xf1,
+    ]);
+    const winTail = Buffer.from('\r\n', 'ascii');
+    fs.writeFileSync(win1250Srt, Buffer.concat([winHeader, winBody, winTail]));
+
+    // 2. Corrupt/malformed/missing files
+    const badSrt = path.join(tempDir, 'bad_ts.srt');
+    fs.writeFileSync(badSrt, '1\ngarbage --> bad\nBroken timestamp cue\n', 'utf8');
+    const emptySrt = path.join(tempDir, 'empty.srt');
+    fs.writeFileSync(emptySrt, '', 'utf8');
+    const badVtt = path.join(tempDir, 'bad.vtt');
+    fs.writeFileSync(badVtt, 'NOT_WEBVTT\n00:01.000 --> 00:02.000\nOops\n', 'utf8');
+    const badProj = path.join(tempDir, 'corrupt.stdproj');
+    fs.writeFileSync(badProj, '{not valid json', 'utf8');
+    const badPack = path.join(tempDir, 'corrupt.stdpack');
+    fs.writeFileSync(badPack, 'not-a-zip-archive', 'utf8');
+    const badBook = path.join(tempDir, 'empty_book.txt');
+    fs.writeFileSync(badBook, '   \n\t  ', 'utf8');
+    const badExt = path.join(tempDir, 'script.exe');
+    fs.writeFileSync(badExt, 'MZ', 'ascii');
+    const validSound = path.join(tempDir, 'e2e_cue_test.wav');
+    writeTestWavFile(validSound, 523, 0.2, 24000);
+    const edgeAssOut = path.join(tempDir, 'edge_times.ass');
+    const baiduProjOut = path.join(tempDir, 'baidu_secret.stdproj');
+    const baiduTampered = path.join(tempDir, 'baidu_tampered.stdproj');
+
+    const sentinelLog = `e2e-log-sentinel-${Date.now()}`;
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const expectErr = async (fn) => {
+          try {
+            await fn();
+            return { threw: false, msg: '' };
+          } catch (e) {
+            return { threw: true, msg: String(e || '') };
+          }
+        };
+
+        const bomProj = await window.__TAURI_INTERNALS__.invoke('load_subtitles', { filePath: ${JSON.stringify(bomSrt)} });
+        const winProj = await window.__TAURI_INTERNALS__.invoke('load_subtitles', { filePath: ${JSON.stringify(win1250Srt)} });
+
+        // Edge timestamps (>1h, 0ms, multiline, ASS override tag)
+        await window.__TAURI_INTERNALS__.invoke('export_subtitles', {
+          params: {
+            output_path: ${JSON.stringify(edgeAssOut)},
+            project: bomProj,
+            use_translated: false,
+            merge_dual: false,
+            secondary_on_top: false,
+            secondary_scale: 80,
+            secondary_alpha: 0,
+            line_char_limit: 42,
+          },
+        });
+
+        const badSrtErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('load_subtitles', { filePath: ${JSON.stringify(badSrt)} })
+        );
+        const emptySrtErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('load_subtitles', { filePath: ${JSON.stringify(emptySrt)} })
+        );
+        const badVttErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('load_subtitles', { filePath: ${JSON.stringify(badVtt)} })
+        );
+        const missingSrtErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('load_subtitles', { filePath: ${JSON.stringify(path.join(tempDir, 'nope.srt'))} })
+        );
+        const badProjErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('load_dubbing_project', { path: ${JSON.stringify(badProj)} })
+        );
+        const badPackErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('import_dubbing_package', { path: ${JSON.stringify(badPack)} })
+        );
+        const badBookErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('import_audiobook_source', { path: ${JSON.stringify(badBook)}, options: null })
+        );
+
+        // import_setting_file validation & valid copy
+        const emptyPathErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('import_setting_file', {
+            sourcePath: '   ',
+            category: 'sounds',
+            engineId: null,
+            allowedExtensions: ['wav'],
+          })
+        );
+        const badCatErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('import_setting_file', {
+            sourcePath: ${JSON.stringify(validSound)},
+            category: '../escape',
+            engineId: null,
+            allowedExtensions: ['wav'],
+          })
+        );
+        const badExtErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('import_setting_file', {
+            sourcePath: ${JSON.stringify(badExt)},
+            category: 'sounds',
+            engineId: null,
+            allowedExtensions: ['wav', 'mp3'],
+          })
+        );
+        const importedSound = await window.__TAURI_INTERNALS__.invoke('import_setting_file', {
+          sourcePath: ${JSON.stringify(validSound)},
+          category: 'sounds',
+          engineId: null,
+          allowedExtensions: ['wav'],
+        });
+
+        // translate_subtitle_chunk empty entries guard (zero network hit)
+        const emptyChunk = await window.__TAURI_INTERNALS__.invoke('translate_subtitle_chunk', {
+          entries: [],
+          fromLang: 'en',
+          toLang: 'pl',
+          promptProfile: 'default',
+          customPrompt: null,
+        });
+
+        // baiduApiKey redaction on save
+        await window.__TAURI_INTERNALS__.invoke('save_dubbing_project', {
+          path: ${JSON.stringify(baiduProjOut)},
+          document: {
+            schemaVersion: 2,
+            app: 'Visiglot',
+            savedAt: new Date().toISOString(),
+            project: bomProj,
+            settings: { targetLanguage: 'pl', baiduApiKey: 'baidu-secret-e2e' },
+            modelProfiles: [],
+            voiceProfiles: [],
+          },
+        });
+        const baiduLoaded = await window.__TAURI_INTERNALS__.invoke('load_dubbing_project', {
+          path: ${JSON.stringify(baiduProjOut)},
+        });
+
+        // Frontend -> Backend log round-trip
+        await window.__TAURI_INTERNALS__.invoke('log_client_message', {
+          level: 'info',
+          source: 'DesktopE2E',
+          message: ${JSON.stringify(sentinelLog)},
+        });
+        const recentLogs = await window.__TAURI_INTERNALS__.invoke('get_recent_backend_logs', { lines: 80 });
+
+        return {
+          bomCount: bomProj?.entries?.length || 0,
+          bomFirstStart: bomProj?.entries?.[0]?.start_ms,
+          bomSecondStart: bomProj?.entries?.[1]?.start_ms,
+          bomSecondText: bomProj?.entries?.[1]?.original_text || '',
+          winText: winProj?.entries?.[0]?.original_text || '',
+          badSrtErr,
+          emptySrtErr,
+          badVttErr,
+          missingSrtErr,
+          badProjErr,
+          badPackErr,
+          badBookErr,
+          emptyPathErr,
+          badCatErr,
+          badExtErr,
+          importedSound,
+          emptyChunk,
+          baiduRedacted: !JSON.stringify(baiduLoaded?.settings || {}).includes('baidu-secret-e2e'),
+          logFound: Array.isArray(recentLogs) && recentLogs.some((l) => String(l).includes(${JSON.stringify(sentinelLog)})),
+          logCount: Array.isArray(recentLogs) ? recentLogs.length : 0,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+    importedSoundPath = res?.importedSound || null;
+
+    // Also verify tampered baiduApiKey is rejected on load
+    const baiduDisk = JSON.parse(fs.readFileSync(baiduProjOut, 'utf8'));
+    baiduDisk.settings = { targetLanguage: 'pl', baiduApiKey: 'tampered-baidu-secret' };
+    fs.writeFileSync(baiduTampered, JSON.stringify(baiduDisk), 'utf8');
+    const baiduRejected = await cdp.evalValue(
+      `(async () => {
+        try {
+          await window.__TAURI_INTERNALS__.invoke('load_dubbing_project', { path: ${JSON.stringify(baiduTampered)} });
+          return false;
+        } catch (err) {
+          return String(err || '').toLowerCase().includes('api key');
+        }
+      })()`,
+      { awaitPromise: true }
+    );
+
+    const edgeAssText = fs.readFileSync(edgeAssOut, 'utf8');
+    if (
+      res?.bomCount !== 2 ||
+      res.bomFirstStart !== 0 ||
+      res.bomSecondStart !== (1 * 3600 + 45 * 60 + 12) * 1000 + 50 ||
+      res.bomSecondText !== 'Zażółć gęślą jaźń' ||
+      res.winText !== 'Zażółć gęślą jaźń' ||
+      !edgeAssText.includes('0:00:00.00') ||
+      !edgeAssText.includes('1:45:12.05') ||
+      !edgeAssText.includes('{\\an8}')
+    ) {
+      throw new Error(`BOM/Windows-1250/edge-timestamp check failed: ${JSON.stringify({ ...res, edgeAssText: edgeAssText.slice(0, 400) })}`);
+    }
+    for (const [label, check] of [
+      ['badSrt', res.badSrtErr],
+      ['emptySrt', res.emptySrtErr],
+      ['badVtt', res.badVttErr],
+      ['missingSrt', res.missingSrtErr],
+      ['badProj', res.badProjErr],
+      ['badPack', res.badPackErr],
+      ['badBook', res.badBookErr],
+      ['emptyPath', res.emptyPathErr],
+      ['badCat', res.badCatErr],
+      ['badExt', res.badExtErr],
+    ]) {
+      if (!check?.threw) {
+        throw new Error(`Expected explicit error for '${label}', but IPC succeeded`);
+      }
+    }
+    if (
+      !importedSoundPath ||
+      !fs.existsSync(importedSoundPath) ||
+      !res.emptyChunk?.success ||
+      res.emptyChunk.translations.length !== 0 ||
+      !res.baiduRedacted ||
+      !baiduRejected
+    ) {
+      throw new Error(`import_setting_file/emptyChunk/baiduSecret check failed: ${JSON.stringify({ ...res, baiduRejected })}`);
+    }
+    console.log(
+      `PASS: Encoding (UTF-8 BOM, Win-1250 PL), corrupt/empty guards (10/10), edge timestamps (>1h), import_setting_file safety, baiduApiKey guard & log IPC (found=${res.logFound}, lines=${res.logCount}) verified`
+    );
+  } finally {
+    if (importedSoundPath && fs.existsSync(importedSoundPath)) {
+      fs.rmSync(importedSoundPath, { force: true });
+    }
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }
