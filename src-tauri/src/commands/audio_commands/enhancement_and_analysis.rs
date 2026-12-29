@@ -28,6 +28,37 @@ pub struct MossFormerStemOutput {
     pub path: String,
 }
 
+fn wrap_pcm16_as_wav(pcm: &[u8], sample_rate: u32, channels: u32) -> Result<Vec<u8>, String> {
+    if channels == 0 {
+        return Err("Audio channel count must be at least 1".to_string());
+    }
+    let ch = u16::try_from(channels)
+        .map_err(|_| format!("Unsupported audio channel count: {channels}"))?;
+    let frame_bytes = (ch as usize).saturating_mul(2);
+    let aligned_len = pcm.len() - (pcm.len() % frame_bytes);
+    let data_len = u32::try_from(aligned_len)
+        .map_err(|_| "Transcoded PCM WAV exceeds 4 GiB RIFF limit".to_string())?;
+    let byte_rate = sample_rate.saturating_mul(frame_bytes as u32);
+    let block_align = ch.saturating_mul(2);
+
+    let mut out = Vec::with_capacity(44 + aligned_len);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36_u32.saturating_add(data_len)).to_le_bytes());
+    out.extend_from_slice(b"WAVE");
+    out.extend_from_slice(b"fmt ");
+    out.extend_from_slice(&16_u32.to_le_bytes());
+    out.extend_from_slice(&1_u16.to_le_bytes()); // PCM
+    out.extend_from_slice(&ch.to_le_bytes());
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&byte_rate.to_le_bytes());
+    out.extend_from_slice(&block_align.to_le_bytes());
+    out.extend_from_slice(&16_u16.to_le_bytes()); // bits per sample
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_len.to_le_bytes());
+    out.extend_from_slice(&pcm[..aligned_len]);
+    Ok(out)
+}
+
 fn transcode_file_to_pcm16_wav_bytes(
     path: &Path,
     sample_rate: u32,
@@ -47,7 +78,7 @@ fn transcode_file_to_pcm16_wav_bytes(
             "-c:a",
             "pcm_s16le",
             "-f",
-            "wav",
+            "s16le",
             "pipe:1",
         ])
         .output()
@@ -59,7 +90,7 @@ fn transcode_file_to_pcm16_wav_bytes(
             stderr.trim()
         ));
     }
-    Ok(output.stdout)
+    wrap_pcm16_as_wav(&output.stdout, sample_rate, channels)
 }
 
 fn transcode_file_to_mono_pcm16_wav_bytes(
@@ -989,4 +1020,34 @@ pub(crate) async fn get_audio_waveform_peaks(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn wrap_pcm16_as_wav_writes_exact_riff_header_readable_by_hound() {
+        let pcm = vec![0_u8; 4800]; // 1200 stereo frames = 2400 i16 samples
+        let wav = wrap_pcm16_as_wav(&pcm, 24_000, 2).expect("valid wav");
+        assert_eq!(&wav[0..4], b"RIFF");
+        assert_eq!(u32::from_le_bytes(wav[4..8].try_into().unwrap()), 36 + 4800);
+        assert_eq!(&wav[40..44], &(4800_u32).to_le_bytes());
+
+        let reader = hound::WavReader::new(Cursor::new(wav)).expect("hound should parse WAV");
+        let spec = reader.spec();
+        assert_eq!(spec.channels, 2);
+        assert_eq!(spec.sample_rate, 24_000);
+        assert_eq!(spec.bits_per_sample, 16);
+        assert_eq!(reader.len(), 2400);
+    }
+
+    #[test]
+    fn wrap_pcm16_as_wav_trims_partial_frame_and_rejects_zero_channels() {
+        assert!(wrap_pcm16_as_wav(&[0, 1, 2, 3], 24_000, 0).is_err());
+        let wav = wrap_pcm16_as_wav(&[1, 2, 3, 4, 5], 24_000, 2).expect("aligned wav");
+        assert_eq!(u32::from_le_bytes(wav[40..44].try_into().unwrap()), 4);
+        assert_eq!(wav.len(), 48);
+    }
 }
