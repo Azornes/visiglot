@@ -108,6 +108,19 @@ export const HistoryView = React.memo(({
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [glossaryDraft, setGlossaryDraft] = useState<QuickGlossaryDraft | null>(null);
   const [previewThumbnailUrl, setPreviewThumbnailUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!previewThumbnailUrl) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPreviewThumbnailUrl(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [previewThumbnailUrl]);
   const [recentlyDeleted, setRecentlyDeleted] = useState<{ item: HistoryItem; index: number } | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -1130,6 +1143,9 @@ export const HistoryView = React.memo(({
       {/* OCR Thumbnail Lightbox Modal */}
       {previewThumbnailUrl && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('history.thumbnailAlt')}
           data-testid="history-thumbnail-lightbox"
           onClick={() => setPreviewThumbnailUrl(null)}
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-6"

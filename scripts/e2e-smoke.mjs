@@ -25,6 +25,9 @@
  *   - audiobooks-chapter-lifecycle
  *   - dubbing-assets-and-offline
  *   - tm-and-subtitle-settings
+ *   - subtitles-dialogs-deep
+ *   - model-center-and-scaffold
+ *   - chat-threads-and-history-lightbox
  *
  * Usage:
  *   npm run test:e2e
@@ -56,6 +59,9 @@ import { spec as historyCrossModuleAndEmptySpec } from './e2e/specs/history-cros
 import { spec as audiobooksChapterLifecycleSpec } from './e2e/specs/audiobooks-chapter-lifecycle.mjs';
 import { spec as dubbingAssetsAndOfflineSpec } from './e2e/specs/dubbing-assets-and-offline.mjs';
 import { spec as tmAndSubtitleSettingsSpec } from './e2e/specs/tm-and-subtitle-settings.mjs';
+import { spec as subtitlesDialogsDeepSpec } from './e2e/specs/subtitles-dialogs-deep.mjs';
+import { spec as modelCenterAndScaffoldSpec } from './e2e/specs/model-center-and-scaffold.mjs';
+import { spec as chatThreadsAndHistoryLightboxSpec } from './e2e/specs/chat-threads-and-history-lightbox.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -110,6 +116,9 @@ async function main() {
     audiobooksChapterLifecycleSpec,
     dubbingAssetsAndOfflineSpec,
     tmAndSubtitleSettingsSpec,
+    subtitlesDialogsDeepSpec,
+    modelCenterAndScaffoldSpec,
+    chatThreadsAndHistoryLightboxSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
