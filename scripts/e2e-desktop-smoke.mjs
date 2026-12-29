@@ -19,7 +19,10 @@
  *   - Real FFmpeg video pipeline (MKV mux, subtitle track list/extract, dubbed MP4 mux)
  *   - Real dubbing persistence, secret-key rejection, autosave, `.stdpack` & Audacity ZIP export
  *   - Real audiobook speech preview, file portability, DSP reanalysis & EPUB3/Audacity export
- *   - Real dual-subtitle ASS merge, extension toggle, `clean_text`, diagnostics & PNG sanity check
+ *   - Real dual-subtitle ASS merge, extension toggle, `clean_text`, diagnostics & PNG pixel-variance sanity check
+ *   - Real multi-format subtitle round-trips (`.srt` -> `.csv`/`.ass`/`.vtt` -> re-import) & audiobook imports (`.html`/`.rtf`/`.srt`/`.vtt`) + cache cleanup
+ *   - Real `rustfft` spectrogram (`get_audio_spectrum_frames`), audio data URL, FFmpeg row slot-fit (`fit_dub_row_audio_to_slot`), parallel `translate_text_multi` (no silent fallback)
+ *   - Real `game-hud` `inplace` layout/resize/click-through & `dictation-overlay` `error` notice phase (`paste_blocked_elevated`)
  *   - Screenshot capture (`Page.captureScreenshot`)
  *
  * Zero extra npm dependencies and zero `tauri-driver` / `msedgedriver` version drift.
@@ -47,6 +50,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
+import zlib from 'node:zlib';
 
 const CDP_PORT = Number(process.env.E2E_CDP_PORT || 9222);
 const CDP_URL = `http://127.0.0.1:${CDP_PORT}`;
@@ -774,6 +778,12 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 13. Real dual-sub ASS merge, clean_text, extension toggle, judge & system diagnostics IPC
   await runDiagnosticsExtensionsAndDualSubE2e(cdp);
+
+  // 14. Real multi-format subtitle round-trips (.csv/.ass/.vtt) & audiobook imports (.html/.rtf/.srt/.vtt) + cache cleanup
+  await runMultiFormatSubtitlesAndAudiobooksE2e(cdp);
+
+  // 15. Real rustfft spectrogram, audio data URL, FFmpeg fit-to-slot & parallel translate_text_multi (no silent fallback)
+  await runDspFitAndMultiTranslateE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -1096,7 +1106,63 @@ async function runSecondaryWindowsE2e(cdp) {
       awaitPromise: true,
     });
 
-    // dictation-overlay window
+    // game-hud inplace mode + resize/position/click-through geometry controls
+    const inplaceLine = {
+      text: 'Source HUD line',
+      x: 8,
+      y: 8,
+      width: 280,
+      height: 32,
+      words: [],
+      translated_text: 'E2E Inplace HUD',
+      text_color: '#FFFFFF',
+      bg_color: '#111827',
+      font_size: 16,
+      is_bold: true,
+    };
+    const showInplace = () =>
+      cdp.evalValue(
+        `window.__TAURI_INTERNALS__.invoke('show_game_hud', {
+          text: 'E2E Inplace HUD',
+          x: 90,
+          y: 90,
+          width: 300,
+          height: 52,
+          mode: 'inplace',
+          lines: [${JSON.stringify(inplaceLine)}],
+          colorProfile: null,
+        })`,
+        { awaitPromise: true }
+      );
+    await showInplace();
+    await verifySecondaryWindow('?window=game-hud', 'game-hud-inplace', {
+      expectText: 'E2E Inplace HUD',
+      onReady: showInplace,
+    });
+    const geomResult = await cdp.evalValue(
+      `(async () => {
+        await window.__TAURI_INTERNALS__.invoke('resize_game_hud', {
+          width: 320,
+          height: 64,
+          x: 100,
+          y: 120,
+        });
+        await window.__TAURI_INTERNALS__.invoke('set_game_hud_position', { x: 110, y: 130 });
+        const ctOn = await window.__TAURI_INTERNALS__.invoke('set_game_hud_click_through', { enabled: true });
+        const ctOff = await window.__TAURI_INTERNALS__.invoke('set_game_hud_click_through', { enabled: false });
+        return { ctOn, ctOff };
+      })()`,
+      { awaitPromise: true }
+    );
+    if (geomResult?.ctOn !== true || geomResult?.ctOff !== false) {
+      throw new Error(`game-hud click-through toggle failed: ${JSON.stringify(geomResult)}`);
+    }
+    console.log('PASS: game-hud inplace layout, resize, position & click-through verified');
+    await cdp.evalValue(`window.__TAURI_INTERNALS__.invoke('hide_game_hud')`, {
+      awaitPromise: true,
+    });
+
+    // dictation-overlay window (recording + error notice phase)
     const updated = structuredClone(originalSettings);
     updated.speech.dictation_overlay_enabled = true;
     await cdp.evalValue(
@@ -1121,6 +1187,25 @@ async function runSecondaryWindowsE2e(cdp) {
           })`,
           { awaitPromise: true }
         ),
+    });
+    await cdp.evalValue(`window.__TAURI_INTERNALS__.invoke('hide_dictation_overlay')`, {
+      awaitPromise: true,
+    });
+
+    // dictation-overlay error notice phase (paste_blocked_elevated -> UIPI)
+    const showDictationError = () =>
+      cdp.evalValue(
+        `window.__TAURI_INTERNALS__.invoke('show_dictation_overlay', {
+          phase: 'error',
+          label: 'E2E Error',
+          noticeCode: 'paste_blocked_elevated',
+        })`,
+        { awaitPromise: true }
+      );
+    await showDictationError();
+    await verifySecondaryWindow('?window=dictation-overlay', 'dictation-overlay-error', {
+      expectText: 'UIPI',
+      onReady: showDictationError,
     });
     await cdp.evalValue(`window.__TAURI_INTERNALS__.invoke('hide_dictation_overlay')`, {
       awaitPromise: true,
@@ -1830,6 +1915,456 @@ async function runDiagnosticsExtensionsAndDualSubE2e(cdp) {
   }
 }
 
+async function runMultiFormatSubtitlesAndAudiobooksE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-formats-'));
+  const createdIds = [];
+  try {
+    // 1. Multi-format subtitle round-trips (.srt -> .csv/.ass/.vtt -> re-import .ass/.vtt)
+    const srtPath = path.join(tempDir, 'multi.srt');
+    const csvOut = path.join(tempDir, 'multi.csv');
+    const assOut = path.join(tempDir, 'multi.ass');
+    const vttOut = path.join(tempDir, 'multi.vtt');
+    fs.writeFileSync(
+      srtPath,
+      [
+        '1',
+        '00:00:01,250 --> 00:00:03,500',
+        'Hello, "world"!',
+        '',
+        '2',
+        '00:00:04,000 --> 00:00:06,750',
+        'Druga linia testu',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+
+    const subRt = await cdp.evalValue(
+      `(async () => {
+        const project = await window.__TAURI_INTERNALS__.invoke('load_subtitles', {
+          filePath: ${JSON.stringify(srtPath)},
+        });
+        project.entries[0].translated_text = 'Witaj, "świecie"!';
+        project.entries[0].is_translated = true;
+        project.entries[0].speaker = 'Narrator';
+        project.entries[1].translated_text = 'Zażółć gęślą jaźń!';
+        project.entries[1].is_translated = true;
+        project.entries[1].speaker = 'Alice';
+
+        for (const outPath of [${JSON.stringify(csvOut)}, ${JSON.stringify(assOut)}, ${JSON.stringify(vttOut)}]) {
+          await window.__TAURI_INTERNALS__.invoke('export_subtitles', {
+            params: {
+              output_path: outPath,
+              project,
+              use_translated: true,
+              merge_dual: false,
+              secondary_on_top: false,
+              secondary_scale: 80,
+              secondary_alpha: 0,
+              line_char_limit: 42,
+            },
+          });
+        }
+
+        const reAss = await window.__TAURI_INTERNALS__.invoke('load_subtitles', {
+          filePath: ${JSON.stringify(assOut)},
+        });
+        const reVtt = await window.__TAURI_INTERNALS__.invoke('load_subtitles', {
+          filePath: ${JSON.stringify(vttOut)},
+        });
+        return {
+          assCount: reAss.entries.length,
+          assStartMs: reAss.entries[0]?.start_ms,
+          assSecond: reAss.entries[1]?.original_text,
+          vttCount: reVtt.entries.length,
+          vttStartMs: reVtt.entries[0]?.start_ms,
+          vttSecond: reVtt.entries[1]?.original_text,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    const csvText = fs.readFileSync(csvOut, 'utf8');
+    if (
+      !csvText.startsWith('Index,Start,End,') ||
+      !csvText.includes('""world""') ||
+      !csvText.includes('""świecie""') ||
+      !csvText.includes('Zażółć gęślą jaźń!') ||
+      !csvText.includes('Narrator') ||
+      !csvText.includes('Alice')
+    ) {
+      throw new Error(`Exported CSV failed RFC4180/PL checks:\n${csvText}`);
+    }
+    if (
+      subRt?.assCount !== 2 ||
+      subRt.assStartMs !== 1250 ||
+      subRt.assSecond !== 'Zażółć gęślą jaźń!' ||
+      subRt.vttCount !== 2 ||
+      subRt.vttStartMs !== 1250 ||
+      subRt.vttSecond !== 'Zażółć gęślą jaźń!'
+    ) {
+      throw new Error(`Subtitle re-import (.ass/.vtt) failed: ${JSON.stringify(subRt)}`);
+    }
+
+    // 2. Multi-format audiobook imports (.html, .rtf, .srt, .vtt) + cleanup_audiobook_cache
+    const htmlPath = path.join(tempDir, 'book.html');
+    const rtfPath = path.join(tempDir, 'book.rtf');
+    const bookSrtPath = path.join(tempDir, 'book.srt');
+    const bookVttPath = path.join(tempDir, 'book.vtt');
+    fs.writeFileSync(
+      htmlPath,
+      '<html><head><title>E2E HTML Book</title></head><body><h1>Wstęp</h1><p>Pierwszy akapit książki HTML z polskimi znakami: zażółć gęślą jaźń.</p><h2>Finał</h2><p>Drugi akapit książki HTML potwierdza podział na rozdziały.</p></body></html>',
+      'utf8'
+    );
+    fs.writeFileSync(
+      rtfPath,
+      String.raw`{\rtf1\ansi{\fonttbl{\f0 Arial;}}{\colortbl;\red0\green0\blue0;}Cze\u347?\'e6 \par Drugi akapit z RTF.}`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      bookSrtPath,
+      '1\n00:00:01,000 --> 00:00:03,000\n<i>Witaj</i> świecie!\n\n2\n00:00:04,000 --> 00:00:06,000\n{\\an8}Druga linia napisów.\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      bookVttPath,
+      'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n<v Alice>Pierwsza kwestia VTT.</v>\n',
+      'utf8'
+    );
+
+    const imports = await cdp.evalValue(
+      `(async () => {
+        const html = await window.__TAURI_INTERNALS__.invoke('import_audiobook_source', {
+          path: ${JSON.stringify(htmlPath)},
+          options: null,
+        });
+        const rtf = await window.__TAURI_INTERNALS__.invoke('import_audiobook_source', {
+          path: ${JSON.stringify(rtfPath)},
+          options: null,
+        });
+        const srt = await window.__TAURI_INTERNALS__.invoke('import_audiobook_source', {
+          path: ${JSON.stringify(bookSrtPath)},
+          options: null,
+        });
+        const vtt = await window.__TAURI_INTERNALS__.invoke('import_audiobook_source', {
+          path: ${JSON.stringify(bookVttPath)},
+          options: null,
+        });
+        const cacheCleanup = await window.__TAURI_INTERNALS__.invoke('cleanup_audiobook_cache', {
+          project: html,
+        });
+        const joinText = (p) =>
+          (p.chapters || []).flatMap((c) => (c.segments || []).map((s) => s.text || '')).join(' ');
+        return {
+          ids: [html.id, rtf.id, srt.id, vtt.id],
+          html: { fmt: html.sourceFormat, title: html.metadata?.title, chapters: html.chapters?.length || 0 },
+          rtf: { fmt: rtf.sourceFormat, text: joinText(rtf) },
+          srt: { fmt: srt.sourceFormat, text: joinText(srt) },
+          vtt: { fmt: vtt.sourceFormat, text: joinText(vtt) },
+          cacheCleanup,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+    if (Array.isArray(imports?.ids)) createdIds.push(...imports.ids.filter(Boolean));
+
+    if (
+      imports?.html?.fmt !== 'html' ||
+      imports.html.title !== 'E2E HTML Book' ||
+      imports.html.chapters !== 2
+    ) {
+      throw new Error(`HTML audiobook import failed: ${JSON.stringify(imports?.html)}`);
+    }
+    if (
+      imports?.rtf?.fmt !== 'rtf' ||
+      !imports.rtf.text.includes('Cześć') ||
+      !imports.rtf.text.includes('Drugi akapit z RTF.') ||
+      imports.rtf.text.includes('Arial')
+    ) {
+      throw new Error(`RTF audiobook import failed: ${JSON.stringify(imports?.rtf)}`);
+    }
+    if (
+      imports?.srt?.fmt !== 'srt' ||
+      !imports.srt.text.includes('Witaj świecie!') ||
+      !imports.srt.text.includes('Druga linia napisów.') ||
+      imports.srt.text.includes('<i>') ||
+      imports.srt.text.includes('{\\an8}')
+    ) {
+      throw new Error(`SRT audiobook import failed: ${JSON.stringify(imports?.srt)}`);
+    }
+    if (
+      imports?.vtt?.fmt !== 'vtt' ||
+      !imports.vtt.text.includes('Alice: Pierwsza kwestia VTT.')
+    ) {
+      throw new Error(`VTT audiobook import failed: ${JSON.stringify(imports?.vtt)}`);
+    }
+    if (
+      imports?.cacheCleanup?.deletedCount !== 0 ||
+      imports.cacheCleanup.freedBytes !== 0 ||
+      imports.cacheCleanup.remainingCount !== 0
+    ) {
+      throw new Error(`cleanup_audiobook_cache unexpected: ${JSON.stringify(imports?.cacheCleanup)}`);
+    }
+    console.log(
+      'PASS: Multi-format subtitle round-trips (.csv/.ass/.vtt) & audiobook imports (.html/.rtf/.srt/.vtt) + cache cleanup verified'
+    );
+  } finally {
+    for (const id of createdIds) {
+      await cdp
+        .evalValue(
+          `window.__TAURI_INTERNALS__.invoke('delete_audiobook_project', { projectId: ${JSON.stringify(id)}, deleteAudioCache: true })`,
+          { awaitPromise: true }
+        )
+        .catch(() => {});
+    }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runDspFitAndMultiTranslateE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-dspfit-'));
+  const mockServer = await createMockLlmServer();
+  const originalSettings = await cdp.evalValue(
+    `window.__TAURI_INTERNALS__.invoke('get_settings')`,
+    { awaitPromise: true }
+  );
+  try {
+    // 1. rustfft spectrogram & audio data URL
+    const wav16 = path.join(tempDir, 'tone16.wav');
+    const srtFit = path.join(tempDir, 'fit.srt');
+    writeTestWavFile(wav16, 440, 1.6, 24000);
+    fs.writeFileSync(srtFit, '1\n00:00:00,000 --> 00:00:01,000\nFit this line\n\n', 'utf8');
+
+    const dspRes = await cdp.evalValue(
+      `(async () => {
+        const spec = await window.__TAURI_INTERNALS__.invoke('get_audio_spectrum_frames', {
+          path: ${JSON.stringify(wav16)},
+          frames: 32,
+          bins: 24,
+        });
+        const dataUrl = await window.__TAURI_INTERNALS__.invoke('read_dubbing_audio_data_url', {
+          path: ${JSON.stringify(wav16)},
+        });
+        const hasFfmpeg = await window.__TAURI_INTERNALS__.invoke('check_ffmpeg');
+        let fitted = null;
+        if (hasFfmpeg) {
+          const project = await window.__TAURI_INTERNALS__.invoke('load_subtitles', {
+            filePath: ${JSON.stringify(srtFit)},
+          });
+          const entry = project.entries[0];
+          entry.translated_text = 'Dopasowana kwestia';
+          entry.is_translated = true;
+          entry.audio_file = ${JSON.stringify(wav16)};
+          entry.audio_duration = 1.6;
+          fitted = await window.__TAURI_INTERNALS__.invoke('fit_dub_row_audio_to_slot', {
+            entry,
+            maxSpeedup: 1.8,
+          });
+        }
+        let orphanCleanup = null;
+        if (${JSON.stringify(process.env.CI === 'true')}) {
+          orphanCleanup = await window.__TAURI_INTERNALS__.invoke('cleanup_orphaned_dub_audio', {
+            referencedPaths: [${JSON.stringify(wav16)}],
+          });
+        }
+        return {
+          frames: spec?.frames,
+          bins: spec?.bins,
+          dataLen: Array.isArray(spec?.data) ? spec.data.length : 0,
+          maxSpec: Array.isArray(spec?.data) ? Math.max(...spec.data) : 0,
+          dataUrlPrefix: String(dataUrl || '').slice(0, 48),
+          dataUrlB64: String(dataUrl || '').split(',')[1] || '',
+          hasFfmpeg,
+          fittedFile: fitted?.audio_file || '',
+          fittedDuration: fitted?.audio_duration || 0,
+          orphanCleanup,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    const decodedHeader = Buffer.from(dspRes?.dataUrlB64 || '', 'base64')
+      .subarray(0, 4)
+      .toString('ascii');
+    if (
+      dspRes?.frames !== 32 ||
+      dspRes.bins !== 24 ||
+      dspRes.dataLen !== 768 ||
+      dspRes.maxSpec <= 50 ||
+      !dspRes.dataUrlPrefix.startsWith('data:audio/wav;base64,') ||
+      decodedHeader !== 'RIFF'
+    ) {
+      throw new Error(`rustfft/dataUrl E2E failed: ${JSON.stringify({ ...dspRes, dataUrlB64: '...' })}`);
+    }
+    if (dspRes.hasFfmpeg) {
+      if (
+        !dspRes.fittedFile.includes('_fit_') ||
+        !fs.existsSync(dspRes.fittedFile) ||
+        dspRes.fittedDuration < 0.7 ||
+        dspRes.fittedDuration > 1.15
+      ) {
+        throw new Error(`fit_dub_row_audio_to_slot failed: ${JSON.stringify({ ...dspRes, dataUrlB64: '...' })}`);
+      }
+    } else if (process.env.E2E_REQUIRE_FFMPEG === '1') {
+      throw new Error('check_ffmpeg returned false while E2E_REQUIRE_FFMPEG=1 (fit_dub_row_audio_to_slot)');
+    }
+    if (
+      dspRes.orphanCleanup &&
+      (typeof dspRes.orphanCleanup.deletedCount !== 'number' ||
+        typeof dspRes.orphanCleanup.freedBytes !== 'number' ||
+        typeof dspRes.orphanCleanup.remainingCount !== 'number')
+    ) {
+      throw new Error(`cleanup_orphaned_dub_audio failed: ${JSON.stringify(dspRes.orphanCleanup)}`);
+    }
+
+    // 2. Parallel translate_text_multi & regression guard against silent GoogleFree fallback
+    const updated = structuredClone(originalSettings);
+    updated.plugin_configs = updated.plugin_configs || {};
+    updated.plugin_configs.hy_mt3 = {
+      api_url: mockServer.apiUrl,
+      model: 'e2e-mock-model',
+      api_key: 'e2e-key',
+    };
+    await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('save_settings', { settings: ${JSON.stringify(updated)} })`,
+      { awaitPromise: true }
+    );
+
+    const multiRes = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('translate_text_multi', {
+        text: 'Hello parallel E2E',
+        fromLang: 'en',
+        toLang: 'pl',
+        providers: ['dynamic:hy_mt3', 'nonexistent_engine_xyz'],
+      })`,
+      { awaitPromise: true }
+    );
+    const hyItem = Array.isArray(multiRes)
+      ? multiRes.find((r) => r.provider === 'dynamic:hy_mt3')
+      : null;
+    const missingItem = Array.isArray(multiRes)
+      ? multiRes.find((r) => r.provider === 'nonexistent_engine_xyz')
+      : null;
+    if (
+      !Array.isArray(multiRes) ||
+      multiRes.length !== 2 ||
+      !hyItem?.success ||
+      !String(hyItem.text || '').includes('Przetłumaczony tekst z mock serwera') ||
+      !missingItem ||
+      missingItem.success !== false ||
+      !missingItem.error ||
+      String(missingItem.text || '').length > 0
+    ) {
+      throw new Error(`translate_text_multi E2E failed: ${JSON.stringify(multiRes)}`);
+    }
+
+    console.log(
+      `PASS: rustfft spectrum (${dspRes.frames}x${dspRes.bins}, max=${dspRes.maxSpec}), WAV data URL, slot-fit=${dspRes.hasFfmpeg ? dspRes.fittedDuration.toFixed(2) + 's' : 'skip'} & translate_text_multi (no silent fallback) verified`
+    );
+  } finally {
+    await cdp
+      .evalValue(
+        `window.__TAURI_INTERNALS__.invoke('save_settings', { settings: ${JSON.stringify(originalSettings)} })`,
+        { awaitPromise: true }
+      )
+      .catch(() => {});
+    await mockServer.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+function paethPredictor(a, b, c) {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  if (pa <= pb && pa <= pc) return a;
+  if (pb <= pc) return b;
+  return c;
+}
+
+function verifyPngPixelVariance(buf, width, height) {
+  const bitDepth = buf[24];
+  const colorType = buf[25];
+  const bppByColorType = { 0: 1, 2: 3, 4: 2, 6: 4 };
+  const bpp = bppByColorType[colorType] || 0;
+  if (bitDepth !== 8 || bpp === 0) {
+    return { skipped: true, reason: `bitDepth=${bitDepth},colorType=${colorType}` };
+  }
+  const idatChunks = [];
+  let offset = 8;
+  while (offset + 8 <= buf.length) {
+    const chunkLen = buf.readUInt32BE(offset);
+    const chunkType = buf.subarray(offset + 4, offset + 8).toString('ascii');
+    const dataStart = offset + 8;
+    const dataEnd = dataStart + chunkLen;
+    if (dataEnd > buf.length) break;
+    if (chunkType === 'IDAT') idatChunks.push(buf.subarray(dataStart, dataEnd));
+    if (chunkType === 'IEND') break;
+    offset = dataEnd + 4;
+  }
+  if (idatChunks.length === 0) {
+    throw new Error('PNG contains no IDAT chunks');
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idatChunks));
+  const stride = width * bpp;
+  if (raw.length < (stride + 1) * height) {
+    throw new Error(`PNG inflated data truncated (${raw.length} < ${(stride + 1) * height})`);
+  }
+
+  const prevRow = new Uint8Array(stride);
+  const currRow = new Uint8Array(stride);
+  const uniqueColors = new Set();
+  let sum = 0;
+  let sumSq = 0;
+  let count = 0;
+  const rowStep = Math.max(1, Math.floor(height / 80));
+  const colStep = Math.max(1, Math.floor(width / 80));
+
+  for (let y = 0; y < height; y += 1) {
+    const rowStart = y * (stride + 1);
+    const filter = raw[rowStart];
+    for (let i = 0; i < stride; i += 1) {
+      const x = raw[rowStart + 1 + i];
+      const a = i >= bpp ? currRow[i - bpp] : 0;
+      const b = prevRow[i];
+      const c = i >= bpp ? prevRow[i - bpp] : 0;
+      let val = x;
+      if (filter === 1) val = (x + a) & 0xff;
+      else if (filter === 2) val = (x + b) & 0xff;
+      else if (filter === 3) val = (x + ((a + b) >> 1)) & 0xff;
+      else if (filter === 4) val = (x + paethPredictor(a, b, c)) & 0xff;
+      currRow[i] = val;
+    }
+    if (y % rowStep === 0) {
+      for (let col = 0; col < width; col += colStep) {
+        const px = col * bpp;
+        const r = currRow[px];
+        const g = bpp >= 3 ? currRow[px + 1] : r;
+        const bl = bpp >= 3 ? currRow[px + 2] : r;
+        if (uniqueColors.size < 256) {
+          uniqueColors.add((r << 16) | (g << 8) | bl);
+        }
+        const luma = 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+        sum += luma;
+        sumSq += luma * luma;
+        count += 1;
+      }
+    }
+    prevRow.set(currRow);
+  }
+
+  const mean = count > 0 ? sum / count : 0;
+  const variance = count > 0 ? Math.max(0, sumSq / count - mean * mean) : 0;
+  const stdDev = Math.sqrt(variance);
+  if (uniqueColors.size < 10 || stdDev < 2.0) {
+    throw new Error(
+      `Screenshot PNG looks blank/uniform (uniqueColors=${uniqueColors.size}, lumaStdDev=${stdDev.toFixed(2)})`
+    );
+  }
+  return { skipped: false, uniqueColors: uniqueColors.size, lumaStdDev: Number(stdDev.toFixed(2)) };
+}
+
 function verifyPngSanity(pngPath) {
   const buf = fs.readFileSync(pngPath);
   const sig = buf.subarray(0, 8).toString('hex');
@@ -1843,7 +2378,10 @@ function verifyPngSanity(pngPath) {
       `Screenshot failed sanity check (size=${buf.length}B, dims=${width}x${height})`
     );
   }
-  console.log(`PASS: Screenshot PNG sanity verified (${width}x${height}, ${buf.length}B)`);
+  const pixelStats = verifyPngPixelVariance(buf, width, height);
+  console.log(
+    `PASS: Screenshot PNG sanity & pixel variance verified (${width}x${height}, ${buf.length}B, ${pixelStats.skipped ? 'skipped:' + pixelStats.reason : `colors>=${pixelStats.uniqueColors}, stdDev=${pixelStats.lumaStdDev}`})`
+  );
 }
 
 async function main() {
