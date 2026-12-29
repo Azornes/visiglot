@@ -30,6 +30,8 @@
  *   - chat-threads-and-history-lightbox
  *   - tts-voice-profiles-and-runtime
  *   - locales-pl-de-deep-audit
+ *   - subtitles-qa-and-cleanup
+ *   - ocr-failover-and-rolling-context
  *
  * Usage:
  *   npm run test:e2e
@@ -66,6 +68,8 @@ import { spec as modelCenterAndScaffoldSpec } from './e2e/specs/model-center-and
 import { spec as chatThreadsAndHistoryLightboxSpec } from './e2e/specs/chat-threads-and-history-lightbox.mjs';
 import { spec as ttsVoiceProfilesAndRuntimeSpec } from './e2e/specs/tts-voice-profiles-and-runtime.mjs';
 import { spec as localesPlDeDeepAuditSpec } from './e2e/specs/locales-pl-de-deep-audit.mjs';
+import { spec as subtitlesQaAndCleanupSpec } from './e2e/specs/subtitles-qa-and-cleanup.mjs';
+import { spec as ocrFailoverAndRollingContextSpec } from './e2e/specs/ocr-failover-and-rolling-context.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -125,6 +129,8 @@ async function main() {
     chatThreadsAndHistoryLightboxSpec,
     ttsVoiceProfilesAndRuntimeSpec,
     localesPlDeDeepAuditSpec,
+    subtitlesQaAndCleanupSpec,
+    ocrFailoverAndRollingContextSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

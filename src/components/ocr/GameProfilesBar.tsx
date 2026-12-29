@@ -156,7 +156,7 @@ export const GameProfilesBar: React.FC<GameProfilesBarProps> = React.memo(({
       >
         {/* Compact Profile Selector */}
         <div
-          className="relative flex items-center min-w-0"
+          className="relative flex items-center min-w-0 max-w-[136px] xl:max-w-[162px] overflow-hidden"
           title={activeProfileTooltip}
         >
           <Gamepad2
@@ -175,7 +175,7 @@ export const GameProfilesBar: React.FC<GameProfilesBarProps> = React.memo(({
                 onSelectProfile(selected);
               }
             }}
-            className={`ps-6 pe-5 py-0.5 rounded-md border text-[10.5px] outline-none appearance-none cursor-pointer transition max-w-[136px] xl:max-w-[162px] truncate ${
+            className={`w-full min-w-0 ps-6 pe-5 py-0.5 rounded-md border text-[10.5px] outline-none appearance-none cursor-pointer transition truncate ${
               activeProfile
                 ? 'bg-[var(--accent)]/10 border-[var(--accent)]/40 text-[var(--fg-heading)] font-medium'
                 : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg)] hover:border-[var(--border-strong)]'
