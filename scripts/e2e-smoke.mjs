@@ -15,6 +15,9 @@
  *   - command-palette-and-logs
  *   - benchmarks-interactive
  *   - responsive-and-a11y
+ *   - video-mux-and-ocr-modes
+ *   - audiobooks-ai-and-guard
+ *   - settings-all-tabs-audit
  *
  * Usage:
  *   npm run test:e2e
@@ -36,6 +39,9 @@ import { spec as shortcutsAndAltgrSpec } from './e2e/specs/shortcuts-and-altgr.m
 import { spec as commandPaletteAndLogsSpec } from './e2e/specs/command-palette-and-logs.mjs';
 import { spec as benchmarksInteractiveSpec } from './e2e/specs/benchmarks-interactive.mjs';
 import { spec as responsiveAndA11ySpec } from './e2e/specs/responsive-and-a11y.mjs';
+import { spec as videoMuxAndOcrModesSpec } from './e2e/specs/video-mux-and-ocr-modes.mjs';
+import { spec as audiobooksAiAndGuardSpec } from './e2e/specs/audiobooks-ai-and-guard.mjs';
+import { spec as settingsAllTabsAuditSpec } from './e2e/specs/settings-all-tabs-audit.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -80,6 +86,9 @@ async function main() {
     commandPaletteAndLogsSpec,
     benchmarksInteractiveSpec,
     responsiveAndA11ySpec,
+    videoMuxAndOcrModesSpec,
+    audiobooksAiAndGuardSpec,
+    settingsAllTabsAuditSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
