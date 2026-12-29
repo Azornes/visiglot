@@ -52,9 +52,22 @@ jobs:
           New-ItemProperty -Path $keyPath -Name 'visiglot.exe' -PropertyType String -Value $argsVal -Force | Out-Null
           Write-Host "Configured scoped HKLM WebView2 CDP policy for visiglot.exe"
 
+      - name: Ensure FFmpeg and FFprobe are available
+        shell: pwsh
+        run: |
+          if ((Get-Command ffmpeg -ErrorAction SilentlyContinue) -and (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            Write-Host "FFmpeg already available:"
+            ffmpeg -version | Select-Object -First 1
+          } else {
+            Write-Host "Installing FFmpeg via Chocolatey..."
+            choco install ffmpeg -y --no-progress
+            ffmpeg -version | Select-Object -First 1
+          }
+
       - name: Run real Windows desktop smoke test
         env:
           E2E_CDP_PORT: '9222'
+          E2E_REQUIRE_FFMPEG: '1'
           E2E_SCREENSHOT_PATH: ${{ runner.temp }}\desktop-e2e.png
           E2E_APP_LOG_PATH: ${{ runner.temp }}\desktop-app.log
         run: node scripts/e2e-desktop-smoke.mjs

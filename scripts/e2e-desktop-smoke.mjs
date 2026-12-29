@@ -12,6 +12,9 @@
  *   - Real Subtitle import & export round-trip (`.srt` -> `load_subtitles` -> `export_subtitles` `.ass`/`.vtt`)
  *   - Real Audiobook import & library CRUD round-trip (`import_audiobook_source` -> list -> load -> delete)
  *   - Real WebView2 tab navigation sweep across all main views with 0 uncaught JS exceptions
+ *   - Real local mock HTTP LLM & dynamic QuickJS translation (`fetch_llm_models`, `test_llm_connection`, `translate_text`, `translate_subtitle_chunk` via `dynamic:hy_mt3`)
+ *   - Real audio DSP & FFmpeg dubbing export (`get_audio_waveform_peaks`, `export_dubbed_audio` WAV + MP3, `probe_media_streams`)
+ *   - Real secondary WebView2 windows (`game-hud`, `dictation-overlay`) over CDP
  *   - Screenshot capture (`Page.captureScreenshot`)
  *
  * Zero extra npm dependencies and zero `tauri-driver` / `msedgedriver` version drift.
@@ -30,10 +33,12 @@
  *   E2E_SCREENSHOT_PATH    Optional output PNG path for screenshot
  *   E2E_CDP_PORT           Optional CDP port (default 9222)
  *   E2E_APP_LOG_PATH       Optional file path for captured stdout/stderr
+ *   E2E_REQUIRE_FFMPEG     Set to '1' to fail if ffmpeg/ffprobe are unavailable
  */
 
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -140,6 +145,194 @@ async function waitForMainCdpTarget(appProcess, timeoutMs = TARGET_WAIT_TIMEOUT_
   }
   await dumpCdpDiagnostics();
   throw new Error(`Timed out waiting for WebView2 CDP main target on ${CDP_URL}: ${lastError}`);
+}
+
+async function waitForCdpTargetByUrl(urlFragment, timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError = '';
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${CDP_URL}/json/list`);
+      if (res.ok) {
+        const targets = await res.json();
+        const match = Array.isArray(targets)
+          ? targets.find(
+              (t) =>
+                t &&
+                t.type === 'page' &&
+                typeof t.webSocketDebuggerUrl === 'string' &&
+                typeof t.url === 'string' &&
+                t.url.includes(urlFragment)
+            )
+          : null;
+        if (match) return match;
+        lastError = `Target matching '${urlFragment}' not found yet (targets=${Array.isArray(targets) ? targets.length : 0})`;
+      } else {
+        lastError = `HTTP ${res.status} from ${CDP_URL}/json/list`;
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  await dumpCdpDiagnostics();
+  throw new Error(`Timed out waiting for WebView2 CDP target '${urlFragment}': ${lastError}`);
+}
+
+async function createMockLlmServer() {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      const bodyStr = Buffer.concat(chunks).toString('utf8');
+      const urlPath = (req.url || '/').split('?')[0];
+      if (req.method === 'GET' && urlPath === '/v1/models') {
+        requests.push({ method: req.method, url: urlPath, model: null, prompt: '' });
+        const payload = JSON.stringify({
+          object: 'list',
+          data: [{ id: 'e2e-mock-model', object: 'model' }],
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(payload);
+        return;
+      }
+      if (req.method === 'POST' && urlPath === '/v1/chat/completions') {
+        let parsed = {};
+        try {
+          parsed = JSON.parse(bodyStr);
+        } catch {}
+        const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
+        const promptText = messages.map((m) => String(m?.content || '')).join('\n');
+        requests.push({
+          method: req.method,
+          url: urlPath,
+          model: parsed.model || null,
+          prompt: promptText,
+        });
+        let content = 'Przetłumaczony tekst z mock serwera';
+        if (promptText.includes('Odpowiedz tylko jednym')) {
+          content = 'Działa';
+        } else if (promptText.includes('1.') && promptText.includes('2.')) {
+          content = '1. Witaj z mock HTTP!\n2. Zażółć gęślą jaźń!';
+        }
+        const payload = JSON.stringify({
+          id: 'chatcmpl-e2e-mock',
+          object: 'chat.completion',
+          choices: [{ index: 0, message: { role: 'assistant', content } }],
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(payload);
+        return;
+      }
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: `Unexpected mock route: ${req.method} ${urlPath}` }));
+    });
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve());
+  });
+  const addr = server.address();
+  const apiUrl = `http://127.0.0.1:${addr.port}/v1`;
+  return {
+    apiUrl,
+    requests,
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => resolve());
+      }),
+  };
+}
+
+function writeTestWavFile(filePath, freqHz = 440, durationSec = 0.8, sampleRate = 24000) {
+  const numSamples = Math.round(durationSec * sampleRate);
+  const dataSize = numSamples * 2;
+  const buf = Buffer.alloc(44 + dataSize);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + dataSize, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(dataSize, 40);
+  for (let i = 0; i < numSamples; i += 1) {
+    const sample = 0.35 * Math.sin((2 * Math.PI * freqHz * i) / sampleRate);
+    buf.writeInt16LE(Math.round(sample * 32767), 44 + i * 2);
+  }
+  fs.writeFileSync(filePath, buf);
+}
+
+async function verifySecondaryWindow(urlFragment, label, { expectText = '', onReady = null } = {}) {
+  const target = await waitForCdpTargetByUrl(urlFragment, 20000);
+  const winCdp = new CdpClient(target.webSocketDebuggerUrl);
+  try {
+    await winCdp.connect();
+    await winCdp.send('Runtime.enable');
+    await winCdp.send('Page.enable');
+
+    const deadline = Date.now() + 20000;
+    let reemitted = false;
+    let state = null;
+    while (Date.now() < deadline) {
+      try {
+        state = await winCdp.evalValue(`(() => ({
+          isPolyfill: Boolean(window.__VISIGLOT_BROWSER_POLYFILL__),
+          hasTauriInternals: Boolean(window.__TAURI_INTERNALS__),
+          inlineScripts: Array.from(document.querySelectorAll('script'))
+            .filter((el) => !el.getAttribute('src') && (el.textContent || '').trim().length > 0)
+            .length,
+          htmlLen: document.body ? (document.body.innerHTML || '').trim().length : 0,
+          text: document.body ? (document.body.innerText || '').trim() : '',
+        }))()`);
+        if (state && state.hasTauriInternals && state.htmlLen > 0) {
+          if (onReady && !reemitted) {
+            reemitted = true;
+            await onReady();
+            await new Promise((r) => setTimeout(r, 350));
+            continue;
+          }
+          if (!expectText || state.text.includes(expectText)) {
+            break;
+          }
+        }
+      } catch {
+        // Ignore transient eval errors while secondary WebView2 initializes.
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+
+    if (!state || !state.hasTauriInternals || state.isPolyfill) {
+      throw new Error(`Secondary window '${label}' missing real Tauri runtime: ${JSON.stringify(state)}`);
+    }
+    if (state.inlineScripts !== 0) {
+      throw new Error(
+        `Secondary window '${label}' violated strict CSP (inlineScripts=${state.inlineScripts})`
+      );
+    }
+    if (state.htmlLen === 0 || (expectText && !state.text.includes(expectText))) {
+      throw new Error(
+        `Secondary window '${label}' did not render expected content (expectText=${JSON.stringify(expectText)}): ${JSON.stringify(state)}`
+      );
+    }
+    if (winCdp.exceptions.length > 0) {
+      throw new Error(
+        `Uncaught JS exceptions in secondary window '${label}':\n${winCdp.exceptions.join('\n---\n')}`
+      );
+    }
+    console.log(
+      `PASS: Secondary window '${label}' verified (${target.url}, htmlLen=${state.htmlLen}, 0 JS exceptions)`
+    );
+  } finally {
+    winCdp.close();
+  }
 }
 
 class CdpClient {
@@ -549,6 +742,380 @@ async function runRealE2eFlows(cdp, expectedVersion) {
   console.log(
     `PASS: Real WebView2 navigation sweep verified (${navTargets.map((t) => t.label).join(', ')}, 0 uncaught JS exceptions)`
   );
+
+  // 6. Real local mock HTTP LLM + dynamic QuickJS translation E2E
+  await runMockHttpTranslationE2e(cdp);
+
+  // 7. Real audio DSP + FFmpeg dubbing export E2E
+  await runAudioAndFfmpegE2e(cdp);
+
+  // 8. Real secondary WebView2 windows E2E (game-hud & dictation-overlay)
+  await runSecondaryWindowsE2e(cdp);
+}
+
+async function runMockHttpTranslationE2e(cdp) {
+  const mockServer = await createMockLlmServer();
+  const originalSettings = await cdp.evalValue(
+    `window.__TAURI_INTERNALS__.invoke('get_settings')`,
+    { awaitPromise: true }
+  );
+  try {
+    const modelsRes = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('fetch_llm_models', {
+        apiUrl: ${JSON.stringify(mockServer.apiUrl)},
+        apiKey: 'e2e-key',
+      })`,
+      { awaitPromise: true }
+    );
+    if (!modelsRes?.success || !modelsRes.models?.includes('e2e-mock-model')) {
+      throw new Error(`fetch_llm_models failed: ${JSON.stringify(modelsRes)}`);
+    }
+
+    const connRes = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('test_llm_connection', {
+        apiUrl: ${JSON.stringify(mockServer.apiUrl)},
+        apiKey: 'e2e-key',
+        model: 'e2e-mock-model',
+      })`,
+      { awaitPromise: true }
+    );
+    if (!connRes?.success || !String(connRes.reply || '').includes('Działa')) {
+      throw new Error(`test_llm_connection failed: ${JSON.stringify(connRes)}`);
+    }
+
+    const updated = structuredClone(originalSettings);
+    updated.translation.active_provider = 'dynamic:hy_mt3';
+    updated.subtitles.dubbing_three_stage_translation = false;
+    updated.plugin_configs = updated.plugin_configs || {};
+    updated.plugin_configs.hy_mt3 = {
+      api_url: mockServer.apiUrl,
+      model: 'e2e-mock-model',
+      api_key: 'e2e-key',
+    };
+    await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('save_settings', { settings: ${JSON.stringify(updated)} })`,
+      { awaitPromise: true }
+    );
+
+    const singleTranslated = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('translate_text', {
+        text: 'Hello from real desktop E2E',
+        fromLang: 'en',
+        toLang: 'pl',
+        provider: 'dynamic:hy_mt3',
+      })`,
+      { awaitPromise: true }
+    );
+    if (!String(singleTranslated || '').includes('Przetłumaczony tekst z mock serwera')) {
+      throw new Error(`translate_text (dynamic:hy_mt3) unexpected output: ${JSON.stringify(singleTranslated)}`);
+    }
+
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-subtr-'));
+    try {
+      const srtPath = path.join(tempDir, 'chunk.srt');
+      fs.writeFileSync(
+        srtPath,
+        [
+          '1',
+          '00:00:00,200 --> 00:00:01,500',
+          'Hello from mock HTTP',
+          '',
+          '2',
+          '00:00:02,000 --> 00:00:03,500',
+          'Second subtitle line',
+          '',
+        ].join('\n'),
+        'utf8'
+      );
+      const chunkRes = await cdp.evalValue(
+        `(async () => {
+          const project = await window.__TAURI_INTERNALS__.invoke('load_subtitles', {
+            filePath: ${JSON.stringify(srtPath)},
+          });
+          return await window.__TAURI_INTERNALS__.invoke('translate_subtitle_chunk', {
+            entries: project.entries,
+            fromLang: 'en',
+            toLang: 'pl',
+            promptProfile: 'default',
+            customPrompt: null,
+          });
+        })()`,
+        { awaitPromise: true }
+      );
+      if (
+        !chunkRes?.success ||
+        !Array.isArray(chunkRes.translations) ||
+        chunkRes.translations.length !== 2 ||
+        !chunkRes.translations[0].includes('Witaj z mock HTTP!') ||
+        !chunkRes.translations[1].includes('Zażółć gęślą jaźń!')
+      ) {
+        throw new Error(`translate_subtitle_chunk failed: ${JSON.stringify(chunkRes)}`);
+      }
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+
+    const getModelsCount = mockServer.requests.filter(
+      (r) => r.method === 'GET' && r.url === '/v1/models'
+    ).length;
+    const chatCount = mockServer.requests.filter(
+      (r) => r.method === 'POST' && r.url === '/v1/chat/completions'
+    ).length;
+    if (getModelsCount < 1 || chatCount < 3) {
+      throw new Error(
+        `Expected mock HTTP hits (GET /v1/models >= 1, POST /v1/chat/completions >= 3), got ${JSON.stringify(mockServer.requests)}`
+      );
+    }
+    console.log(
+      `PASS: Real mock HTTP LLM + QuickJS translation E2E verified (GET /v1/models=${getModelsCount}, POST /v1/chat/completions=${chatCount})`
+    );
+  } finally {
+    await cdp
+      .evalValue(
+        `window.__TAURI_INTERNALS__.invoke('save_settings', { settings: ${JSON.stringify(originalSettings)} })`,
+        { awaitPromise: true }
+      )
+      .catch(() => {});
+    await mockServer.close();
+  }
+}
+
+async function runAudioAndFfmpegE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-audio-'));
+  try {
+    const wav1 = path.join(tempDir, 'clip1.wav');
+    const wav2 = path.join(tempDir, 'clip2.wav');
+    const srtPath = path.join(tempDir, 'dub.srt');
+    const outWav = path.join(tempDir, 'dubbed_mix.wav');
+    const outMp3 = path.join(tempDir, 'dubbed_mix.mp3');
+    writeTestWavFile(wav1, 330, 0.8, 24000);
+    writeTestWavFile(wav2, 440, 0.8, 24000);
+    fs.writeFileSync(
+      srtPath,
+      [
+        '1',
+        '00:00:00,200 --> 00:00:01,200',
+        'First dubbed clip',
+        '',
+        '2',
+        '00:00:01,500 --> 00:00:02,600',
+        'Second dubbed clip',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+
+    const peaksRes = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('get_audio_waveform_peaks', {
+        path: ${JSON.stringify(wav1)},
+        buckets: 64,
+      })`,
+      { awaitPromise: true }
+    );
+    const maxPeak = Array.isArray(peaksRes?.peaks) ? Math.max(...peaksRes.peaks) : 0;
+    if (!Array.isArray(peaksRes?.peaks) || peaksRes.peaks.length !== 64 || maxPeak <= 0 || peaksRes.durationSec < 0.7) {
+      throw new Error(`get_audio_waveform_peaks failed: ${JSON.stringify(peaksRes)}`);
+    }
+
+    await cdp.evalValue(
+      `(async () => {
+        const project = await window.__TAURI_INTERNALS__.invoke('load_subtitles', {
+          filePath: ${JSON.stringify(srtPath)},
+        });
+        project.entries[0].translated_text = 'Pierwszy klip';
+        project.entries[0].is_translated = true;
+        project.entries[0].audio_file = ${JSON.stringify(wav1)};
+        project.entries[0].audio_duration = 0.8;
+        project.entries[1].translated_text = 'Drugi klip';
+        project.entries[1].is_translated = true;
+        project.entries[1].audio_file = ${JSON.stringify(wav2)};
+        project.entries[1].audio_duration = 0.8;
+        await window.__TAURI_INTERNALS__.invoke('export_dubbed_audio', {
+          request: {
+            path: ${JSON.stringify(outWav)},
+            entries: project.entries,
+            smartPlacement: true,
+            normalizeLoudness: true,
+            targetLufs: -16,
+            maxSpeedup: 1.5,
+            normalizePerClip: false,
+            clipFadeMs: 10,
+            allowTailOverlap: false,
+          },
+        });
+      })()`,
+      { awaitPromise: true }
+    );
+    const wavStat = fs.statSync(outWav);
+    if (wavStat.size <= 1000) {
+      throw new Error(`Exported WAV too small: ${wavStat.size} bytes`);
+    }
+
+    const hasFfmpeg = await cdp.evalValue(`window.__TAURI_INTERNALS__.invoke('check_ffmpeg')`, {
+      awaitPromise: true,
+    });
+    if (!hasFfmpeg) {
+      if (process.env.E2E_REQUIRE_FFMPEG === '1') {
+        throw new Error('check_ffmpeg returned false while E2E_REQUIRE_FFMPEG=1');
+      }
+      console.log(
+        `PASS: Pure-Rust audio DSP + WAV dub mix verified (peaks=64, wav=${wavStat.size} bytes); SKIP FFmpeg MP3/probe (ffmpeg not in PATH)`
+      );
+      return;
+    }
+
+    const probeWav = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('probe_media_streams', { path: ${JSON.stringify(wav1)} })`,
+      { awaitPromise: true }
+    );
+    const wavAudioStream = Array.isArray(probeWav?.streams)
+      ? probeWav.streams.find((s) => s.codecType === 'audio')
+      : null;
+    if (!wavAudioStream || wavAudioStream.sampleRate !== 24000 || wavAudioStream.channels !== 1) {
+      throw new Error(`probe_media_streams(wav1) unexpected: ${JSON.stringify(probeWav)}`);
+    }
+
+    await cdp.evalValue(
+      `(async () => {
+        const project = await window.__TAURI_INTERNALS__.invoke('load_subtitles', {
+          filePath: ${JSON.stringify(srtPath)},
+        });
+        project.entries[0].translated_text = 'Pierwszy klip';
+        project.entries[0].is_translated = true;
+        project.entries[0].audio_file = ${JSON.stringify(wav1)};
+        project.entries[0].audio_duration = 0.8;
+        project.entries[1].translated_text = 'Drugi klip';
+        project.entries[1].is_translated = true;
+        project.entries[1].audio_file = ${JSON.stringify(wav2)};
+        project.entries[1].audio_duration = 0.8;
+        await window.__TAURI_INTERNALS__.invoke('export_dubbed_audio', {
+          request: {
+            path: ${JSON.stringify(outMp3)},
+            entries: project.entries,
+            smartPlacement: true,
+            normalizeLoudness: true,
+            targetLufs: -16,
+            maxSpeedup: 1.5,
+            normalizePerClip: false,
+            clipFadeMs: 10,
+            allowTailOverlap: false,
+          },
+        });
+      })()`,
+      { awaitPromise: true }
+    );
+    const mp3Stat = fs.statSync(outMp3);
+    if (mp3Stat.size <= 1000) {
+      throw new Error(`Exported MP3 too small: ${mp3Stat.size} bytes`);
+    }
+    const probeMp3 = await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('probe_media_streams', { path: ${JSON.stringify(outMp3)} })`,
+      { awaitPromise: true }
+    );
+    const mp3AudioStream = Array.isArray(probeMp3?.streams)
+      ? probeMp3.streams.find((s) => s.codecType === 'audio')
+      : null;
+    if (!mp3AudioStream || mp3AudioStream.codecName !== 'mp3' || (probeMp3.durationSeconds || 0) < 1.0) {
+      throw new Error(`probe_media_streams(outMp3) unexpected: ${JSON.stringify(probeMp3)}`);
+    }
+    console.log(
+      `PASS: Real audio DSP + FFmpeg export E2E verified (peaks=64, wav=${wavStat.size}B, mp3=${mp3Stat.size}B, duration=${probeMp3.durationSeconds.toFixed(2)}s)`
+    );
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runSecondaryWindowsE2e(cdp) {
+  const originalSettings = await cdp.evalValue(
+    `window.__TAURI_INTERNALS__.invoke('get_settings')`,
+    { awaitPromise: true }
+  );
+  try {
+    // game-hud window
+    await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('show_game_hud', {
+        text: 'E2E HUD Overlay',
+        x: 80,
+        y: 80,
+        width: 280,
+        height: 48,
+        mode: 'floating',
+        lines: null,
+        colorProfile: null,
+      })`,
+      { awaitPromise: true }
+    );
+    const hudState = await cdp.evalValue(`window.__TAURI_INTERNALS__.invoke('get_game_hud_state')`, {
+      awaitPromise: true,
+    });
+    if (hudState?.text !== 'E2E HUD Overlay') {
+      throw new Error(`get_game_hud_state mismatch: ${JSON.stringify(hudState)}`);
+    }
+    await verifySecondaryWindow('?window=game-hud', 'game-hud', {
+      expectText: 'E2E HUD Overlay',
+      onReady: () =>
+        cdp.evalValue(
+          `window.__TAURI_INTERNALS__.invoke('show_game_hud', {
+            text: 'E2E HUD Overlay',
+            x: 80,
+            y: 80,
+            width: 280,
+            height: 48,
+            mode: 'floating',
+            lines: null,
+            colorProfile: null,
+          })`,
+          { awaitPromise: true }
+        ),
+    });
+    await cdp.evalValue(`window.__TAURI_INTERNALS__.invoke('hide_game_hud')`, {
+      awaitPromise: true,
+    });
+
+    // dictation-overlay window
+    const updated = structuredClone(originalSettings);
+    updated.speech.dictation_overlay_enabled = true;
+    await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('save_settings', { settings: ${JSON.stringify(updated)} })`,
+      { awaitPromise: true }
+    );
+    await cdp.evalValue(
+      `window.__TAURI_INTERNALS__.invoke('show_dictation_overlay', {
+        phase: 'recording',
+        label: 'E2E Recording',
+        noticeCode: null,
+      })`,
+      { awaitPromise: true }
+    );
+    await verifySecondaryWindow('?window=dictation-overlay', 'dictation-overlay', {
+      onReady: () =>
+        cdp.evalValue(
+          `window.__TAURI_INTERNALS__.invoke('show_dictation_overlay', {
+            phase: 'recording',
+            label: 'E2E Recording',
+            noticeCode: null,
+          })`,
+          { awaitPromise: true }
+        ),
+    });
+    await cdp.evalValue(`window.__TAURI_INTERNALS__.invoke('hide_dictation_overlay')`, {
+      awaitPromise: true,
+    });
+  } finally {
+    await cdp.evalValue(`window.__TAURI_INTERNALS__.invoke('hide_game_hud')`, {
+      awaitPromise: true,
+    }).catch(() => {});
+    await cdp.evalValue(`window.__TAURI_INTERNALS__.invoke('hide_dictation_overlay')`, {
+      awaitPromise: true,
+    }).catch(() => {});
+    await cdp
+      .evalValue(
+        `window.__TAURI_INTERNALS__.invoke('save_settings', { settings: ${JSON.stringify(originalSettings)} })`,
+        { awaitPromise: true }
+      )
+      .catch(() => {});
+  }
 }
 
 async function main() {
