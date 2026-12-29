@@ -144,12 +144,7 @@ impl AssParser {
             };
             let full_dialogue = format!(
                 "Dialogue: 0,{},{},{},,0,0,0,,{}{}{}\n",
-                start_ass,
-                end_ass,
-                style_name,
-                entry.open_style,
-                ass_text,
-                entry.close_style
+                start_ass, end_ass, style_name, entry.open_style, ass_text, entry.close_style
             );
             out.push_str(&full_dialogue);
         }
