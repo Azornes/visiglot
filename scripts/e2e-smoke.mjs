@@ -34,6 +34,8 @@
  *   - ocr-failover-and-rolling-context
  *   - benchmarks-labs-and-arena
  *   - benchmarks-inspector-and-pending
+ *   - speech-recordings-and-quick-glossary
+ *   - audiobooks-metadata-and-batch
  *
  * Usage:
  *   npm run test:e2e
@@ -74,6 +76,8 @@ import { spec as subtitlesQaAndCleanupSpec } from './e2e/specs/subtitles-qa-and-
 import { spec as ocrFailoverAndRollingContextSpec } from './e2e/specs/ocr-failover-and-rolling-context.mjs';
 import { spec as benchmarksLabsAndArenaSpec } from './e2e/specs/benchmarks-labs-and-arena.mjs';
 import { spec as benchmarksInspectorAndPendingSpec } from './e2e/specs/benchmarks-inspector-and-pending.mjs';
+import { spec as speechRecordingsAndQuickGlossarySpec } from './e2e/specs/speech-recordings-and-quick-glossary.mjs';
+import { spec as audiobooksMetadataAndBatchSpec } from './e2e/specs/audiobooks-metadata-and-batch.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -137,6 +141,8 @@ async function main() {
     ocrFailoverAndRollingContextSpec,
     benchmarksLabsAndArenaSpec,
     benchmarksInspectorAndPendingSpec,
+    speechRecordingsAndQuickGlossarySpec,
+    audiobooksMetadataAndBatchSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
