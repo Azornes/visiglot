@@ -227,6 +227,63 @@ export function summarizeFreshnessRange(
   };
 }
 
+export interface ClonedPartitionResult<T> {
+  visible: T[];
+  hiddenClonesCount: number;
+  totalClonesCount: number;
+}
+
+export interface RankComparison {
+  scoreDelta: number;
+  latencyDeltaMs: number;
+  isTiedScore: boolean;
+}
+
+/**
+ * Separates cloned translator entries from distinct engines so the podium shows
+ * unique backends by default. Never hides the currently active engine.
+ */
+export function partitionClonedTranslators<
+  T extends { engine: { id: string; cloneOfEngineId?: string | null } },
+>(
+  items: readonly T[],
+  showClones: boolean,
+  activeTranslatorId?: string
+): ClonedPartitionResult<T> {
+  const activeLower = activeTranslatorId?.toLowerCase() ?? '';
+  let totalClonesCount = 0;
+  let hiddenClonesCount = 0;
+  const visible: T[] = [];
+
+  for (const item of items) {
+    const isClone = Boolean(item.engine.cloneOfEngineId);
+    const isActive = activeLower.length > 0 && item.engine.id.toLowerCase() === activeLower;
+    if (isClone) totalClonesCount += 1;
+    if (isClone && !showClones && !isActive) {
+      hiddenClonesCount += 1;
+      continue;
+    }
+    visible.push(item);
+  }
+
+  return { visible, hiddenClonesCount, totalClonesCount };
+}
+
+export function computeRankComparison(
+  topScore: number,
+  topMs: number,
+  itemScore: number,
+  itemMs: number
+): RankComparison {
+  const scoreDelta = Number((itemScore - topScore).toFixed(1));
+  const latencyDeltaMs = Math.round(itemMs - topMs);
+  return {
+    scoreDelta,
+    latencyDeltaMs,
+    isTiedScore: Math.abs(scoreDelta) < 0.05,
+  };
+}
+
 export function computeActiveVsRecommendedDelta(params: {
   activeOcrId: string;
   activeTranslatorId: string;

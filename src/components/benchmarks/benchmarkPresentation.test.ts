@@ -5,6 +5,7 @@ import {
   clampSplitPercent,
   computeActiveVsRecommendedDelta,
   computeMissingBenchmarksSummary,
+  computeRankComparison,
   formatAccuracyVerdict,
   formatDeltaPoints,
   formatGhostingVerdict,
@@ -13,6 +14,7 @@ import {
   getScoreBarColorClass,
   getScoreTextClass,
   mergeTranslatorSampleMaps,
+  partitionClonedTranslators,
   resolveCanonicalActiveOcrId,
   resolveCanonicalActiveTranslatorId,
   resolveDefaultComparedIds,
@@ -124,6 +126,44 @@ test('computeActiveVsRecommendedDelta honors recommendedOverride decimal precisi
   assert.equal(mixedFresh.mostlyStale, false);
 
   assert.equal(summarizeFreshnessRange([null, undefined]), null);
+});
+
+test('partitionClonedTranslators hides clones by default while keeping active engine and computeRankComparison computes diffs', () => {
+  const ranked = [
+    { engine: { id: 'GoogleFree', cloneOfEngineId: null }, taskScore: 95 },
+    { engine: { id: 'OPUS-MT', cloneOfEngineId: 'GoogleFree' }, taskScore: 95 },
+    { engine: { id: 'Lingva', cloneOfEngineId: 'GoogleFree' }, taskScore: 95 },
+    { engine: { id: 'DeepL', cloneOfEngineId: null }, taskScore: 91 },
+  ];
+
+  const hidden = partitionClonedTranslators(ranked, false, 'GoogleFree');
+  assert.deepEqual(
+    hidden.visible.map((x) => x.engine.id),
+    ['GoogleFree', 'DeepL']
+  );
+  assert.equal(hidden.hiddenClonesCount, 2);
+  assert.equal(hidden.totalClonesCount, 2);
+
+  const keepsActiveClone = partitionClonedTranslators(ranked, false, 'lingva');
+  assert.deepEqual(
+    keepsActiveClone.visible.map((x) => x.engine.id),
+    ['GoogleFree', 'Lingva', 'DeepL']
+  );
+  assert.equal(keepsActiveClone.hiddenClonesCount, 1);
+
+  const shown = partitionClonedTranslators(ranked, true, 'GoogleFree');
+  assert.equal(shown.visible.length, 4);
+  assert.equal(shown.hiddenClonesCount, 0);
+
+  const tieFaster = computeRankComparison(86, 444, 86, 324);
+  assert.equal(tieFaster.isTiedScore, true);
+  assert.equal(tieFaster.scoreDelta, 0);
+  assert.equal(tieFaster.latencyDeltaMs, -120);
+
+  const lowerSlower = computeRankComparison(95, 79, 91, 140);
+  assert.equal(lowerSlower.isTiedScore, false);
+  assert.equal(lowerSlower.scoreDelta, -4);
+  assert.equal(lowerSlower.latencyDeltaMs, 61);
 });
 
 test('canonical engine IDs, verdicts, split clamp, and partition helpers behave predictably', () => {

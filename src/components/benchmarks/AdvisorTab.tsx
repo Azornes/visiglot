@@ -46,10 +46,12 @@ import { computePodiumLayout } from './podiumLayout';
 import { PodiumEngineCard, type PodiumMetaItem } from './PodiumEngineCard';
 import {
   computeActiveVsRecommendedDelta,
+  computeRankComparison,
   formatAccuracyVerdict,
   formatDeltaPoints,
   formatGhostingVerdict,
   formatSpeedVerdict,
+  partitionClonedTranslators,
   resolveCanonicalActiveOcrId,
   resolveCanonicalActiveTranslatorId,
   summarizeFreshnessRange,
@@ -250,6 +252,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
   const [expandedDetailsIds, setExpandedDetailsIds] = useState<Record<string, boolean>>({});
   const [showAllOcr, setShowAllOcr] = useState(false);
   const [showAllTranslators, setShowAllTranslators] = useState(false);
+  const [showClones, setShowClones] = useState(false);
   const [freeOfflineOnly, setFreeOfflineOnly] = useState(false);
   const [savedProfileFlash, setSavedProfileFlash] = useState<string | null>(null);
 
@@ -403,12 +406,37 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
     [activeOcrId, activeTranslatorId, useCaseRanking.ocrRanked, useCaseRanking.translatorRanked, heroPair]
   );
 
+  const translatorPartition = useMemo(
+    () =>
+      partitionClonedTranslators(
+        filteredTranslatorRanked,
+        showClones,
+        activeTranslatorId
+      ),
+    [filteredTranslatorRanked, showClones, activeTranslatorId]
+  );
+
   const visibleOcrList = showAllOcr
     ? filteredOcrRanked
     : filteredOcrRanked.slice(0, 3);
   const visibleTranslatorList = showAllTranslators
-    ? filteredTranslatorRanked
-    : filteredTranslatorRanked.slice(0, 3);
+    ? translatorPartition.visible
+    : translatorPartition.visible.slice(0, 3);
+
+  const topOcrBaseline = filteredOcrRanked[0]
+    ? {
+        score: filteredOcrRanked[0].taskScore,
+        ms: filteredOcrRanked[0].engine.warmP50Ms || filteredOcrRanked[0].engine.avgLatencyMs,
+      }
+    : null;
+  const topTranslatorBaseline = translatorPartition.visible[0]
+    ? {
+        score: translatorPartition.visible[0].taskScore,
+        ms:
+          translatorPartition.visible[0].engine.warmP50Ms ||
+          translatorPartition.visible[0].engine.avgLatencyMs,
+      }
+    : null;
 
   const globalFreshness = useMemo(() => {
     const ages = [
@@ -482,7 +510,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {BENCHMARK_USE_CASES.map((uc) => {
             const isSelected = uc.id === selectedUseCaseId;
             return (
@@ -491,22 +519,20 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 type="button"
                 data-testid={`usecase-btn-${uc.id}`}
                 onClick={() => onSelectUseCase(uc.id)}
-                className={`px-2.5 py-2 rounded-lg border text-left transition-colors flex items-center gap-2 cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-lg border text-left transition-colors inline-flex items-center gap-1.5 cursor-pointer max-w-full ${
                   isSelected
-                    ? 'bg-[var(--accent)]/12 border-[var(--accent)] text-[var(--fg-heading)]'
-                    : 'bg-[var(--control-bg)]/50 border-[var(--border)] text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--fg-heading)] font-semibold'
+                    : 'bg-[var(--control-bg)]/45 border-[var(--border)] text-[var(--fg)] hover:bg-[var(--panel-hover)] font-medium'
                 }`}
               >
                 <span
-                  className={`p-1.5 rounded-md shrink-0 ${
-                    isSelected
-                      ? 'bg-[var(--accent)] text-white'
-                      : 'bg-[var(--panel)] text-[var(--accent)]'
+                  className={`shrink-0 ${
+                    isSelected ? 'text-[var(--accent)]' : 'text-[var(--fg-dim)]'
                   }`}
                 >
-                  {getUseCaseIcon(uc.iconName, 14)}
+                  {getUseCaseIcon(uc.iconName, 13)}
                 </span>
-                <span className="text-[11px] font-semibold leading-snug line-clamp-2 min-w-0 flex-1">
+                <span className="text-[11px] leading-tight truncate">
                   {t(uc.titleKey, { defaultValue: uc.defaultTitle })}
                 </span>
               </button>
@@ -1066,6 +1092,12 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   tailSeverityLabel={engine.tailSeverityLabel}
                   freshness={freshness}
                   suppressStaleBadge={Boolean(globalFreshness?.mostlyStale)}
+                  compact={idx > 0}
+                  rankComparison={
+                    idx > 0 && topOcrBaseline
+                      ? computeRankComparison(topOcrBaseline.score, topOcrBaseline.ms, taskScore, warmMs)
+                      : null
+                  }
                   metaItems={ocrMetaItems}
                   metrics={[
                     {
@@ -1255,14 +1287,14 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
             podiumLayout.shouldStretchColumns ? 'h-full' : ''
           }`}
         >
-          <div className="flex items-center justify-between border-b border-[var(--border)] pb-2.5">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+            <div className="flex items-center gap-2 flex-wrap">
               <Globe size={16} className="text-[var(--accent)]" />
               <h3 className="text-[13.5px] font-bold text-[var(--fg-heading)]">
                 {t('benchmarks.topTranslatorTitle', {
                   defaultValue: 'Best Translators for Task',
                 })}{' '}
-                ({filteredTranslatorRanked.length})
+                ({translatorPartition.visible.length})
               </h3>
               {(useCaseRanking.dictionaryEngines?.length ?? 0) > 0 && !freeOfflineOnly && (
                 <span
@@ -1279,9 +1311,33 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 </span>
               )}
             </div>
-            <span className="text-[10.5px] text-emerald-400 font-mono font-semibold">
-              {t('benchmarks.realMeasurementPill', { defaultValue: '✓ REAL MEASUREMENT' })}
-            </span>
+            <div className="flex items-center gap-2">
+              {translatorPartition.totalClonesCount > 0 && (
+                <button
+                  type="button"
+                  data-testid="toggle-translator-clones-btn"
+                  onClick={() => setShowClones((v) => !v)}
+                  className={`px-2 py-0.5 rounded-md border text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    showClones
+                      ? 'bg-[var(--accent)]/12 border-[var(--accent)]/40 text-[var(--accent)]'
+                      : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)]'
+                  }`}
+                >
+                  {showClones
+                    ? t('benchmarks.hideClonesBtn', {
+                        count: translatorPartition.totalClonesCount,
+                        defaultValue: `Hide clones (${translatorPartition.totalClonesCount})`,
+                      })
+                    : t('benchmarks.showClonesBtn', {
+                        count: translatorPartition.hiddenClonesCount,
+                        defaultValue: `Show clones (${translatorPartition.hiddenClonesCount})`,
+                      })}
+                </button>
+              )}
+              <span className="text-[10.5px] text-emerald-400 font-mono font-semibold">
+                {t('benchmarks.realMeasurementPill', { defaultValue: '✓ REAL MEASUREMENT' })}
+              </span>
+            </div>
           </div>
 
           <div
@@ -1377,6 +1433,17 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   tailSeverityLabel={engine.tailSeverityLabel}
                   freshness={freshness}
                   suppressStaleBadge={Boolean(globalFreshness?.mostlyStale)}
+                  compact={idx > 0}
+                  rankComparison={
+                    idx > 0 && topTranslatorBaseline
+                      ? computeRankComparison(
+                          topTranslatorBaseline.score,
+                          topTranslatorBaseline.ms,
+                          taskScore,
+                          warmMs
+                        )
+                      : null
+                  }
                   metaItems={trMetaItems}
                   metrics={[
                     {
@@ -1447,7 +1514,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
             })}
           </div>
 
-          {filteredTranslatorRanked.length > 3 && (
+          {translatorPartition.visible.length > 3 && (
             <button
               type="button"
               data-testid="toggle-more-translator-btn"
@@ -1458,8 +1525,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 {showAllTranslators
                   ? t('benchmarks.showTopThreeOnly', { defaultValue: 'Show Top 3 only' })
                   : t('benchmarks.showMoreEngines', {
-                      defaultValue: `Show remaining (${filteredTranslatorRanked.length - 3})`,
-                      count: filteredTranslatorRanked.length - 3,
+                      defaultValue: `Show remaining (${translatorPartition.visible.length - 3})`,
+                      count: translatorPartition.visible.length - 3,
                     })}
               </span>
               {showAllTranslators ? <ChevronUp size={13} /> : <ChevronDown size={13} />}

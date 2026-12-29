@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { EngineIcon } from '../common/EngineIcons';
-import { getScoreBarColorClass, getScoreTextClass } from './benchmarkPresentation';
+import { formatDeltaPoints, getScoreTextClass, type RankComparison } from './benchmarkPresentation';
 import {
   getPodiumCardBorderClass,
   getPodiumRankBadgeClass,
@@ -60,6 +60,8 @@ export interface PodiumEngineCardProps {
     ageDays: number | null;
   };
   suppressStaleBadge?: boolean;
+  compact?: boolean;
+  rankComparison?: RankComparison | null;
   metaItems?: readonly PodiumMetaItem[];
   headerExtraBadgesBeforeActive?: React.ReactNode;
   headerExtraBadgesAfterRecommended?: React.ReactNode;
@@ -100,6 +102,8 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
   tailSeverityLabel,
   freshness,
   suppressStaleBadge = false,
+  compact = false,
+  rankComparison = null,
   metaItems,
   headerExtraBadgesBeforeActive,
   headerExtraBadgesAfterRecommended,
@@ -158,7 +162,9 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
   return (
     <div
       data-testid={`tested-${kind}-card-${engineId}`}
-      className={`bg-[var(--control-bg)]/40 border rounded-xl p-3 flex flex-col gap-2.5 transition-colors ${getPodiumCardBorderClass(
+      className={`bg-[var(--control-bg)]/40 border rounded-xl flex flex-col transition-colors ${
+        compact ? 'p-2.5 gap-1.5' : 'p-3 gap-2'
+      } ${getPodiumCardBorderClass(
         isCurrent,
         rankIndex
       )}`}
@@ -242,14 +248,45 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <span
-            className={`font-mono font-bold text-[13.5px] tabular-nums ${getScoreTextClass(
-              taskScore
-            )}`}
-          >
-            {taskScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
-          </span>
+        <div className="flex items-start gap-2 shrink-0">
+          <div className="flex flex-col items-end gap-0.5">
+            <span
+              className={`font-mono font-bold text-[13.5px] leading-tight tabular-nums ${getScoreTextClass(
+                taskScore
+              )}`}
+            >
+              {taskScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
+            </span>
+            {rankComparison && (
+              <span
+                data-testid={`rank-diff-${kind}-${engineId}`}
+                className="text-[10.5px] font-mono tabular-nums text-[var(--fg-dim)] whitespace-nowrap"
+                title={t('benchmarks.vsTopLabel', {
+                  defaultValue: 'Difference vs #1',
+                })}
+              >
+                {rankComparison.isTiedScore
+                  ? t('benchmarks.tiedScoreShort', { defaultValue: '= pts' })
+                  : `${rankComparison.scoreDelta > 0 ? '+' : ''}${formatDeltaPoints(rankComparison.scoreDelta)}`}
+                {Math.abs(rankComparison.latencyDeltaMs) >= 15 && (
+                  <>
+                    {' · '}
+                    <span
+                      className={
+                        rankComparison.latencyDeltaMs < 0
+                          ? 'text-emerald-400 font-semibold'
+                          : 'text-amber-300'
+                      }
+                    >
+                      {rankComparison.latencyDeltaMs > 0
+                        ? `+${rankComparison.latencyDeltaMs} ms`
+                        : `${rankComparison.latencyDeltaMs} ms`}
+                    </span>
+                  </>
+                )}
+              </span>
+            )}
+          </div>
           {!isCurrent && (
             <button
               type="button"
@@ -263,19 +300,11 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
         </div>
       </div>
 
-      {/* Visual overall score bar */}
-      <div className="w-full h-1 rounded-full bg-[var(--panel)] overflow-hidden">
-        <div
-          className={`h-full rounded-full ${getScoreBarColorClass(taskScore)}`}
-          style={{ width: `${Math.min(100, Math.max(4, taskScore))}%` }}
-        />
-      </div>
-
       {/* 3 Human-Friendly Metrics */}
-      <div className="grid grid-cols-3 gap-2 pt-0.5 text-[11px]">
+      <div className={`grid grid-cols-3 gap-2 text-[11px] ${compact ? '' : 'pt-0.5'}`}>
         {metrics.map((metric, mIdx) => (
           <div key={mIdx} className="flex flex-col">
-            <span className="text-[10px] text-[var(--fg-dim)]">{metric.label}</span>
+            <span className="text-[10.5px] text-[var(--fg-dim)]">{metric.label}</span>
             <span
               data-testid={metric.valueTestId}
               className="font-mono font-bold text-[var(--fg-heading)] tabular-nums"
@@ -284,7 +313,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
               {metric.verdict ? (
                 <>
                   {' '}
-                  <span className="font-sans font-normal text-[10px] text-[var(--fg-dim)]">
+                  <span className="font-sans font-normal text-[10.5px] text-[var(--fg-dim)]">
                     ({metric.verdict})
                   </span>
                 </>
