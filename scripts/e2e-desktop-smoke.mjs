@@ -2769,16 +2769,28 @@ async function runRuntimePluginsCoverAndMcpEdgesE2e(cdp) {
 
         // 1. Runtime & audio.cpp read-only IPC contracts
         const catalog = await window.__TAURI_INTERNALS__.invoke('runtime_model_catalog');
-        const inventory = await window.__TAURI_INTERNALS__.invoke('runtime_model_inventory');
-        const cacheSummary = await window.__TAURI_INTERNALS__.invoke('runtime_model_cache_summary');
+        const invReq = [
+          {
+            backend: 'whisper',
+            displayName: 'E2E Probe Model',
+            modelPath: 'nonexistent/e2e-probe.gguf',
+          },
+        ];
+        const inventory = await window.__TAURI_INTERNALS__.invoke('runtime_model_inventory', {
+          models: invReq,
+        });
+        const cacheSummary = await window.__TAURI_INTERNALS__.invoke('runtime_model_cache_summary', {
+          models: invReq,
+        });
         const backendStatus = await window.__TAURI_INTERNALS__.invoke('runtime_model_backend_status');
         const acStatus = await window.__TAURI_INTERNALS__.invoke('audiocpp_status');
         const acSetup = await window.__TAURI_INTERNALS__.invoke('audiocpp_setup_status');
         const acModels = await window.__TAURI_INTERNALS__.invoke('list_audiocpp_models');
-        const acVersion = await window.__TAURI_INTERNALS__.invoke('get_audiocpp_version');
+        const acVersion = await window.__TAURI_INTERNALS__.invoke('get_audiocpp_version').catch(() => null);
         const gpus = await window.__TAURI_INTERNALS__.invoke('list_cuda_gpus').catch(() => []);
         const modelStatus = await window.__TAURI_INTERNALS__.invoke('check_model_status', {
-          engineName: 'nonexistent_e2e_engine',
+          engine: 'nonexistent_e2e_engine',
+          modelId: 'default',
         });
 
         // 2. Dynamic OCR & translator reloads + toggle round-trip
@@ -2840,13 +2852,16 @@ async function runRuntimePluginsCoverAndMcpEdgesE2e(cdp) {
         // 4. list_gemini_tts_models error path must NOT leak the supplied API key
         const sentinelKey = 'AIzaSyFakeSentinelKey99999';
         const geminiErr = await expectErr(() =>
-          window.__TAURI_INTERNALS__.invoke('list_gemini_tts_models', { apiKey: sentinelKey })
+          window.__TAURI_INTERNALS__.invoke('list_gemini_tts_models', {
+            apiUrl: null,
+            apiKey: sentinelKey,
+          })
         );
         const geminiNoLeak = !geminiErr.msg.includes(sentinelKey);
 
         return {
           catalogOk: Boolean(catalog && (Array.isArray(catalog) ? catalog.length >= 1 : typeof catalog === 'object')),
-          inventoryOk: Boolean(inventory && typeof inventory === 'object'),
+          inventoryOk: Array.isArray(inventory) && inventory.length === 1,
           cacheOk: Boolean(cacheSummary && typeof cacheSummary === 'object'),
           backendOk: Boolean(backendStatus && typeof backendStatus === 'object'),
           acStatusOk: Boolean(acStatus && typeof acStatus === 'object'),
