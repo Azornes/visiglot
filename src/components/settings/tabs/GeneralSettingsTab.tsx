@@ -138,6 +138,7 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
           control={
             <Switch
               checked={Boolean(uiSettings?.autostart_enabled)}
+              ariaLabel={t('settings.launchAtLogin', { defaultValue: 'Launch at login' })}
               onChange={(checked) => onUpdateUiSetting?.('autostart_enabled', checked)}
             />
           }
@@ -151,6 +152,7 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
           control={
             <Switch
               checked={Boolean(uiSettings?.start_minimized)}
+              ariaLabel={t('settings.startMinimized', { defaultValue: 'Start minimized in tray' })}
               onChange={(checked) => onUpdateUiSetting?.('start_minimized', checked)}
             />
           }
@@ -164,6 +166,7 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
           control={
             <Switch
               checked={Boolean(uiSettings?.default_full_window)}
+              ariaLabel={t('settings.defaultFullView', { defaultValue: 'Default full window' })}
               onChange={(checked) => onUpdateUiSetting?.('default_full_window', checked)}
             />
           }
@@ -177,6 +180,7 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
           control={
             <Switch
               checked={uiSettings?.minimize_to_tray ?? true}
+              ariaLabel={t('settings.systemTray', { defaultValue: 'System tray' })}
               onChange={(checked) => onUpdateUiSetting?.('minimize_to_tray', checked)}
             />
           }
@@ -191,6 +195,7 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
           control={
             <Switch
               checked={uiSettings?.confirm_before_exit ?? true}
+              ariaLabel={t('settings.confirmBeforeExit', { defaultValue: 'Confirm before exiting' })}
               onChange={(checked) => onUpdateUiSetting?.('confirm_before_exit', checked)}
             />
           }
@@ -205,6 +210,7 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
             <span data-testid="settings-offline-mode-toggle">
               <Switch
                 checked={Boolean(uiSettings?.offline_mode)}
+                ariaLabel={t('settings.offlineModeLabel', { defaultValue: 'Offline mode (block HF downloads)' })}
                 onChange={(checked) => onUpdateUiSetting?.('offline_mode', checked)}
               />
             </span>

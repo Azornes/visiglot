@@ -42,6 +42,8 @@
  *   - ocr-batch-sort-and-hooker
  *   - plugins-marketplace-and-tests
  *   - benchmarks-snapshot-diff-and-export
+ *   - rtl-interactive-modals
+ *   - a11y-focus-escape-audit
  *
  * Usage:
  *   npm run test:e2e
@@ -90,6 +92,8 @@ import { spec as subtitlesManualMismatchAndExportSpec } from './e2e/specs/subtit
 import { spec as ocrBatchSortAndHookerSpec } from './e2e/specs/ocr-batch-sort-and-hooker.mjs';
 import { spec as pluginsMarketplaceAndTestsSpec } from './e2e/specs/plugins-marketplace-and-tests.mjs';
 import { spec as benchmarksSnapshotDiffAndExportSpec } from './e2e/specs/benchmarks-snapshot-diff-and-export.mjs';
+import { spec as rtlInteractiveModalsSpec } from './e2e/specs/rtl-interactive-modals.mjs';
+import { spec as a11yFocusEscapeAuditSpec } from './e2e/specs/a11y-focus-escape-audit.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -161,6 +165,8 @@ async function main() {
     ocrBatchSortAndHookerSpec,
     pluginsMarketplaceAndTestsSpec,
     benchmarksSnapshotDiffAndExportSpec,
+    rtlInteractiveModalsSpec,
+    a11yFocusEscapeAuditSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

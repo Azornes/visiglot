@@ -378,6 +378,7 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
               control={
                 <Switch
                   checked={Boolean(formData.translation.clipboard_watcher_enabled)}
+                  ariaLabel={t('settings.translationClipboardEnableLabel')}
                   onChange={(checked) => updateSetting('translation', 'clipboard_watcher_enabled', checked)}
                 />
               }
@@ -389,6 +390,7 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
               control={
                 <Switch
                   checked={Boolean(formData.translation.clipboard_watcher_auto_translate)}
+                  ariaLabel={t('settings.translationClipboardAutoLabel')}
                   onChange={(checked) =>
                     updateSetting('translation', 'clipboard_watcher_auto_translate', checked)
                   }
