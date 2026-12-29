@@ -55,10 +55,11 @@ pub fn clean_ocr_text(text: &str, settings: &TextCleanSettings) -> String {
                 if is_pure_noise {
                     None
                 } else {
-                    // Oczyść też wiodące i kończące kreski pionowe | / l / ¦ będące artefaktem ramek okien
+                    // Oczyść też wiodące i kończące kreski pionowe | / ¦ / 丨 będące artefaktem ramek okien
+                    // (bez usuwania litery 'l', która psułaby zwykłe słowa typu "line", "love", "ludzie")
                     let stripped = trimmed
                         .trim_start_matches(
-                            |c: char| matches!(c, '|' | '¦' | '丨' | 'l' if trimmed.len() > 3),
+                            |c: char| matches!(c, '|' | '¦' | '丨' if trimmed.len() > 3),
                         )
                         .trim_end_matches(
                             |c: char| matches!(c, '|' | '¦' | '丨' if trimmed.len() > 3),
@@ -185,6 +186,23 @@ mod tests {
         let raw = "\n| ---------\n| Dzień doooobryyy! ------\n| ~~~~\n";
         let cleaned = clean_ocr_text(raw, &settings);
         assert_eq!(cleaned, "Dzień doobryy! --");
+    }
+
+    #[test]
+    fn test_preserves_leading_lowercase_l() {
+        let settings = TextCleanSettings {
+            enabled: true,
+            remove_duplicate_chars: true,
+            max_duplicate_chars: 2,
+            trim_symbols_noise: true,
+            remove_empty_lines: true,
+            remove_dialogue_brackets: false,
+            custom_rules: vec![],
+        };
+
+        let raw = "  line2\nlove this game\nludzie idą\n| border text |\n";
+        let cleaned = clean_ocr_text(raw, &settings);
+        assert_eq!(cleaned, "line2\nlove this game\nludzie idą\nborder text");
     }
 
     #[test]

@@ -151,6 +151,8 @@ export const SettingsView = memo(({
     [activeTab, onNavigate, prefetchSettingsTab]
   );
 
+  const prevSettingsRef = useRef<AppSettings>(settings);
+  const formDataRef = useRef<AppSettings>(formData);
   const prevSettingsUiRef = useRef<AppSettings['ui'] | undefined>(settings.ui);
   const syncPrevSettingsUi = useCallback((ui: AppSettings['ui']) => {
     prevSettingsUiRef.current = ui;
@@ -158,8 +160,23 @@ export const SettingsView = memo(({
   const clearSettingsError = useCallback(() => setSettingsErrorBanner(null), []);
 
   useEffect(() => {
+    formDataRef.current = formData;
+  }, [formData]);
+
+  useEffect(() => {
+    const prevSettings = prevSettingsRef.current;
     const prevUi = prevSettingsUiRef.current;
+    prevSettingsRef.current = settings;
     prevSettingsUiRef.current = settings.ui;
+
+    if (
+      settings !== prevSettings &&
+      deepEqualJson(formDataRef.current, hydrateAppSettingsForm(prevSettings)) &&
+      !deepEqualJson(settings, prevSettings)
+    ) {
+      setFormData(hydrateAppSettingsForm(settings));
+      return;
+    }
 
     if (!settings.ui || !prevUi) return;
 
@@ -197,7 +214,7 @@ export const SettingsView = memo(({
         },
       }));
     }
-  }, [settings.ui]);
+  }, [settings]);
 
   const [systemFontFamilies, setSystemFontFamilies] = useState<SystemFontFamily[]>([]);
   const loadedSystemFontsRef = useRef(false);

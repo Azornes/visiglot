@@ -23,6 +23,8 @@
  *   - themes-and-appearance
  *   - history-cross-module-and-empty
  *   - audiobooks-chapter-lifecycle
+ *   - dubbing-assets-and-offline
+ *   - tm-and-subtitle-settings
  *
  * Usage:
  *   npm run test:e2e
@@ -52,6 +54,8 @@ import { spec as subtitlesTimeshiftAndToolsSpec } from './e2e/specs/subtitles-ti
 import { spec as themesAndAppearanceSpec } from './e2e/specs/themes-and-appearance.mjs';
 import { spec as historyCrossModuleAndEmptySpec } from './e2e/specs/history-cross-module-and-empty.mjs';
 import { spec as audiobooksChapterLifecycleSpec } from './e2e/specs/audiobooks-chapter-lifecycle.mjs';
+import { spec as dubbingAssetsAndOfflineSpec } from './e2e/specs/dubbing-assets-and-offline.mjs';
+import { spec as tmAndSubtitleSettingsSpec } from './e2e/specs/tm-and-subtitle-settings.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -104,6 +108,8 @@ async function main() {
     themesAndAppearanceSpec,
     historyCrossModuleAndEmptySpec,
     audiobooksChapterLifecycleSpec,
+    dubbingAssetsAndOfflineSpec,
+    tmAndSubtitleSettingsSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
