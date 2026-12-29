@@ -38,6 +38,8 @@
  *   - audiobooks-metadata-and-batch
  *   - settings-backup-and-tm-edges
  *   - tts-audiocpp-and-subtitle-mux
+ *   - subtitles-manual-mismatch-and-export
+ *   - ocr-batch-sort-and-hooker
  *
  * Usage:
  *   npm run test:e2e
@@ -82,6 +84,8 @@ import { spec as speechRecordingsAndQuickGlossarySpec } from './e2e/specs/speech
 import { spec as audiobooksMetadataAndBatchSpec } from './e2e/specs/audiobooks-metadata-and-batch.mjs';
 import { spec as settingsBackupAndTmEdgesSpec } from './e2e/specs/settings-backup-and-tm-edges.mjs';
 import { spec as ttsAudiocppAndSubtitleMuxSpec } from './e2e/specs/tts-audiocpp-and-subtitle-mux.mjs';
+import { spec as subtitlesManualMismatchAndExportSpec } from './e2e/specs/subtitles-manual-mismatch-and-export.mjs';
+import { spec as ocrBatchSortAndHookerSpec } from './e2e/specs/ocr-batch-sort-and-hooker.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -149,6 +153,8 @@ async function main() {
     audiobooksMetadataAndBatchSpec,
     settingsBackupAndTmEdgesSpec,
     ttsAudiocppAndSubtitleMuxSpec,
+    subtitlesManualMismatchAndExportSpec,
+    ocrBatchSortAndHookerSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

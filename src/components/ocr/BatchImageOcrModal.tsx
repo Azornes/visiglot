@@ -1066,7 +1066,7 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = React.memo(
             aria-modal="true"
             aria-label={selectedItem.fileName}
             onClick={() => setIsLightboxOpen(false)}
-            className="fixed inset-0 z-[90] bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-6"
+            className="fixed inset-0 z-[1100] bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-6"
           >
             <div
               onClick={(e) => e.stopPropagation()}
