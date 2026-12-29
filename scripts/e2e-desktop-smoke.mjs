@@ -2788,10 +2788,12 @@ async function runRuntimePluginsCoverAndMcpEdgesE2e(cdp) {
         const acModels = await window.__TAURI_INTERNALS__.invoke('list_audiocpp_models');
         const acVersion = await window.__TAURI_INTERNALS__.invoke('get_audiocpp_version').catch(() => null);
         const gpus = await window.__TAURI_INTERNALS__.invoke('list_cuda_gpus').catch(() => []);
-        const modelStatus = await window.__TAURI_INTERNALS__.invoke('check_model_status', {
-          engine: 'nonexistent_e2e_engine',
-          modelId: 'default',
-        });
+        const modelStatusErr = await expectErr(() =>
+          window.__TAURI_INTERNALS__.invoke('check_model_status', {
+            engine: 'nonexistent_e2e_engine',
+            modelId: 'default',
+          })
+        );
 
         // 2. Dynamic OCR & translator reloads + toggle round-trip
         const dynOcrBefore = await window.__TAURI_INTERNALS__.invoke('get_dynamic_ocr_engines');
@@ -2869,7 +2871,7 @@ async function runRuntimePluginsCoverAndMcpEdgesE2e(cdp) {
           acModelsArr: Array.isArray(acModels),
           acVersionType: typeof acVersion,
           gpusArr: Array.isArray(gpus),
-          modelStatusOk: Boolean(modelStatus && typeof modelStatus === 'object'),
+          modelStatusOk: modelStatusErr.threw,
           ocrToggleId,
           ocrToggleOk,
           emptyBookErr,
