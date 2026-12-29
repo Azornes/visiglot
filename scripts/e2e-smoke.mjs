@@ -12,6 +12,9 @@
  *   - locales-persistence-errors
  *   - rtl-views-audit
  *   - shortcuts-and-altgr
+ *   - command-palette-and-logs
+ *   - benchmarks-interactive
+ *   - responsive-and-a11y
  *
  * Usage:
  *   npm run test:e2e
@@ -30,6 +33,9 @@ import { buildWindowsAndCspSpec } from './e2e/specs/windows-and-csp.mjs';
 import { spec as localesPersistenceErrorsSpec } from './e2e/specs/locales-persistence-errors.mjs';
 import { spec as rtlViewsAuditSpec } from './e2e/specs/rtl-views-audit.mjs';
 import { spec as shortcutsAndAltgrSpec } from './e2e/specs/shortcuts-and-altgr.mjs';
+import { spec as commandPaletteAndLogsSpec } from './e2e/specs/command-palette-and-logs.mjs';
+import { spec as benchmarksInteractiveSpec } from './e2e/specs/benchmarks-interactive.mjs';
+import { spec as responsiveAndA11ySpec } from './e2e/specs/responsive-and-a11y.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -71,6 +77,9 @@ async function main() {
     localesPersistenceErrorsSpec,
     rtlViewsAuditSpec,
     shortcutsAndAltgrSpec,
+    commandPaletteAndLogsSpec,
+    benchmarksInteractiveSpec,
+    responsiveAndA11ySpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

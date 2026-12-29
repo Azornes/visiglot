@@ -256,6 +256,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
             type="button"
             onClick={onOpenProjectFile}
             title={t('audiobooks.openProjectFile', { defaultValue: 'Open .audiobook.json project file' })}
+            aria-label={t('audiobooks.openProjectFile', { defaultValue: 'Open .audiobook.json project file' })}
             className="h-7 px-2 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
           >
             <FolderOpen size={13} />
@@ -267,6 +268,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                 type="button"
                 onClick={onSaveProjectFile}
                 title={t('audiobooks.saveProjectFile', { defaultValue: 'Export .audiobook.json project file' })}
+                aria-label={t('audiobooks.saveProjectFile', { defaultValue: 'Export .audiobook.json project file' })}
                 className="h-7 px-2 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <Save size={13} />
@@ -279,6 +281,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                     disabled={!canUndo}
                     onClick={onUndo}
                     title={t('audiobooks.undo', { defaultValue: 'Undo (Ctrl+Z)' })}
+                    aria-label={t('audiobooks.undo', { defaultValue: 'Undo (Ctrl+Z)' })}
                     className="h-7 px-2 hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <Undo2 size={12} />
@@ -288,6 +291,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                     disabled={!canRedo}
                     onClick={onRedo}
                     title={t('audiobooks.redo', { defaultValue: 'Redo (Ctrl+Shift+Z)' })}
+                    aria-label={t('audiobooks.redo', { defaultValue: 'Redo (Ctrl+Shift+Z)' })}
                     className="h-7 px-2 border-s border-[var(--border)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <Redo2 size={12} />
