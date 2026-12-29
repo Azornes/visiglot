@@ -48,6 +48,8 @@
  *   - responsive-compact-modals
  *   - audiobooks-workspaces-and-export
  *   - history-batch-and-filters
+ *   - dubbing-profiles-and-speakers
+ *   - settings-translation-llm-ocr-deep
  *
  * Usage:
  *   npm run test:e2e
@@ -102,6 +104,8 @@ import { spec as crossTabStateAndErrorsSpec } from './e2e/specs/cross-tab-state-
 import { spec as responsiveCompactModalsSpec } from './e2e/specs/responsive-compact-modals.mjs';
 import { spec as audiobooksWorkspacesAndExportSpec } from './e2e/specs/audiobooks-workspaces-and-export.mjs';
 import { spec as historyBatchAndFiltersSpec } from './e2e/specs/history-batch-and-filters.mjs';
+import { spec as dubbingProfilesAndSpeakersSpec } from './e2e/specs/dubbing-profiles-and-speakers.mjs';
+import { spec as settingsTranslationLlmOcrDeepSpec } from './e2e/specs/settings-translation-llm-ocr-deep.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -179,6 +183,8 @@ async function main() {
     responsiveCompactModalsSpec,
     audiobooksWorkspacesAndExportSpec,
     historyBatchAndFiltersSpec,
+    dubbingProfilesAndSpeakersSpec,
+    settingsTranslationLlmOcrDeepSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
