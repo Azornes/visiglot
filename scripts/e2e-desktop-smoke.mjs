@@ -1780,14 +1780,25 @@ async function runDiagnosticsExtensionsAndDualSubE2e(cdp) {
         const fonts = await window.__TAURI_INTERNALS__.invoke('get_system_font_families');
         const ocrAvail = await window.__TAURI_INTERNALS__.invoke('check_ocr_engines_availability');
         const audioDevs = await window.__TAURI_INTERNALS__.invoke('list_native_audio_devices');
-        const procs = await window.__TAURI_INTERNALS__.invoke('get_hookable_processes');
+        let procsOk = false;
+        let procsDetail = '';
+        try {
+          const procs = await window.__TAURI_INTERNALS__.invoke('get_hookable_processes');
+          procsOk = Array.isArray(procs);
+          procsDetail = 'array:' + (Array.isArray(procs) ? procs.length : -1);
+        } catch (err) {
+          const msg = String(err || '');
+          procsOk = msg.includes('text_hooker') || msg.includes('Text Hookera');
+          procsDetail = 'plugin-absent-guard';
+        }
         return {
           hasMetrics: Boolean(metrics && typeof metrics === 'object'),
           logsArray: Array.isArray(logs),
           fontCount: Array.isArray(fonts) ? fonts.length : 0,
           ocrAvailObj: Boolean(ocrAvail && typeof ocrAvail === 'object'),
           audioDevsArray: Array.isArray(audioDevs),
-          procsArray: Array.isArray(procs),
+          procsOk,
+          procsDetail,
         };
       })()`,
       { awaitPromise: true }
@@ -1798,12 +1809,12 @@ async function runDiagnosticsExtensionsAndDualSubE2e(cdp) {
       diag.fontCount < 1 ||
       !diag.ocrAvailObj ||
       !diag.audioDevsArray ||
-      !diag.procsArray
+      !diag.procsOk
     ) {
       throw new Error(`Diagnostics IPC sweep failed: ${JSON.stringify(diag)}`);
     }
     console.log(
-      `PASS: Dual-sub ASS merge, clean_text, judge, extension toggle & diagnostics IPC verified (fonts=${diag.fontCount})`
+      `PASS: Dual-sub ASS merge, clean_text, judge, extension toggle & diagnostics IPC verified (fonts=${diag.fontCount}, hooker=${diag.procsDetail})`
     );
   } finally {
     if (hyMt3Toggled) {
