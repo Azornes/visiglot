@@ -1158,6 +1158,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
         onOpenSnapshotModal={setSnapshotModalTab}
         showMethodology={showMethodology}
         onToggleMethodology={() => setShowMethodology((v) => !v)}
+        includeSimulated={includeSimulated}
+        onToggleIncludeSimulated={setIncludeSimulated}
         testingProgressText={testingProgressText}
         testingEngineId={testingEngineId}
         isBatchRunning={isBatchRunning}
@@ -1187,8 +1189,6 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
           isBatchRunning={isBatchRunning}
           onStopTest={handleStopTest}
           isStopping={isStopping}
-          includeSimulated={includeSimulated}
-          onToggleIncludeSimulated={setIncludeSimulated}
           onApplyCombo={handleApplyCombo}
           onApplySingleOcr={handleApplySingleOcr}
           onApplySingleTranslator={handleApplySingleTranslator}

@@ -31,6 +31,15 @@ export interface PodiumDetailCell {
   valueTestId?: string;
 }
 
+export interface PodiumMetaItem {
+  key: string;
+  label: React.ReactNode;
+  tone?: 'muted' | 'warning' | 'danger';
+  title?: string;
+  testId?: string;
+  onClick?: () => void;
+}
+
 export interface PodiumEngineCardProps {
   kind: 'ocr' | 'translator';
   rankIndex: number;
@@ -50,6 +59,8 @@ export interface PodiumEngineCardProps {
     status: string;
     ageDays: number | null;
   };
+  suppressStaleBadge?: boolean;
+  metaItems?: readonly PodiumMetaItem[];
   headerExtraBadgesBeforeActive?: React.ReactNode;
   headerExtraBadgesAfterRecommended?: React.ReactNode;
   metrics: readonly PodiumMetricItem[];
@@ -88,6 +99,8 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
   tailLatencyRatio,
   tailSeverityLabel,
   freshness,
+  suppressStaleBadge = false,
+  metaItems,
   headerExtraBadgesBeforeActive,
   headerExtraBadgesAfterRecommended,
   metrics,
@@ -112,6 +125,36 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
   const { t } = useTranslation();
   const opponentId = resolveHeadToHeadOpponentId(rankedEngineIds, engineId);
 
+  const builtMetaItems: PodiumMetaItem[] = [...(metaItems ?? [])];
+  if (!metaItems) {
+    if (isTailUnstable) {
+      builtMetaItems.push({
+        key: 'tail',
+        tone: 'warning',
+        title: tailSeverityLabel,
+        testId: `advisor-tail-badge-${engineId}`,
+        label: t('benchmarks.unstableP95Badge', {
+          ratio: tailLatencyRatio,
+          defaultValue: `Unstable P95 (${tailLatencyRatio}×)`,
+        }),
+      });
+    }
+    if (!suppressStaleBadge && freshness?.status === 'stale' && freshness.ageDays !== null) {
+      builtMetaItems.push({
+        key: 'stale',
+        tone: 'warning',
+        title: t('benchmarks.freshnessStaleHint', {
+          defaultValue: 'Stale (>30d), refresh recommended',
+        }),
+        testId: `advisor-${kind}-stale-${engineId}`,
+        label: t('benchmarks.freshnessDaysAgo', {
+          days: freshness.ageDays,
+          defaultValue: `${freshness.ageDays}d ago`,
+        }),
+      });
+    }
+  }
+
   return (
     <div
       data-testid={`tested-${kind}-card-${engineId}`}
@@ -121,79 +164,87 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
       )}`}
     >
       {/* Card Top Row */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start gap-2 min-w-0">
           <span
-            className={`w-6 h-6 rounded-md font-mono font-bold text-[11px] flex items-center justify-center shrink-0 tabular-nums ${getPodiumRankBadgeClass(
+            className={`w-6 h-6 rounded-md font-mono font-bold text-[11px] flex items-center justify-center shrink-0 tabular-nums mt-0.5 ${getPodiumRankBadgeClass(
               rankIndex
             )}`}
           >
             #{rankIndex + 1}
           </span>
-          <div className="w-7 h-7 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0 mt-0.5">
             <EngineIcon id={engineId} size={16} />
           </div>
-          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-            <span className="text-[13px] font-bold text-[var(--fg-heading)] truncate">
-              {engineName}
-            </span>
-            {headerExtraBadgesBeforeActive}
-            <span
-              data-testid={`advisor-${kind}-cost-${engineId}`}
-              className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
-                costBadge.isFree
-                  ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
-                  : 'bg-amber-500/12 text-amber-300 border-amber-500/35'
-              }`}
-            >
-              {costBadge.label}
-            </span>
-            {isCurrent && (
-              <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
-                {t('benchmarks.activeLabel', { defaultValue: 'Active' })}
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+              <span className="text-[13px] font-bold text-[var(--fg-heading)] truncate">
+                {engineName}
               </span>
-            )}
-            {isRecommended && (
+              {headerExtraBadgesBeforeActive}
               <span
-                data-testid={`advisor-${kind}-recommended-${engineId}`}
-                className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                data-testid={`advisor-${kind}-cost-${engineId}`}
+                className={`text-[10.5px] font-mono font-semibold px-1.5 py-0.5 rounded border ${
+                  costBadge.isFree
+                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
+                    : 'bg-amber-500/12 text-amber-300 border-amber-500/30'
+                }`}
               >
-                {t('modelCenter.recommended', { defaultValue: 'Recommended' })}
+                {costBadge.label}
               </span>
-            )}
-            {headerExtraBadgesAfterRecommended}
-            {isTailUnstable && (
-              <span
-                data-testid={`advisor-tail-badge-${engineId}`}
-                title={tailSeverityLabel}
-                className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35"
-              >
-                {t('benchmarks.unstableP95Badge', {
-                  ratio: tailLatencyRatio,
-                  defaultValue: `Unstable P95 (${tailLatencyRatio}×)`,
+              {isCurrent && (
+                <span className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
+                  {t('benchmarks.activeLabel', { defaultValue: 'Active' })}
+                </span>
+              )}
+              {isRecommended && !isCurrent && (
+                <span
+                  data-testid={`advisor-${kind}-recommended-${engineId}`}
+                  className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-400 border border-emerald-500/25"
+                >
+                  {t('modelCenter.recommended', { defaultValue: 'Recommended' })}
+                </span>
+              )}
+              {headerExtraBadgesAfterRecommended}
+            </div>
+            {builtMetaItems.length > 0 && (
+              <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[10.5px] text-[var(--fg-dim)]">
+                {builtMetaItems.map((item, mIdx) => {
+                  const toneCls =
+                    item.tone === 'danger'
+                      ? 'text-rose-300 font-semibold'
+                      : item.tone === 'warning'
+                        ? 'text-amber-300 font-medium'
+                        : 'text-[var(--fg-dim)]';
+                  return (
+                    <React.Fragment key={item.key}>
+                      {mIdx > 0 && <span aria-hidden="true" className="opacity-40">·</span>}
+                      {item.onClick ? (
+                        <button
+                          type="button"
+                          data-testid={item.testId}
+                          title={item.title}
+                          onClick={item.onClick}
+                          className={`${toneCls} hover:underline cursor-pointer`}
+                        >
+                          {item.label}
+                        </button>
+                      ) : (
+                        <span data-testid={item.testId} title={item.title} className={toneCls}>
+                          {item.label}
+                        </span>
+                      )}
+                    </React.Fragment>
+                  );
                 })}
-              </span>
-            )}
-            {freshness?.status === 'stale' && freshness.ageDays !== null && (
-              <span
-                data-testid={`advisor-${kind}-stale-${engineId}`}
-                title={t('benchmarks.freshnessStaleHint', {
-                  defaultValue: 'Stale (>30d), refresh recommended',
-                })}
-                className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30"
-              >
-                {t('benchmarks.freshnessDaysAgo', {
-                  days: freshness.ageDays,
-                  defaultValue: `${freshness.ageDays}d ago`,
-                })}
-              </span>
+              </div>
             )}
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           <span
-            className={`font-mono font-bold text-[13px] tabular-nums ${getScoreTextClass(
+            className={`font-mono font-bold text-[13.5px] tabular-nums ${getScoreTextClass(
               taskScore
             )}`}
           >
@@ -269,7 +320,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
       {isDetailsOpen && (
         <div className="pt-2 border-t border-[var(--border)]/50 flex flex-col gap-2 text-[11px]">
           {(detailBadgesLeading || provenanceLabel || detailBadgesTrailing) && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[9.5px] font-mono">
+            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono">
               {detailBadgesLeading}
               {provenanceLabel && (
                 <span
@@ -303,7 +354,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[10.5px] tabular-nums bg-[var(--panel)]/60 rounded-lg p-2">
             {detailCells.map((cell, cIdx) => (
               <div key={cIdx}>
-                <span className="text-[var(--fg-dim)] block text-[9.5px]">{cell.label}</span>
+                <span className="text-[var(--fg-dim)] block text-[10.5px]">{cell.label}</span>
                 <span
                   data-testid={cell.valueTestId}
                   className={`font-bold ${cell.valueClassName ?? 'text-[var(--fg-heading)]'}`}

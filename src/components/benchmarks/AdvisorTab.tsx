@@ -43,14 +43,16 @@ import {
   isFreeOrOfflineEngine,
 } from '../../services/benchmarkEnhancements';
 import { computePodiumLayout } from './podiumLayout';
-import { PodiumEngineCard } from './PodiumEngineCard';
+import { PodiumEngineCard, type PodiumMetaItem } from './PodiumEngineCard';
 import {
   computeActiveVsRecommendedDelta,
   formatAccuracyVerdict,
+  formatDeltaPoints,
   formatGhostingVerdict,
   formatSpeedVerdict,
   resolveCanonicalActiveOcrId,
   resolveCanonicalActiveTranslatorId,
+  summarizeFreshnessRange,
 } from './benchmarkPresentation';
 import { BookmarkPlus } from 'lucide-react';
 import {
@@ -311,24 +313,31 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
     [settings.translation.active_provider]
   );
 
-  const activeDelta = useMemo(
-    () =>
-      computeActiveVsRecommendedDelta({
-        activeOcrId,
-        activeTranslatorId,
-        ocrRanked: useCaseRanking.ocrRanked.map((item) => ({
-          id: item.engine.id,
-          taskScore: item.taskScore,
-          latencyMs: item.engine.warmP50Ms || item.engine.avgLatencyMs,
-        })),
-        translatorRanked: useCaseRanking.translatorRanked.map((item) => ({
-          id: item.engine.id,
-          taskScore: item.taskScore,
-          latencyMs: item.engine.warmP50Ms || item.engine.avgLatencyMs,
-        })),
-      }),
-    [activeOcrId, activeTranslatorId, useCaseRanking.ocrRanked, useCaseRanking.translatorRanked]
-  );
+  const activeOcrDisplayName = useMemo(() => {
+    const match =
+      useCaseRanking.ocrRanked.find((item) => item.engine.id === activeOcrId)?.engine ??
+      useCaseRanking.ocrPending.find((e) => e.id === activeOcrId);
+    return match?.name || activeOcrId;
+  }, [activeOcrId, useCaseRanking.ocrRanked, useCaseRanking.ocrPending]);
+
+  const activeTranslatorDisplayName = useMemo(() => {
+    const match =
+      useCaseRanking.translatorRanked.find(
+        (item) => item.engine.id.toLowerCase() === activeTranslatorId.toLowerCase()
+      )?.engine ??
+      useCaseRanking.translatorPending.find(
+        (e) => e.id.toLowerCase() === activeTranslatorId.toLowerCase()
+      ) ??
+      useCaseRanking.dictionaryEngines?.find(
+        (e) => e.id.toLowerCase() === activeTranslatorId.toLowerCase()
+      );
+    return match?.name || activeTranslatorId;
+  }, [
+    activeTranslatorId,
+    useCaseRanking.translatorRanked,
+    useCaseRanking.translatorPending,
+    useCaseRanking.dictionaryEngines,
+  ]);
 
   const toggleDetails = (key: string) => {
     setExpandedDetailsIds((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -354,12 +363,60 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
     [useCaseRanking.translatorRanked, freeOfflineOnly]
   );
 
+  const heroPair = useMemo(() => {
+    const e2eCombo = useCaseRanking.recommendedE2eCombo;
+    const heroOcrItem =
+      (e2eCombo && filteredOcrRanked.find((x) => x.engine.id === e2eCombo.ocrId)) ||
+      filteredOcrRanked[0];
+    const heroTranslatorItem =
+      (e2eCombo &&
+        filteredTranslatorRanked.find((x) => x.engine.id === e2eCombo.translatorId)) ||
+      filteredTranslatorRanked[0];
+    return { e2eCombo, heroOcrItem, heroTranslatorItem };
+  }, [useCaseRanking.recommendedE2eCombo, filteredOcrRanked, filteredTranslatorRanked]);
+
+  const activeDelta = useMemo(
+    () =>
+      computeActiveVsRecommendedDelta({
+        activeOcrId,
+        activeTranslatorId,
+        ocrRanked: useCaseRanking.ocrRanked.map((item) => ({
+          id: item.engine.id,
+          taskScore: item.taskScore,
+          latencyMs: item.engine.warmP50Ms || item.engine.avgLatencyMs,
+        })),
+        translatorRanked: useCaseRanking.translatorRanked.map((item) => ({
+          id: item.engine.id,
+          taskScore: item.taskScore,
+          latencyMs: item.engine.warmP50Ms || item.engine.avgLatencyMs,
+        })),
+        recommendedOverride:
+          heroPair.e2eCombo && heroPair.heroOcrItem && heroPair.heroTranslatorItem
+            ? {
+                ocrId: heroPair.heroOcrItem.engine.id,
+                translatorId: heroPair.heroTranslatorItem.engine.id,
+                combinedScore: heroPair.e2eCombo.combinedScore,
+                totalLatencyMs: heroPair.e2eCombo.estimatedWarmLatencyMs,
+              }
+            : undefined,
+      }),
+    [activeOcrId, activeTranslatorId, useCaseRanking.ocrRanked, useCaseRanking.translatorRanked, heroPair]
+  );
+
   const visibleOcrList = showAllOcr
     ? filteredOcrRanked
     : filteredOcrRanked.slice(0, 3);
   const visibleTranslatorList = showAllTranslators
     ? filteredTranslatorRanked
     : filteredTranslatorRanked.slice(0, 3);
+
+  const globalFreshness = useMemo(() => {
+    const ages = [
+      ...visibleOcrList.map((x) => computeMeasurementFreshness(x.engine.testedAt).ageDays),
+      ...visibleTranslatorList.map((x) => computeMeasurementFreshness(x.engine.testedAt).ageDays),
+    ];
+    return summarizeFreshnessRange(ages);
+  }, [visibleOcrList, visibleTranslatorList]);
 
   const hasNoTestedPair =
     filteredOcrRanked.length === 0 || filteredTranslatorRanked.length === 0;
@@ -418,8 +475,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               {t('benchmarks.activeConfigLabel', {
                 defaultValue: 'Active in app:',
               })}{' '}
-              <strong className="text-[var(--fg-heading)] font-mono">
-                {activeOcrId} + {activeTranslatorId}
+              <strong className="text-[var(--fg-heading)] font-semibold" title={`${activeOcrId} + ${activeTranslatorId}`}>
+                {activeOcrDisplayName} + {activeTranslatorDisplayName}
               </strong>
             </span>
           </div>
@@ -459,15 +516,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
       </div>
 
       {/* 2. Hero Recommendation Banner + Current vs Recommended Delta */}
-      {filteredOcrRanked[0] && filteredTranslatorRanked[0] ? (() => {
-        const e2eCombo = useCaseRanking.recommendedE2eCombo;
-        const heroOcrItem =
-          (e2eCombo && filteredOcrRanked.find((x) => x.engine.id === e2eCombo.ocrId)) ||
-          filteredOcrRanked[0];
-        const heroTranslatorItem =
-          (e2eCombo &&
-            filteredTranslatorRanked.find((x) => x.engine.id === e2eCombo.translatorId)) ||
-          filteredTranslatorRanked[0];
+      {heroPair.heroOcrItem && heroPair.heroTranslatorItem ? (() => {
+        const { e2eCombo, heroOcrItem, heroTranslatorItem } = heroPair;
         const heroOcrCost = estimateEngineCost({
           engineId: heroOcrItem.engine.id,
           kind: 'ocr',
@@ -603,7 +653,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                         heroTranslatorItem.engine.id
                       )
                     }
-                    className="px-3 py-2 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] font-bold text-[11.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    className="px-2.5 py-2 rounded-lg bg-transparent hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] font-semibold text-[11.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                   >
                     <FlaskConical size={13} className="text-sky-400" />
                     <span>
@@ -626,7 +676,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       })
                     )
                   }
-                  className="px-3 py-2 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] font-bold text-[11.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  className="px-2.5 py-2 rounded-lg bg-transparent hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] font-semibold text-[11.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                   title={t('benchmarks.saveAsProfileTooltip', {
                     defaultValue: 'Save this OCR + Translator pair as a Game Profile',
                   })}
@@ -767,21 +817,28 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     </span>
                   </span>
                 ) : activeDelta.scoreDelta !== null && activeDelta.latencyDeltaMs !== null ? (
-                  <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums text-[11px]">
+                  <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums text-[11.5px]">
                     <span className="text-[var(--fg-dim)] font-sans">
                       {t('benchmarks.currentSetupScoreLabel', { defaultValue: 'Current:' })}{' '}
-                      <strong className="text-[var(--fg)]">
-                        {activeDelta.activeCombinedScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
+                      <strong className="text-[var(--fg)] font-mono">
+                        {formatDeltaPoints(activeDelta.activeCombinedScore ?? 0)} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
                       </strong>
                     </span>
-                    <span className="text-emerald-400 font-bold">
+                    <span aria-hidden="true" className="opacity-40">·</span>
+                    <span className="text-[var(--fg-dim)] font-sans">
+                      {t('benchmarks.recommendedDeltaLabel', { defaultValue: 'Recommended:' })}
+                    </span>
+                    <span className={activeDelta.scoreDelta > 0 ? 'text-emerald-400 font-bold' : activeDelta.scoreDelta < 0 ? 'text-amber-400 font-bold' : 'text-[var(--fg-dim)]'}>
                       {activeDelta.scoreDelta > 0
                         ? t('benchmarks.betterByScore', {
-                            defaultValue: `+${activeDelta.scoreDelta} pts higher quality`,
-                            delta: activeDelta.scoreDelta,
+                            defaultValue: `+${formatDeltaPoints(activeDelta.scoreDelta)} pts higher quality`,
+                            delta: formatDeltaPoints(activeDelta.scoreDelta),
                           })
-                        : t('benchmarks.equalQuality', { defaultValue: 'Equal quality' })}
+                        : activeDelta.scoreDelta < 0
+                          ? `${formatDeltaPoints(activeDelta.scoreDelta)} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`
+                          : t('benchmarks.equalQuality', { defaultValue: 'Equal quality' })}
                     </span>
+                    <span aria-hidden="true" className="opacity-40">·</span>
                     <span
                       className={
                         activeDelta.latencyDeltaMs <= 0 ? 'text-sky-400 font-bold' : 'text-amber-400 font-bold'
@@ -870,6 +927,20 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
       )}
 
       {/* 3. Two-Column Simplified Podium (TOP 3 highlighted + Expandable Details) */}
+      {globalFreshness?.mostlyStale && (
+        <div
+          data-testid="global-freshness-banner"
+          className="px-3 py-1.5 rounded-lg bg-[var(--control-bg)]/50 border border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--fg-dim)]"
+        >
+          <span>
+            {t('benchmarks.globalFreshnessBanner', {
+              minDays: globalFreshness.minDays,
+              maxDays: globalFreshness.maxDays,
+              defaultValue: `Shown measurements are ${globalFreshness.minDays}–${globalFreshness.maxDays} days old (>30d) — consider refreshing.`,
+            })}
+          </span>
+        </div>
+      )}
       <div
         data-testid="tested-podium-grid"
         className={`grid grid-cols-1 lg:grid-cols-2 gap-4 ${
@@ -927,6 +998,53 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 Math.max(0, 100 - engine.scores.ghostingFree)
               );
 
+              const ocrMetaItems: PodiumMetaItem[] = [
+                {
+                  key: 'device',
+                  testId: `ocr-device-bucket-${engine.id}`,
+                  label: engine.deviceBucket.toUpperCase(),
+                  tone: 'muted',
+                },
+              ];
+              if (!engine.hasGeometryData) {
+                ocrMetaItems.push({
+                  key: 'text-only',
+                  testId: `advisor-ocr-text-only-${engine.id}`,
+                  tone: 'warning',
+                  label: t('benchmarks.textOnlyBadge', { defaultValue: 'Text only' }),
+                });
+              }
+              if (engine.isTailUnstable) {
+                ocrMetaItems.push({
+                  key: 'tail',
+                  testId: `advisor-tail-badge-${engine.id}`,
+                  tone: 'warning',
+                  title: engine.tailSeverityLabel,
+                  label: t('benchmarks.unstableP95Badge', {
+                    ratio: engine.tailLatencyRatio,
+                    defaultValue: `Unstable P95 (${engine.tailLatencyRatio}×)`,
+                  }),
+                });
+              }
+              if (
+                !globalFreshness?.mostlyStale &&
+                freshness.status === 'stale' &&
+                freshness.ageDays !== null
+              ) {
+                ocrMetaItems.push({
+                  key: 'stale',
+                  testId: `advisor-ocr-stale-${engine.id}`,
+                  tone: 'warning',
+                  title: t('benchmarks.freshnessStaleHint', {
+                    defaultValue: 'Stale (>30d), refresh recommended',
+                  }),
+                  label: t('benchmarks.freshnessDaysAgo', {
+                    days: freshness.ageDays,
+                    defaultValue: `${freshness.ageDays}d ago`,
+                  }),
+                });
+              }
+
               return (
                 <PodiumEngineCard
                   key={engine.id}
@@ -947,30 +1065,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   tailLatencyRatio={engine.tailLatencyRatio}
                   tailSeverityLabel={engine.tailSeverityLabel}
                   freshness={freshness}
-                  headerExtraBadgesBeforeActive={
-                    <span
-                      data-testid={`ocr-device-bucket-${engine.id}`}
-                      className={`text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded border ${
-                        engine.deviceBucket === 'gpu'
-                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                          : engine.deviceBucket === 'cloud'
-                            ? 'bg-purple-500/15 text-purple-300 border-purple-500/35'
-                            : 'bg-sky-500/15 text-sky-300 border-sky-500/35'
-                      }`}
-                    >
-                      {engine.deviceBucket}
-                    </span>
-                  }
-                  headerExtraBadgesAfterRecommended={
-                    !engine.hasGeometryData ? (
-                      <span
-                        data-testid={`advisor-ocr-text-only-${engine.id}`}
-                        className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded border bg-amber-500/15 text-amber-300 border-amber-500/35"
-                      >
-                        {t('benchmarks.textOnlyBadge', { defaultValue: 'Text only' })}
-                      </span>
-                    ) : undefined
-                  }
+                  suppressStaleBadge={Boolean(globalFreshness?.mostlyStale)}
+                  metaItems={ocrMetaItems}
                   metrics={[
                     {
                       label: t('benchmarks.metricRecognition', { defaultValue: 'Recognition' }),
@@ -1002,7 +1098,16 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                               consistency.missingCount > 0,
                           })
                         }
-                        className="text-[10.5px] font-bold text-amber-400 hover:underline cursor-pointer"
+                        title={
+                          consistency.warningKind === 'device_mismatch'
+                            ? t('benchmarks.refreshDeviceTooltip', {
+                                recorded: engine.deviceBucket.toUpperCase(),
+                                active: activeProf.device.toUpperCase(),
+                                defaultValue: `Measured on ${engine.deviceBucket.toUpperCase()}, but current app setting is ${activeProf.device.toUpperCase()}. Click to re-measure.`,
+                              })
+                            : undefined
+                        }
+                        className="text-[10.5px] font-semibold text-amber-400 hover:underline cursor-pointer"
                       >
                         {consistency.warningKind === 'device_mismatch'
                           ? t('benchmarks.refreshDeviceBtn', {
@@ -1159,6 +1264,20 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 })}{' '}
                 ({filteredTranslatorRanked.length})
               </h3>
+              {(useCaseRanking.dictionaryEngines?.length ?? 0) > 0 && !freeOfflineOnly && (
+                <span
+                  className="text-[10.5px] text-[var(--fg-dim)]"
+                  title={t('benchmarks.advisor.dictionaryRoleNote', {
+                    defaultValue:
+                      'Separate role: excluded from full-sentence MT translator rankings',
+                  })}
+                >
+                  {t('benchmarks.dictionaryCountSuffix', {
+                    count: useCaseRanking.dictionaryEngines?.length ?? 0,
+                    defaultValue: `(+${useCaseRanking.dictionaryEngines?.length ?? 0} dictionary)`,
+                  })}
+                </span>
+              )}
             </div>
             <span className="text-[10.5px] text-emerald-400 font-mono font-semibold">
               {t('benchmarks.realMeasurementPill', { defaultValue: '✓ REAL MEASUREMENT' })}
@@ -1178,7 +1297,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               );
               const detailsKey = `trans:${engine.id}`;
               const isDetailsOpen = Boolean(expandedDetailsIds[detailsKey]);
-              const speedVerdict = formatSpeedVerdict(engine.avgLatencyMs);
+              const warmMs = engine.warmP50Ms || engine.avgLatencyMs;
+              const speedVerdict = formatSpeedVerdict(warmMs);
               const qualVerdict = formatAccuracyVerdict(engine.supportedQualityScore);
               const costEst = estimateEngineCost({
                 engineId: engine.id,
@@ -1187,6 +1307,52 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 category: engine.category,
               });
               const freshness = computeMeasurementFreshness(engine.testedAt);
+
+              const trMetaItems: PodiumMetaItem[] = [];
+              if (engine.cloneOfEngineId) {
+                trMetaItems.push({
+                  key: 'clone',
+                  tone: 'danger',
+                  testId: `advisor-clone-badge-${engine.id}`,
+                  onClick: () => onInspectEngine?.('translator', engine.id),
+                  title: t('benchmarks.cloneBadgeTooltip', {
+                    engine: engine.cloneOfEngineId,
+                    pct: engine.cloneOverlapPct ?? 100,
+                    defaultValue: `${engine.cloneOverlapPct ?? 100}% identical outputs to ${engine.cloneOfEngineId} on test phrases (output similarity check, not necessarily network routing). Click for evidence.`,
+                  }),
+                  label: `Clone: ${engine.cloneOfEngineId} (${engine.cloneOverlapPct ?? 100}%)`,
+                });
+              }
+              if (engine.isTailUnstable) {
+                trMetaItems.push({
+                  key: 'tail',
+                  tone: 'warning',
+                  testId: `advisor-tail-badge-${engine.id}`,
+                  title: engine.tailSeverityLabel,
+                  label: t('benchmarks.unstableP95Badge', {
+                    ratio: engine.tailLatencyRatio,
+                    defaultValue: `Unstable P95 (${engine.tailLatencyRatio}×)`,
+                  }),
+                });
+              }
+              if (
+                !globalFreshness?.mostlyStale &&
+                freshness.status === 'stale' &&
+                freshness.ageDays !== null
+              ) {
+                trMetaItems.push({
+                  key: 'stale',
+                  tone: 'warning',
+                  testId: `advisor-translator-stale-${engine.id}`,
+                  title: t('benchmarks.freshnessStaleHint', {
+                    defaultValue: 'Stale (>30d), refresh recommended',
+                  }),
+                  label: t('benchmarks.freshnessDaysAgo', {
+                    days: freshness.ageDays,
+                    defaultValue: `${freshness.ageDays}d ago`,
+                  }),
+                });
+              }
 
               return (
                 <PodiumEngineCard
@@ -1210,18 +1376,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   tailLatencyRatio={engine.tailLatencyRatio}
                   tailSeverityLabel={engine.tailSeverityLabel}
                   freshness={freshness}
-                  headerExtraBadgesAfterRecommended={
-                    engine.cloneOfEngineId ? (
-                      <button
-                        type="button"
-                        data-testid={`advisor-clone-badge-${engine.id}`}
-                        onClick={() => onInspectEngine?.('translator', engine.id)}
-                        className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/35 cursor-pointer"
-                      >
-                        Clone: {engine.cloneOfEngineId} ({engine.cloneOverlapPct ?? 100}%)
-                      </button>
-                    ) : undefined
-                  }
+                  suppressStaleBadge={Boolean(globalFreshness?.mostlyStale)}
+                  metaItems={trMetaItems}
                   metrics={[
                     {
                       label: t('benchmarks.metricTranslationQuality', {
@@ -1235,7 +1391,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     },
                     {
                       label: t('benchmarks.metricSpeed', { defaultValue: 'Speed' }),
-                      value: `${engine.avgLatencyMs} ms`,
+                      value: `${warmMs} ms`,
                       verdict: t(speedVerdict.labelKey, { defaultValue: speedVerdict.defaultLabel }),
                     },
                     {

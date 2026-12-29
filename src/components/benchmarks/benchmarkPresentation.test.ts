@@ -6,6 +6,7 @@ import {
   computeActiveVsRecommendedDelta,
   computeMissingBenchmarksSummary,
   formatAccuracyVerdict,
+  formatDeltaPoints,
   formatGhostingVerdict,
   formatSpeedVerdict,
   getScoreBadgeClass,
@@ -16,6 +17,7 @@ import {
   resolveCanonicalActiveTranslatorId,
   resolveDefaultComparedIds,
   splitEnginesByTested,
+  summarizeFreshnessRange,
   resolveBenchmarkButtonState,
   buildBenchmarkFailureToastDescriptor,
   filterAndSortBenchmarkProfiles,
@@ -85,6 +87,43 @@ test('computeActiveVsRecommendedDelta marks optimal when active matches #1 and h
   assert.equal(untested?.activeOcrTested, false);
   assert.equal(untested?.activeTranslatorTested, true);
   assert.equal(untested?.scoreDelta, null);
+});
+
+test('computeActiveVsRecommendedDelta honors recommendedOverride decimal precision and summarizeFreshnessRange detects mostly stale sets', () => {
+  const delta = computeActiveVsRecommendedDelta({
+    activeOcrId: 'windows_ocr',
+    activeTranslatorId: 'GoogleFree',
+    ocrRanked: [
+      { id: 'pp_ocrv6:medium', taskScore: 86, latencyMs: 444 },
+      { id: 'windows_ocr', taskScore: 85, latencyMs: 292 },
+    ],
+    translatorRanked: [{ id: 'GoogleFree', taskScore: 95, latencyMs: 79 }],
+    recommendedOverride: {
+      ocrId: 'pp_ocrv6:medium',
+      translatorId: 'GoogleFree',
+      combinedScore: 90.5,
+      totalLatencyMs: 523,
+    },
+  });
+  assert.ok(delta);
+  assert.equal(delta.recommendedCombinedScore, 90.5);
+  assert.equal(delta.activeCombinedScore, 90);
+  assert.equal(delta.scoreDelta, 0.5);
+  assert.equal(delta.latencyDeltaMs, 152);
+  assert.equal(formatDeltaPoints(0.5), '0.5');
+  assert.equal(formatDeltaPoints(2.0), '2');
+
+  const allStale = summarizeFreshnessRange([34, 45, 45, 45, 45, 45]);
+  assert.ok(allStale);
+  assert.equal(allStale.minDays, 34);
+  assert.equal(allStale.maxDays, 45);
+  assert.equal(allStale.mostlyStale, true);
+
+  const mixedFresh = summarizeFreshnessRange([2, 5, 10, 45]);
+  assert.ok(mixedFresh);
+  assert.equal(mixedFresh.mostlyStale, false);
+
+  assert.equal(summarizeFreshnessRange([null, undefined]), null);
 });
 
 test('canonical engine IDs, verdicts, split clamp, and partition helpers behave predictably', () => {

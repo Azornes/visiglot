@@ -188,15 +188,58 @@ export function formatGhostingVerdict(ghostingBleedPct: number): GhostingVerdict
   };
 }
 
+export interface RecommendedDeltaOverride {
+  ocrId: string;
+  translatorId: string;
+  combinedScore: number;
+  totalLatencyMs: number;
+}
+
+export interface FreshnessRangeSummary {
+  minDays: number;
+  maxDays: number;
+  staleCount: number;
+  totalWithAge: number;
+  mostlyStale: boolean;
+}
+
+export function formatDeltaPoints(delta: number): string {
+  const rounded = Number(delta.toFixed(1));
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+export function summarizeFreshnessRange(
+  ages: ReadonlyArray<number | null | undefined>,
+  staleThresholdDays = 30
+): FreshnessRangeSummary | null {
+  const valid = ages.filter((d): d is number => typeof d === 'number' && Number.isFinite(d) && d >= 0);
+  if (valid.length === 0) return null;
+  const minDays = Math.min(...valid);
+  const maxDays = Math.max(...valid);
+  const staleCount = valid.filter((d) => d > staleThresholdDays).length;
+  const mostlyStale = valid.length >= 2 && staleCount / valid.length >= 0.75;
+  return {
+    minDays,
+    maxDays,
+    staleCount,
+    totalWithAge: valid.length,
+    mostlyStale,
+  };
+}
+
 export function computeActiveVsRecommendedDelta(params: {
   activeOcrId: string;
   activeTranslatorId: string;
   ocrRanked: Array<{ id: string; taskScore: number; latencyMs: number }>;
   translatorRanked: Array<{ id: string; taskScore: number; latencyMs: number }>;
+  recommendedOverride?: RecommendedDeltaOverride;
 }): ActiveVsRecommendedDelta | null {
   const topOcr = params.ocrRanked[0];
   const topTrans = params.translatorRanked[0];
   if (!topOcr || !topTrans) return null;
+
+  const recOcrId = params.recommendedOverride?.ocrId ?? topOcr.id;
+  const recTrId = params.recommendedOverride?.translatorId ?? topTrans.id;
 
   const activeOcrMatch = params.ocrRanked.find(
     (item) => item.id.toLowerCase() === params.activeOcrId.toLowerCase()
@@ -205,16 +248,22 @@ export function computeActiveVsRecommendedDelta(params: {
     (item) => item.id.toLowerCase() === params.activeTranslatorId.toLowerCase()
   );
 
-  const recommendedCombinedScore = Math.round((topOcr.taskScore + topTrans.taskScore) / 2);
-  const recommendedTotalLatencyMs = Math.max(0, Math.round(topOcr.latencyMs + topTrans.latencyMs));
+  const recommendedCombinedScore = params.recommendedOverride
+    ? Number(params.recommendedOverride.combinedScore.toFixed(1))
+    : Math.round((topOcr.taskScore + topTrans.taskScore) / 2);
+  const recommendedTotalLatencyMs = params.recommendedOverride
+    ? Math.max(0, Math.round(params.recommendedOverride.totalLatencyMs))
+    : Math.max(0, Math.round(topOcr.latencyMs + topTrans.latencyMs));
 
   const isAlreadyOptimal =
-    topOcr.id.toLowerCase() === params.activeOcrId.toLowerCase() &&
-    topTrans.id.toLowerCase() === params.activeTranslatorId.toLowerCase();
+    recOcrId.toLowerCase() === params.activeOcrId.toLowerCase() &&
+    recTrId.toLowerCase() === params.activeTranslatorId.toLowerCase();
 
   const bothTested = Boolean(activeOcrMatch && activeTransMatch);
   const activeCombinedScore = bothTested
-    ? Math.round((activeOcrMatch!.taskScore + activeTransMatch!.taskScore) / 2)
+    ? params.recommendedOverride
+      ? Number(((activeOcrMatch!.taskScore + activeTransMatch!.taskScore) / 2).toFixed(1))
+      : Math.round((activeOcrMatch!.taskScore + activeTransMatch!.taskScore) / 2)
     : null;
   const activeTotalLatencyMs = bothTested
     ? Math.max(0, Math.round(activeOcrMatch!.latencyMs + activeTransMatch!.latencyMs))
@@ -223,15 +272,17 @@ export function computeActiveVsRecommendedDelta(params: {
   return {
     activeOcrId: params.activeOcrId,
     activeTranslatorId: params.activeTranslatorId,
-    recommendedOcrId: topOcr.id,
-    recommendedTranslatorId: topTrans.id,
+    recommendedOcrId: recOcrId,
+    recommendedTranslatorId: recTrId,
     isAlreadyOptimal,
     activeOcrTested: Boolean(activeOcrMatch),
     activeTranslatorTested: Boolean(activeTransMatch),
     activeCombinedScore,
     recommendedCombinedScore,
     scoreDelta:
-      activeCombinedScore !== null ? recommendedCombinedScore - activeCombinedScore : null,
+      activeCombinedScore !== null
+        ? Number((recommendedCombinedScore - activeCombinedScore).toFixed(1))
+        : null,
     activeTotalLatencyMs,
     recommendedTotalLatencyMs,
     latencyDeltaMs:

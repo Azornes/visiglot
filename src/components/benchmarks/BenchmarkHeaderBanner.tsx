@@ -14,6 +14,7 @@ import {
   FileCode2,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
+import { Switch } from '../../shared-ui';
 import type { SnapshotModalTab } from './SnapshotDiffModal';
 
 export type BenchmarkSubTab = 'advisor' | 'charts' | 'inspector' | 'runner';
@@ -36,6 +37,8 @@ export interface BenchmarkHeaderBannerProps {
   onOpenSnapshotModal: (tab: SnapshotModalTab) => void;
   showMethodology: boolean;
   onToggleMethodology: () => void;
+  includeSimulated?: boolean;
+  onToggleIncludeSimulated?: (val: boolean) => void;
   testingProgressText: string;
   testingEngineId: string | null;
   isBatchRunning: boolean;
@@ -53,6 +56,8 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
   onOpenSnapshotModal,
   showMethodology,
   onToggleMethodology,
+  includeSimulated = false,
+  onToggleIncludeSimulated,
   testingProgressText,
   testingEngineId,
   isBatchRunning,
@@ -65,58 +70,59 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
     <>
       <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3.5 md:p-4 flex flex-col gap-3 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
-          <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
-            <div className="w-8 h-8 rounded-lg bg-[var(--accent)]/15 border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent)] shrink-0">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[var(--accent)]/15 border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent)] shrink-0 mt-0.5">
               <BarChart3 size={18} />
             </div>
-            <h1 className="text-[15.5px] font-bold text-[var(--fg-heading)]">
-              {t('benchmarks.title', {
-                defaultValue: 'Real Benchmark Center (OCR, In-Place Layout & Translators)',
-              })}
-            </h1>
-            <span
-              data-testid="header-tested-badge"
-              className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 tabular-nums"
-            >
-              {t('benchmarks.headerTestedBadge', {
-                ocr: testedOcrCount,
-                tr: testedTranslatorCount,
-                defaultValue: `${testedOcrCount} OCR • ${testedTranslatorCount} Translators`,
-              })}
-            </span>
-            {availabilitySummary.totalNeedsKey > 0 && (
-              <span
-                data-testid="header-needs-key-badge"
-                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 tabular-nums"
-              >
-                {t('benchmarks.headerNeedsKeyBadge', {
-                  count: availabilitySummary.totalNeedsKey,
-                  defaultValue: `API key: ${availabilitySummary.totalNeedsKey}`,
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <h1 className="text-[15.5px] font-bold text-[var(--fg-heading)] leading-tight">
+                {t('benchmarks.title', {
+                  defaultValue: 'Real Benchmark Center (OCR, In-Place Layout & Translators)',
                 })}
-              </span>
-            )}
-            {availabilitySummary.totalBlocked > 0 && (
-              <span
-                data-testid="header-blocked-badge"
-                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 tabular-nums"
-              >
-                {t('benchmarks.headerBlockedBadge', {
-                  count: availabilitySummary.totalBlocked,
-                  defaultValue: `Blocked: ${availabilitySummary.totalBlocked}`,
-                })}
-              </span>
-            )}
-            {availabilitySummary.totalPending > 0 && (
-              <span
-                data-testid="header-pending-badge"
-                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 tabular-nums"
-              >
-                {t('benchmarks.headerPendingBadge', {
-                  count: availabilitySummary.totalPending,
-                  defaultValue: `Pending: ${availabilitySummary.totalPending}`,
-                })}
-              </span>
-            )}
+              </h1>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--fg-dim)] tabular-nums">
+                <span data-testid="header-tested-badge" className="font-medium text-[var(--fg)]">
+                  {t('benchmarks.headerTestedBadge', {
+                    ocr: testedOcrCount,
+                    tr: testedTranslatorCount,
+                    defaultValue: `${testedOcrCount} OCR • ${testedTranslatorCount} Translators`,
+                  })}
+                </span>
+                {availabilitySummary.totalNeedsKey > 0 && (
+                  <>
+                    <span aria-hidden="true" className="opacity-40">·</span>
+                    <span data-testid="header-needs-key-badge">
+                      {t('benchmarks.headerNeedsKeyBadge', {
+                        count: availabilitySummary.totalNeedsKey,
+                        defaultValue: `API key: ${availabilitySummary.totalNeedsKey}`,
+                      })}
+                    </span>
+                  </>
+                )}
+                {availabilitySummary.totalBlocked > 0 && (
+                  <>
+                    <span aria-hidden="true" className="opacity-40">·</span>
+                    <span data-testid="header-blocked-badge">
+                      {t('benchmarks.headerBlockedBadge', {
+                        count: availabilitySummary.totalBlocked,
+                        defaultValue: `Blocked: ${availabilitySummary.totalBlocked}`,
+                      })}
+                    </span>
+                  </>
+                )}
+                {availabilitySummary.totalPending > 0 && (
+                  <>
+                    <span aria-hidden="true" className="opacity-40">·</span>
+                    <span data-testid="header-pending-badge">
+                      {t('benchmarks.headerPendingBadge', {
+                        count: availabilitySummary.totalPending,
+                        defaultValue: `Pending: ${availabilitySummary.totalPending}`,
+                      })}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -159,21 +165,55 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
             >
               <HelpCircle size={13} className="text-[var(--accent)]" />
               <span>{t('benchmarks.howWeMeasure', { defaultValue: 'How we measure' })}</span>
+              {includeSimulated && (
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-amber-400"
+                  title={t('benchmarks.mockToggleActiveHint', {
+                    defaultValue: 'Browser simulations (Mock) enabled',
+                  })}
+                  aria-label={t('benchmarks.mockToggleActiveHint', {
+                    defaultValue: 'Browser simulations (Mock) enabled',
+                  })}
+                />
+              )}
               {showMethodology ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
             </button>
           </div>
         </div>
 
         {showMethodology && (
-          <p
+          <div
             data-testid="methodology-details"
-            className="text-[12px] text-[var(--fg-dim)] leading-relaxed bg-[var(--control-bg)]/50 border border-[var(--border)] rounded-lg px-3 py-2"
+            className="text-[12px] text-[var(--fg-dim)] leading-relaxed bg-[var(--control-bg)]/50 border border-[var(--border)] rounded-lg px-3 py-2.5 flex flex-col gap-2.5"
           >
-            {t('benchmarks.methodologyBody', {
-              defaultValue:
-                'All numerical scores come exclusively from real engine runs. Untested engines appear as Pending, engines without an API key or local server require setup in Settings, and some free web scrapers may be blocked upstream by WAF/Cloudflare.',
-            })}
-          </p>
+            <p>
+              {t('benchmarks.methodologyBody', {
+                defaultValue:
+                  'All numerical scores come exclusively from real engine runs. Untested engines appear as Pending, engines without an API key or local server require setup in Settings, and some free web scrapers may be blocked upstream by WAF/Cloudflare.',
+              })}
+            </p>
+            {onToggleIncludeSimulated && (
+              <div className="pt-2 border-t border-[var(--border)]/60 flex flex-wrap items-center justify-between gap-2">
+                <div
+                  data-testid="advisor-include-simulated-label"
+                  className="inline-flex items-center gap-2 text-[11.5px] font-medium text-[var(--fg)]"
+                >
+                  <Switch
+                    checked={includeSimulated}
+                    onChange={onToggleIncludeSimulated}
+                    aria-label={t('benchmarks.includeSimulatedToggle', {
+                      defaultValue: 'Include browser simulations (Mock)',
+                    })}
+                  />
+                  <span>
+                    {t('benchmarks.includeSimulatedToggle', {
+                      defaultValue: 'Include browser simulations (Mock)',
+                    })}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         {/* Sub-navigation Tabs */}
