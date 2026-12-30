@@ -805,6 +805,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 22. Real runtime/model-center guards, offline download block, audio.cpp stem/enhance/similarity guards, Grok/updater & marketplace safety
   await runRuntimeAudioCppGrokAndUpdaterE2e(cdp);
+
+  // 23. Real OCR ROI/availability guards, audiobook corrupt-format & HTML entity/UTF-8 BOM tests, runtime delete/version & speech job guards
+  await runOcrAudiobookFormatsRuntimeAndSpeechGuardsE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -3742,6 +3745,207 @@ async function runRuntimeAudioCppGrokAndUpdaterE2e(cdp) {
   console.log(
     `PASS: Updater/remote-LLM-unload guards, offline download block, Drama3 traversal block, audio.cpp enhance/sep/sim guards, Grok & offline marketplace verified`
   );
+}
+
+async function runOcrAudiobookFormatsRuntimeAndSpeechGuardsE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-s23-'));
+  const createdIds = [];
+  try {
+    const corruptFiles = {};
+    for (const ext of ['epub', 'docx', 'fb2', 'mobi', 'pdf', 'exe']) {
+      const p = path.join(tempDir, `corrupt.${ext}`);
+      fs.writeFileSync(p, Buffer.from('not a valid document payload 12345', 'utf8'));
+      corruptFiles[ext] = p;
+    }
+    const htmlPath = path.join(tempDir, 'entities.html');
+    fs.writeFileSync(
+      htmlPath,
+      '<html><head><title>Głosy &amp; <b>Cienie</b> &#322;ódź</title></head><body><h1>Rozdział 1</h1><p>Pierwszy polski akapit testowy.</p></body></html>',
+      'utf8'
+    );
+    const bomTxtPath = path.join(tempDir, 'bom_polish.txt');
+    const bom = Buffer.from([0xef, 0xbb, 0xbf]);
+    fs.writeFileSync(
+      bomTxtPath,
+      Buffer.concat([bom, Buffer.from('Rozdział 1: Wstęp\r\n\r\nZażółć gęślą jaźń w pliku UTF-8 BOM.', 'utf8')])
+    );
+    const corruptJsonPath = path.join(tempDir, 'broken.abproj');
+    fs.writeFileSync(corruptJsonPath, '{not-valid-json', 'utf8');
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const expectReject = async (label, cmd, args) => {
+          try {
+            await window.__TAURI_INTERNALS__.invoke(cmd, args);
+            return { label, threw: false, msg: '' };
+          } catch (err) {
+            return { label, threw: true, msg: String(err) };
+          }
+        };
+
+        // 1. OCR ROI tiny bounds, unset last_ocr_area guard & engine availability contract
+        const tinyRoiErr = await expectReject('probe_roi_change:tiny', 'probe_roi_change', {
+          x1: 10,
+          y1: 10,
+          x2: 11,
+          y2: 11,
+        });
+        const origSettings = await window.__TAURI_INTERNALS__.invoke('get_settings');
+        const clearedArea = structuredClone(origSettings);
+        clearedArea.ocr.last_ocr_x = 0;
+        clearedArea.ocr.last_ocr_y = 0;
+        clearedArea.ocr.last_ocr_x2 = 0;
+        clearedArea.ocr.last_ocr_y2 = 0;
+        await window.__TAURI_INTERNALS__.invoke('save_settings', { settings: clearedArea });
+        let unsetAreaErr = null;
+        try {
+          unsetAreaErr = await expectReject('ocr_last_saved_area:unset', 'ocr_last_saved_area', {
+            lang: 'en',
+            engine: null,
+            multiEngines: null,
+          });
+        } finally {
+          await window.__TAURI_INTERNALS__.invoke('save_settings', { settings: origSettings });
+        }
+        const availMap = await window.__TAURI_INTERNALS__.invoke('check_ocr_engines_availability');
+        const availOk =
+          Boolean(availMap && typeof availMap === 'object') &&
+          typeof availMap.google_free === 'boolean' &&
+          typeof availMap.windows_ocr === 'boolean';
+
+        // 2. audio.cpp version contract, delete_runtime_model path guard, inspect_local_gguf_model missing guard
+        const acVersion = await window.__TAURI_INTERNALS__.invoke('get_audiocpp_version');
+        const acVersionOk = Boolean(
+          acVersion &&
+            typeof acVersion.installed === 'boolean' &&
+            typeof acVersion.recommendedVersion === 'string' &&
+            typeof acVersion.outdated === 'boolean'
+        );
+        const delLocalErr = await expectReject('delete_runtime_model:local-path', 'delete_runtime_model', {
+          request: {
+            backend: 'whisper',
+            modelPath: '../../etc/passwd',
+            quant: null,
+          },
+        });
+        const inspectMissingErr = await expectReject('inspect_local_gguf_model:missing', 'inspect_local_gguf_model', {
+          modelId: 'nonexistent-e2e-gguf-model-999',
+        });
+
+        // 3. Speech recordings/jobs contracts
+        const cancelUnknownJob = await window.__TAURI_INTERNALS__.invoke('cancel_speech_job', {
+          jobId: 'unknown-e2e-speech-job-999',
+        });
+        const searchedRecs = await window.__TAURI_INTERNALS__.invoke('search_speech_recordings', {
+          query: '__no_such_e2e_transcript__',
+        });
+        const exportedRecs = await window.__TAURI_INTERNALS__.invoke('export_speech_recordings', {
+          format: 'txt',
+        });
+
+        // 4. Audiobook corrupt formats & missing/corrupt project file guards
+        const corruptFiles = ${JSON.stringify(corruptFiles)};
+        const formatRejects = [];
+        for (const ext of ['epub', 'docx', 'fb2', 'mobi', 'pdf', 'exe']) {
+          formatRejects.push(
+            await expectReject('import_audiobook_source:' + ext, 'import_audiobook_source', {
+              path: corruptFiles[ext],
+              options: null,
+            })
+          );
+        }
+        const emptyImportErr = await expectReject('import_audiobook_source:empty', 'import_audiobook_source', {
+          path: '',
+          options: null,
+        });
+        const loadMissingBookErr = await expectReject('load_audiobook_project_file:missing', 'load_audiobook_project_file', {
+          path: ${JSON.stringify(path.join(tempDir, 'does-not-exist.abproj'))},
+        });
+        const loadCorruptBookErr = await expectReject('load_audiobook_project_file:corrupt', 'load_audiobook_project_file', {
+          path: ${JSON.stringify(corruptJsonPath)},
+        });
+        const reanalyzeEmptyErr = await expectReject('reanalyze_audiobook_segment_audio:empty', 'reanalyze_audiobook_segment_audio', {
+          segment: {
+            id: 'seg-empty',
+            index: 0,
+            text: 'No audio',
+            pauseAfterMs: 300,
+            audioQualityIssues: [],
+            status: 'pending',
+            takes: [],
+          },
+        });
+
+        // 5. Real HTML entity/tag decoding in <title> & UTF-8 BOM Polish TXT import
+        const htmlProj = await window.__TAURI_INTERNALS__.invoke('import_audiobook_source', {
+          path: ${JSON.stringify(htmlPath)},
+          options: null,
+        });
+        const bomProj = await window.__TAURI_INTERNALS__.invoke('import_audiobook_source', {
+          path: ${JSON.stringify(bomTxtPath)},
+          options: null,
+        });
+
+        return {
+          availOk,
+          acVersionOk,
+          cancelUnknownJob,
+          searchIsArray: Array.isArray(searchedRecs),
+          exportIsString: typeof exportedRecs === 'string',
+          htmlId: htmlProj?.id || '',
+          htmlTitle: htmlProj?.metadata?.title || '',
+          bomId: bomProj?.id || '',
+          bomText: bomProj?.chapters?.[0]?.segments?.[0]?.text || '',
+          rejects: [
+            tinyRoiErr,
+            unsetAreaErr,
+            delLocalErr,
+            inspectMissingErr,
+            emptyImportErr,
+            loadMissingBookErr,
+            loadCorruptBookErr,
+            reanalyzeEmptyErr,
+            ...formatRejects,
+          ],
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    if (res?.htmlId) createdIds.push(res.htmlId);
+    if (res?.bomId) createdIds.push(res.bomId);
+
+    for (const r of res?.rejects || []) {
+      if (!r?.threw) {
+        throw new Error(`Expected IPC rejection for ${r?.label}, but it succeeded!`);
+      }
+    }
+    if (
+      !res?.availOk ||
+      !res?.acVersionOk ||
+      res?.cancelUnknownJob !== false ||
+      !res?.searchIsArray ||
+      !res?.exportIsString ||
+      res?.htmlTitle !== 'Głosy & Cienie łódź' ||
+      !String(res?.bomText || '').includes('Zażółć gęślą jaźń') ||
+      String(res?.bomText || '').charCodeAt(0) === 0xfeff
+    ) {
+      throw new Error(`Section 23 contract check failed: ${JSON.stringify(res)}`);
+    }
+    console.log(
+      `PASS: OCR ROI/area/availability, audiocpp version, delete/gguf guards, speech job/search/export, corrupt audiobook formats, HTML title entities & UTF-8 BOM verified`
+    );
+  } finally {
+    for (const id of createdIds) {
+      await cdp
+        .evalValue(
+          `window.__TAURI_INTERNALS__.invoke('delete_audiobook_project', { projectId: ${JSON.stringify(id)}, deleteAudioCache: true })`,
+          { awaitPromise: true }
+        )
+        .catch(() => {});
+    }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
 }
 
 function paethPredictor(a, b, c) {

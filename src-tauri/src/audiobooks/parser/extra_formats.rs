@@ -4,7 +4,7 @@ use encoding_rs::WINDOWS_1250;
 use regex::Regex;
 
 use super::super::models::AudiobookMetadata;
-use super::xml_zip::extract_html_paragraphs_and_heading;
+use super::xml_zip::{extract_html_paragraphs_and_heading, strip_html_tags};
 use super::{ParsedAudiobookDocument, RawChapter, parse_plain_text_document};
 use crate::subtitles::{srt_parser::SrtParser, vtt_parser::VttParser};
 
@@ -23,9 +23,9 @@ static RE_SUB_TAGS: LazyLock<Regex> =
 pub(super) fn parse_html_document(raw_html: &str, fallback_title: &str) -> ParsedAudiobookDocument {
     let mut title = fallback_title.trim().to_string();
     if let Some(cap) = RE_HTML_TITLE.captures(raw_html) {
-        let extracted = cap[1].trim();
+        let extracted = strip_html_tags(&cap[1]);
         if !extracted.is_empty() {
-            title = extracted.to_string();
+            title = extracted;
         }
     }
 
@@ -261,13 +261,13 @@ mod tests {
 
     #[test]
     fn parses_html_title_and_heading_sections() {
-        let html = r#"<html><head><title>My Article</title></head><body>
+        let html = r#"<html><head><title>My &amp; <b>Polish</b> &#322;ódź</title></head><body>
             <h1>Intro</h1><p>First paragraph of the intro section.</p>
             <h2>Details</h2><p>Second paragraph with more info.</p>
         </body></html>"#;
         let doc = parse_html_document(html, "fallback");
         assert_eq!(doc.source_format, "html");
-        assert_eq!(doc.metadata.title, "My Article");
+        assert_eq!(doc.metadata.title, "My & Polish łódź");
         assert_eq!(doc.chapters.len(), 2);
         assert_eq!(doc.chapters[0].title, "Intro");
         assert_eq!(doc.chapters[1].title, "Details");

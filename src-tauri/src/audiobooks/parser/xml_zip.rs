@@ -63,21 +63,33 @@ pub(super) static RE_OPF_DC: LazyLock<Regex> = LazyLock::new(|| {
         .expect("valid dc regex")
 });
 
-pub(super) fn read_zip_entry_bytes<R: Read + Seek>(
+pub(super) fn read_zip_entry_bytes_limited<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     name: &str,
+    max_bytes: u64,
 ) -> Result<Vec<u8>, String> {
-    let mut entry = archive
+    let entry = archive
         .by_name(name)
         .map_err(|e| format!("Missing archive entry '{name}': {e}"))?;
-    if entry.size() > MAX_ZIP_ENTRY_BYTES {
+    if entry.size() > max_bytes {
         return Err(format!("Archive entry '{name}' exceeds size limit"));
     }
     let mut buf = Vec::new();
     entry
+        .take(max_bytes.saturating_add(1))
         .read_to_end(&mut buf)
         .map_err(|e| format!("Failed reading archive entry '{name}': {e}"))?;
+    if buf.len() as u64 > max_bytes {
+        return Err(format!("Archive entry '{name}' exceeds size limit"));
+    }
     Ok(buf)
+}
+
+pub(super) fn read_zip_entry_bytes<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    name: &str,
+) -> Result<Vec<u8>, String> {
+    read_zip_entry_bytes_limited(archive, name, MAX_ZIP_ENTRY_BYTES)
 }
 
 pub(super) fn read_zip_entry_string<R: Read + Seek>(
@@ -268,4 +280,30 @@ pub(super) fn extract_html_paragraphs_and_heading(html: &str) -> (Option<String>
     }
 
     (heading, paragraphs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Cursor, Write};
+    use zip::write::SimpleFileOptions;
+
+    #[test]
+    fn read_zip_entry_bytes_limited_rejects_oversized_entry() {
+        let mut cursor = Cursor::new(Vec::<u8>::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            writer
+                .start_file("big.txt", SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(&[b'A'; 64]).unwrap();
+            writer.finish().unwrap();
+        }
+        cursor.set_position(0);
+        let mut archive = ZipArchive::new(cursor).unwrap();
+        let err = read_zip_entry_bytes_limited(&mut archive, "big.txt", 32).unwrap_err();
+        assert!(err.contains("exceeds size limit"), "unexpected err: {err}");
+        let ok = read_zip_entry_bytes_limited(&mut archive, "big.txt", 64).unwrap();
+        assert_eq!(ok.len(), 64);
+    }
 }
