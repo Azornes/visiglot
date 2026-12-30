@@ -133,9 +133,9 @@ export const spec = {
 
       // TranslatorInfoCard EN tooltip check
       await page.locator('#ocr-translation-provider').first().click();
-      const deepLOption = page.locator('button[data-selected]:visible').filter({ hasText: /DeepL|Google Translate/i }).first();
-      await deepLOption.waitFor({ state: 'visible', timeout: 5000 });
-      await deepLOption.locator('span[role="button"]').first().hover();
+      const myMemoryOption = page.locator('button[data-selected]:visible').filter({ hasText: /MyMemory|DeepL/i }).first();
+      await myMemoryOption.waitFor({ state: 'visible', timeout: 5000 });
+      await myMemoryOption.locator('span[role="button"]').first().hover();
       const infoCard = page.locator('[role="tooltip"]').first();
       await infoCard.waitFor({ state: 'visible', timeout: 5000 });
       const infoCardText = await infoCard.innerText();
@@ -158,10 +158,10 @@ export const spec = {
       await ocrTextarea.fill('Ancient Dragon Shrine Gate');
       await page.locator('[data-testid="ocr-translation-mode-multi"]').first().click();
       await page.locator('[data-testid="multi-translator-selector-bar"]').waitFor({ state: 'visible', timeout: 5000 });
-      const bingChip = page.locator('[data-testid="multi-trans-chip-dynamic:bing"]').first();
-      await bingChip.waitFor({ state: 'visible', timeout: 5000 });
-      if ((await bingChip.getAttribute('aria-pressed')) !== 'true') {
-        await bingChip.click();
+      const tartuChip = page.locator('[data-testid="multi-trans-chip-dynamic:tartunlp"]').first();
+      await tartuChip.waitFor({ state: 'visible', timeout: 5000 });
+      if ((await tartuChip.getAttribute('aria-pressed')) !== 'true') {
+        await tartuChip.click();
       }
       await page.locator('[data-testid="ocr-translate-text-btn"]').first().click();
 

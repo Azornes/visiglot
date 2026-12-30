@@ -40,31 +40,31 @@ export const spec = {
             if (window.__E2E_MULTI_MODE__ === 'one_ok_one_err') {
               return [
                 {
-                  provider: 'GoogleFree',
+                  provider: 'mymemory',
                   success: true,
                   text: 'Brama Starożytnej Świątyni Smoka',
                   duration_ms: 42,
                   error: null,
                 },
                 {
-                  provider: 'dynamic:bing',
+                  provider: 'dynamic:tartunlp',
                   success: false,
                   text: '',
                   duration_ms: 15,
-                  error: 'Rate limit 429 from Bing endpoint',
+                  error: 'Rate limit 429 from TartuNLP endpoint',
                 },
               ];
             }
             return [
               {
-                provider: 'GoogleFree',
+                provider: 'mymemory',
                 success: true,
                 text: 'Brama Starożytnej Świątyni Smoka',
                 duration_ms: 45,
                 error: null,
               },
               {
-                provider: 'dynamic:bing',
+                provider: 'dynamic:tartunlp',
                 success: true,
                 text: 'Wrota Pradawnego Sanktuarium Smoka',
                 duration_ms: 68,
@@ -103,10 +103,10 @@ export const spec = {
       await page.locator('[data-testid="ocr-translation-mode-multi"]').first().click();
       await page.locator('[data-testid="multi-translator-selector-bar"]').waitFor({ state: 'visible', timeout: 5000 });
 
-      const bingChip = page.locator('[data-testid="multi-trans-chip-dynamic:bing"]').first();
-      await bingChip.waitFor({ state: 'visible', timeout: 5000 });
-      if ((await bingChip.getAttribute('aria-pressed')) !== 'true') {
-        await bingChip.click();
+      const altChip = page.locator('[data-testid="multi-trans-chip-dynamic:tartunlp"]').first();
+      await altChip.waitFor({ state: 'visible', timeout: 5000 });
+      if ((await altChip.getAttribute('aria-pressed')) !== 'true') {
+        await altChip.click();
       }
       await page.locator('[data-testid="ocr-translate-text-btn"]').first().click();
 
@@ -117,23 +117,23 @@ export const spec = {
       assert((await diffToggle.getAttribute('aria-pressed')) === 'true', 'Diff toggle should become aria-pressed=true');
       assert((await page.locator('[data-testid^="multi-baseline-badge-"]').count()) === 1, 'Expected exactly 1 baseline badge');
 
-      // Per-card Quick Glossary opens pre-filled with Bing card text (not GoogleFree)
-      const bingGlossaryBtn = page.locator('[data-testid="multi-glossary-btn-dynamic:bing"]').first();
-      await bingGlossaryBtn.waitFor({ state: 'visible', timeout: 5000 });
-      await bingGlossaryBtn.click();
+      // Per-card Quick Glossary opens pre-filled with TartuNLP card text (not MyMemory)
+      const altGlossaryBtn = page.locator('[data-testid="multi-glossary-btn-dynamic:tartunlp"]').first();
+      await altGlossaryBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await altGlossaryBtn.click();
       await page.locator('[data-testid="quick-glossary-form"]').waitFor({ state: 'visible', timeout: 5000 });
       const targetVal = await page.locator('[data-testid="quick-glossary-target-input"]').inputValue();
       assert(
         targetVal.includes('Wrota Pradawnego'),
-        'Per-card glossary button should prefill Bing translation, got: ' + targetVal
+        'Per-card glossary button should prefill TartuNLP translation, got: ' + targetVal
       );
       await page.keyboard.press('Escape');
       await page.locator('[data-testid="quick-glossary-form"]').waitFor({ state: 'hidden', timeout: 5000 });
 
-      // Set Bing card as Main -> baseline badge should move to dynamic:bing
-      const bingCard = page.locator('[data-testid="multi-result-card-dynamic:bing"]').first();
-      await bingCard.locator('button').filter({ hasText: /Main|Główny/i }).first().click();
-      await page.locator('[data-testid="multi-baseline-badge-dynamic:bing"]').waitFor({ state: 'visible', timeout: 5000 });
+      // Set TartuNLP card as Main -> baseline badge should move to dynamic:tartunlp
+      const altCard = page.locator('[data-testid="multi-result-card-dynamic:tartunlp"]').first();
+      await altCard.locator('button').filter({ hasText: /Main|Główny/i }).first().click();
+      await page.locator('[data-testid="multi-baseline-badge-dynamic:tartunlp"]').waitFor({ state: 'visible', timeout: 5000 });
 
       // Toggle diff off -> no diff highlight marks remain
       await diffToggle.click();
@@ -145,7 +145,7 @@ export const spec = {
       await page.evaluate(() => { window.__E2E_MULTI_MODE__ = 'one_ok_one_err'; });
       await page.locator('[data-testid="ocr-translate-text-btn"]').first().click();
       await page.waitForFunction(
-        () => (document.querySelector('[data-testid="multi-result-card-dynamic:bing"]')?.textContent || '').includes('Rate limit 429'),
+        () => (document.querySelector('[data-testid="multi-result-card-dynamic:tartunlp"]')?.textContent || '').includes('Rate limit 429'),
         null,
         { timeout: 6000 }
       );

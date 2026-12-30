@@ -91,10 +91,10 @@ export const spec = {
       );
       steps.push('PASS: PluginConfigRenderer URL validation role="alert", SecretInput toggle & Reset defaults verified');
 
-      // Switch back to Google Translate for deterministic TranslationTestSection
+      // Switch back to MyMemory for deterministic TranslationTestSection
       const transProviderSelect = page.locator('#active-translation-provider:visible').first();
       await transProviderSelect.click();
-      await page.locator('button[data-selected]:visible').filter({ hasText: /Google Translate/i }).first().click();
+      await page.locator('button[data-selected]:visible').filter({ hasText: /MyMemory/i }).first().click();
       const transSample = page.locator('input[aria-label="Sample text to translate"]:visible').first();
       await transSample.waitFor({ state: 'visible', timeout: 8000 });
 
