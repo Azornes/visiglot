@@ -1538,15 +1538,18 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
               defaultValue: `Pixel audit (${ocrId}): scene ${i + 1}/${VISUAL_BENCHMARK_SCENES.length} (${scene.title})...`,
             })
           );
+          // Yield a macrotask so the browser stays responsive and paints progress updates
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 0);
+          });
 
           const srcCanvas = document.createElement('canvas');
-          await renderSceneSourceToCanvasAsync(srcCanvas, scene, { scale: 1 });
+          const workCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
           const cleanCanvas = document.createElement('canvas');
-          renderSceneCleanBackgroundToCanvas(cleanCanvas, scene, { scale: 1 });
-
-          const workCtx = srcCanvas.getContext('2d');
-          const cleanCtx = cleanCanvas.getContext('2d');
+          const cleanCtx = cleanCanvas.getContext('2d', { willReadFrequently: true });
           if (!workCtx || !cleanCtx) continue;
+          await renderSceneSourceToCanvasAsync(srcCanvas, scene, { scale: 1 });
+          renderSceneCleanBackgroundToCanvas(cleanCanvas, scene, { scale: 1 });
 
           const sceneEval = evaluateOverlayAndGhosting(
             scene,

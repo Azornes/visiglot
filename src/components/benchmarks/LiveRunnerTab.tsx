@@ -744,7 +744,12 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             onClick={async () => {
               try {
                 if (!navigator.clipboard?.read) {
-                  onShowToast?.('Paste an image with Ctrl+V directly onto this card.', 'info');
+                  onShowToast?.(
+                    t('benchmarks.runnerPasteUnavailable', {
+                      defaultValue: 'Paste an image with Ctrl+V directly onto this card.',
+                    }),
+                    'info'
+                  );
                   return;
                 }
                 const clipItems = await navigator.clipboard.read();
@@ -756,9 +761,19 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
                     return;
                   }
                 }
-                onShowToast?.('Clipboard does not contain an image.', 'info');
+                onShowToast?.(
+                  t('benchmarks.runnerClipboardNoImage', {
+                    defaultValue: 'Clipboard does not contain an image.',
+                  }),
+                  'info'
+                );
               } catch {
-                onShowToast?.('Click this card and press Ctrl+V to paste an image.', 'info');
+                onShowToast?.(
+                  t('benchmarks.runnerPasteFallbackHint', {
+                    defaultValue: 'Click this card and press Ctrl+V to paste an image.',
+                  }),
+                  'info'
+                );
               }
             }}
             className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
@@ -781,7 +796,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
           </select>
 
           <select
-            aria-label="Language"
+            aria-label={t('benchmarks.runnerShotLangAria', { defaultValue: 'Screenshot OCR language' })}
             value={customShotLang}
             onChange={(e) => onChangeCustomShotLang(e.target.value)}
             className="px-2 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-mono font-semibold text-[var(--fg-heading)]"
@@ -832,7 +847,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
           placeholder={t('benchmarks.runnerShotGtPlaceholder', {
             defaultValue: 'Optional ground-truth text to compute 100-CER accuracy...',
           })}
-          aria-label="Ground Truth"
+          aria-label={t('benchmarks.runnerShotGtAria', { defaultValue: 'Ground truth text' })}
           className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
         />
 
