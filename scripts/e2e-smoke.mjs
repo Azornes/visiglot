@@ -68,6 +68,7 @@
  *   - ocr-engine-pool-and-modes
  *   - benchmarks-trends-matrix-and-polish-tts
  *   - speech-settings-and-tts-advanced-runtime
+ *   - chat-actions-and-subtitle-timeshift-queue
  *
  * Usage:
  *   npm run test:e2e
@@ -142,6 +143,7 @@ import { spec as modelCenterCacheInventoryAndRuntimeSpec } from './e2e/specs/mod
 import { spec as ocrEnginePoolAndModesSpec } from './e2e/specs/ocr-engine-pool-and-modes.mjs';
 import { spec as benchmarksTrendsMatrixAndPolishTtsSpec } from './e2e/specs/benchmarks-trends-matrix-and-polish-tts.mjs';
 import { spec as speechSettingsAndTtsAdvancedRuntimeSpec } from './e2e/specs/speech-settings-and-tts-advanced-runtime.mjs';
+import { spec as chatActionsAndSubtitleTimeshiftQueueSpec } from './e2e/specs/chat-actions-and-subtitle-timeshift-queue.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -239,6 +241,7 @@ async function main() {
     ocrEnginePoolAndModesSpec,
     benchmarksTrendsMatrixAndPolishTtsSpec,
     speechSettingsAndTtsAdvancedRuntimeSpec,
+    chatActionsAndSubtitleTimeshiftQueueSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

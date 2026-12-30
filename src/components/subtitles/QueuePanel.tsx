@@ -127,6 +127,7 @@ export const QueuePanel = ({
             className="icon-btn icon-btn-danger"
             style={{ width: '28px', height: '28px' }}
             title={t('subtitles.clearQueue')}
+            aria-label={t('subtitles.clearQueue')}
           >
             <Trash2 size={13} />
           </button>
@@ -151,7 +152,7 @@ export const QueuePanel = ({
             <span className="opacity-60 text-[11px]">{t('subtitles.queueDropSubhint')}</span>
           </div>
         ) : (
-          <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-48 overflow-y-auto pe-1">
             {queue.map((item) => (
               <div
                 key={item.id}
@@ -168,7 +169,7 @@ export const QueuePanel = ({
                     : undefined
                 }
               >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1 mr-3">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1 me-3">
                   {item.status === 'completed' && <CheckCircle2 size={15} color="var(--c-new)" />}
                   {item.status === 'translating' && <Loader2 size={15} color="var(--accent)" className="animate-spin" />}
                   {item.status === 'pending' && <Clock size={15} color="var(--fg-dim)" />}
@@ -202,6 +203,7 @@ export const QueuePanel = ({
                     disabled={isProcessing && item.status === 'translating'}
                     className="icon-btn icon-btn-sm icon-btn-danger"
                     title={t('subtitles.removeFromQueue')}
+                    aria-label={t('subtitles.removeFromQueue')}
                   >
                     <Trash2 size={12} />
                   </button>

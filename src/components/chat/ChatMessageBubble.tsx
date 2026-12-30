@@ -87,7 +87,7 @@ export const ChatMessageBubble = memo(({
   return (
     <div
       className={`flex gap-2.5 max-w-3xl ${
-        msg.sender === 'user' ? 'ml-auto flex-row-reverse' : ''
+        msg.sender === 'user' ? 'ms-auto flex-row-reverse' : ''
       }`}
     >
       <div
@@ -103,8 +103,8 @@ export const ChatMessageBubble = memo(({
       <div
         className={`rounded-xl p-2.5 text-xs leading-relaxed shadow-sm relative group border ${
           msg.sender === 'user'
-            ? 'bg-[var(--accent)] text-white border-transparent rounded-tr-none'
-            : 'bg-[var(--panel)] border-[var(--border)] text-[var(--fg)] rounded-tl-none'
+            ? 'bg-[var(--accent)] text-white border-transparent rounded-se-none'
+            : 'bg-[var(--panel)] border-[var(--border)] text-[var(--fg)] rounded-ss-none'
         }`}
       >
         <div
@@ -119,13 +119,14 @@ export const ChatMessageBubble = memo(({
         </div>
         {renderedContent}
 
-        <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 flex items-center gap-1 transition">
+        <div className="absolute top-2 end-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 flex items-center gap-1 transition">
           {msg.sender === 'assistant' && canAddGlossary && (
             <button
               type="button"
               onClick={handleToggle}
               className="p-1 hover:bg-[var(--panel-hover)] rounded text-[var(--fg-dim)] hover:text-[var(--accent)] cursor-pointer"
               title={t('chat.addGlossaryFromMsgTooltip')}
+              aria-label={t('chat.addGlossaryFromMsgTooltip')}
             >
               <BookMarked size={12} />
             </button>
