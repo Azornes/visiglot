@@ -603,6 +603,13 @@ impl TtsManager {
         let inference_timesteps = opts.inference_timesteps;
         let cpu_expert_layers = opts.cpu_expert_layers;
         let gpu_device = opts.gpu_device;
+        let lora_path = opts
+            .lora_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let lora_scale = opts.lora_scale;
 
         let (pcm, sample_rate) = tokio::task::spawn_blocking(move || {
             let resolved_voice_ref = match voice_ref_arg {
@@ -623,6 +630,8 @@ impl TtsManager {
                 speaker_scale,
                 cfg_value,
                 inference_timesteps,
+                lora_path: lora_path.as_deref(),
+                lora_scale,
             };
             audiocpp_clone
                 .lock()

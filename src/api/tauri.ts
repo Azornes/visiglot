@@ -3,6 +3,15 @@ import { invokeTyped } from './generated/ipcCommands.ts';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   AppSettings,
+  ActivateLoraProfileRequest,
+  VoiceProfile,
+  VoiceTrainingConfig,
+  VoiceTrainingDatasetConfig,
+  VoiceTrainingDatasetReport,
+  VoiceTrainingEnvStatus,
+  VoiceTrainingQaCandidateInput,
+  VoiceTrainingQaCandidateScore,
+  VoiceTrainingStatus,
   ChunkTranslationResponse,
   DictationHotkeyActionEvent,
   DictationNotice,
@@ -1482,5 +1491,47 @@ export const api = {
 
   async dismissAppUpdate(version: string): Promise<void> {
     return await invokeTyped('dismiss_app_update', { version });
+  },
+
+  async voiceTrainingGetEnvStatus(): Promise<VoiceTrainingEnvStatus> {
+    return (await invokeTyped('voice_training_get_env_status')) as VoiceTrainingEnvStatus;
+  },
+
+  async voiceTrainingPrepareDataset(
+    config: VoiceTrainingDatasetConfig
+  ): Promise<VoiceTrainingDatasetReport> {
+    return (await invokeTyped('voice_training_prepare_dataset', {
+      config,
+    })) as VoiceTrainingDatasetReport;
+  },
+
+  async voiceTrainingBuildVoxcpmYaml(config: VoiceTrainingConfig): Promise<string> {
+    return await invokeTyped('voice_training_build_voxcpm_yaml', { config });
+  },
+
+  async voiceTrainingStart(config: VoiceTrainingConfig): Promise<VoiceTrainingStatus> {
+    return (await invokeTyped('voice_training_start', { config })) as VoiceTrainingStatus;
+  },
+
+  async voiceTrainingStop(): Promise<boolean> {
+    return await invokeTyped('voice_training_stop');
+  },
+
+  async voiceTrainingGetStatus(): Promise<VoiceTrainingStatus> {
+    return (await invokeTyped('voice_training_get_status')) as VoiceTrainingStatus;
+  },
+
+  async voiceTrainingScoreQa(
+    candidates: VoiceTrainingQaCandidateInput[]
+  ): Promise<VoiceTrainingQaCandidateScore[]> {
+    return (await invokeTyped('voice_training_score_qa', {
+      candidates,
+    })) as VoiceTrainingQaCandidateScore[];
+  },
+
+  async voiceTrainingActivateProfile(
+    request: ActivateLoraProfileRequest
+  ): Promise<VoiceProfile> {
+    return (await invokeTyped('voice_training_activate_profile', { request })) as VoiceProfile;
   },
 };

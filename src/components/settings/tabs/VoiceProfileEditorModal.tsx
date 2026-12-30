@@ -36,6 +36,8 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
     consent_granted_at: profile.consent_granted_at ?? '',
     consent_notes: profile.consent_notes ?? '',
     is_ai_generated: Boolean(profile.is_ai_generated),
+    lora_path: profile.lora_path ?? '',
+    lora_scale: profile.lora_scale ?? 1.0,
   });
   const {
     isPlaying: isPlayingRef,
@@ -316,6 +318,41 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
                 <option key={p.value} value={p.value} />
               ))}
             </datalist>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/50">
+          <div className="sm:col-span-2 space-y-1">
+            <span className="text-[11px] font-semibold text-[var(--fg-heading)]">
+              {t('voiceTraining.profileLoraPathLabel')}
+            </span>
+            <ManagedPathInput
+              category="model"
+              value={draft.lora_path ?? ''}
+              onChange={(nextPath) => setDraft({ ...draft, lora_path: nextPath })}
+              placeholder={t('voiceTraining.profileLoraPathPlaceholder')}
+              dialogTitle={t('voiceTraining.profileLoraDialogTitle')}
+              filters={[{ name: 'LoRA Adapter', extensions: ['safetensors', 'pt', 'pth', 'bin', 'ckpt'] }]}
+            />
+          </div>
+          <label className="block space-y-1">
+            <span className="text-[11px] font-semibold text-[var(--fg-heading)]">
+              {t('voiceTraining.profileLoraScaleLabel')}
+            </span>
+            <input
+              type="number"
+              min={0.1}
+              max={1.5}
+              step={0.05}
+              value={draft.lora_scale ?? 1.0}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  lora_scale: Math.min(1.5, Math.max(0.1, Number(e.target.value) || 1.0)),
+                })
+              }
+              className="form-input text-xs w-full font-mono"
+            />
           </label>
         </div>
 

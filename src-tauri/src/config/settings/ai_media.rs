@@ -819,6 +819,10 @@ pub struct VoiceProfile {
     pub consent_notes: String,
     #[serde(default)]
     pub is_ai_generated: bool,
+    #[serde(default)]
+    pub lora_path: String,
+    #[serde(default)]
+    pub lora_scale: Option<f32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

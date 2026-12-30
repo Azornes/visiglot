@@ -56,6 +56,23 @@ pub struct AudioCppSpeechOptions<'a> {
     pub speaker_scale: Option<f32>,
     pub cfg_value: Option<f32>,
     pub inference_timesteps: Option<u32>,
+    pub lora_path: Option<&'a str>,
+    pub lora_scale: Option<f32>,
+}
+
+fn lora_option_prefix(model_id: &str) -> &'static str {
+    let lower = model_id.to_ascii_lowercase();
+    if lower.contains("qwen3") {
+        "qwen3_tts"
+    } else if lower.contains("fish") || lower.contains("s2-pro") || lower.contains("s2_pro") {
+        "fish_audio"
+    } else if lower.contains("cosyvoice") {
+        "cosyvoice3"
+    } else if lower.contains("f5") {
+        "f5_tts"
+    } else {
+        "voxcpm2"
+    }
 }
 
 pub(crate) fn build_speech_payload(
@@ -122,6 +139,16 @@ pub(crate) fn build_speech_payload(
     }
     if !extra_options.is_empty() {
         payload["options"] = serde_json::Value::Object(extra_options);
+    }
+
+    if let Some(lora_path) = options.lora_path.map(str::trim).filter(|s| !s.is_empty()) {
+        let prefix = lora_option_prefix(model_id);
+        let mut session_options = serde_json::Map::new();
+        session_options.insert(format!("{prefix}.lora"), json!(lora_path));
+        if let Some(scale) = options.lora_scale.filter(|v| v.is_finite() && *v > 0.0) {
+            session_options.insert(format!("{prefix}.lora_scale"), json!(scale));
+        }
+        payload["session_options"] = serde_json::Value::Object(session_options);
     }
 
     payload
@@ -745,6 +772,50 @@ mod tests {
         assert_eq!(payload["options"]["speaker_scale"], 1.5_f32);
         assert_eq!(payload["options"]["cfg_value"], 2.0_f32);
         assert_eq!(payload["options"]["inference_timesteps"], 12);
+    }
+
+    #[test]
+    fn includes_model_specific_session_lora_options() {
+        let payload = build_speech_payload(
+            "voxcpm2",
+            "Witaj w Visiglot.",
+            &AudioCppSpeechOptions {
+                lora_path: Some("C:\\voices\\hero\\lora_weights.safetensors"),
+                lora_scale: Some(0.75),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            payload["session_options"]["voxcpm2.lora"],
+            "C:\\voices\\hero\\lora_weights.safetensors"
+        );
+        assert_eq!(payload["session_options"]["voxcpm2.lora_scale"], 0.75_f32);
+
+        let qwen_payload = build_speech_payload(
+            "qwen3-tts-1.7b-base",
+            "Hello",
+            &AudioCppSpeechOptions {
+                lora_path: Some("/models/adapter"),
+                lora_scale: Some(0.3),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            qwen_payload["session_options"]["qwen3_tts.lora"],
+            "/models/adapter"
+        );
+        assert_eq!(qwen_payload["session_options"]["qwen3_tts.lora_scale"], 0.3_f32);
+
+        let empty_payload = build_speech_payload(
+            "voxcpm2",
+            "Hello",
+            &AudioCppSpeechOptions {
+                lora_path: Some("   "),
+                lora_scale: Some(0.5),
+                ..Default::default()
+            },
+        );
+        assert!(empty_payload.get("session_options").is_none());
     }
 
     #[test]

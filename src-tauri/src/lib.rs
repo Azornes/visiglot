@@ -25,6 +25,7 @@ pub mod translation;
 pub mod tray;
 pub mod tts;
 pub mod updater;
+pub mod voice_training;
 
 use config::SettingsManager;
 use std::sync::Arc;
@@ -990,6 +991,7 @@ pub fn run() {
             }
             app.manage(audiocpp_setup_state);
             app.manage(audiobooks::export::AudiobookExportCancel::default());
+            app.manage(voice_training::new_state());
             app.manage(Arc::new(mcp_bridge::LiveMcpBridgeManager::new()));
 
             // Initialize native audio capture & handy-keys dictation hotkey coordinator BEFORE shortcut registration
@@ -1097,6 +1099,14 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::voice_training_get_env_status,
+            commands::voice_training_prepare_dataset,
+            commands::voice_training_build_voxcpm_yaml,
+            commands::voice_training_start,
+            commands::voice_training_stop,
+            commands::voice_training_get_status,
+            commands::voice_training_score_qa,
+            commands::voice_training_activate_profile,
             commands::start_interactive_snipping,
             commands::probe_roi_change,
             commands::reset_roi_watch_state,

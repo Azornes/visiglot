@@ -45,6 +45,7 @@ import { useReferenceAudioSample } from '../../../hooks/useReferenceAudioSample'
 import { ModelCenterCardActions, TestFeedbackBanner } from '../EngineTestSections';
 import type { TestFeedbackState } from '../engineTestHelpers';
 import { VoiceProfileEditorModal } from './VoiceProfileEditorModal';
+import { VoiceTrainingModal } from './VoiceTrainingModal';
 import { TtsAdvancedRuntimeSection } from './TtsAdvancedRuntimeSection';
 import { ManagedPathInput } from '../../common/ManagedPathInput';
 import { PronunciationRulesEditor } from '../../common/PronunciationRulesEditor';
@@ -113,6 +114,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   const { t } = useTranslation();
   const [newProfileName, setNewProfileName] = useState('');
   const [editingProfile, setEditingProfile] = useState<VoiceProfile | null>(null);
+  const [showTrainingModal, setShowTrainingModal] = useState(false);
   const {
     isPlaying: isPlayingRef,
     isTranscribing: isTranscribingSample,
@@ -1082,6 +1084,14 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                 <Plus size={12} />
                 <span>{t('settings.ttsAddVoiceProfile')}</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setShowTrainingModal(true)}
+                className="btn-secondary inline-flex items-center gap-1 text-xs !px-3 !py-0 shrink-0"
+              >
+                <Sparkles size={12} />
+                <span>{t('voiceTraining.openWizardBtn')}</span>
+              </button>
             </div>
           }
         />
@@ -1328,6 +1338,20 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
           }
           onSave={handleSaveEditedProfile}
           onClose={() => setEditingProfile(null)}
+        />
+      )}
+
+      {showTrainingModal && (
+        <VoiceTrainingModal
+          onClose={() => setShowTrainingModal(false)}
+          onProfileActivated={(profile) => {
+            const exists = voiceProfiles.some((p) => p.id === profile.id);
+            const nextProfiles = exists
+              ? voiceProfiles.map((p) => (p.id === profile.id ? profile : p))
+              : [...voiceProfiles, profile];
+            applyTtsPatch({ voice_profiles: nextProfiles });
+            setShowTrainingModal(false);
+          }}
         />
       )}
     </div>

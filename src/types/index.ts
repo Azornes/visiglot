@@ -482,6 +482,8 @@ export interface VoiceProfile {
   consent_granted_at?: string;
   consent_notes?: string;
   is_ai_generated?: boolean;
+  lora_path?: string;
+  lora_scale?: number | null;
 }
 
 export interface TtsSynthesisOptions {
@@ -514,6 +516,8 @@ export interface TtsSynthesisOptions {
   seed?: number | null;
   cpuExpertLayers?: number | null;
   languageCode?: string | null;
+  loraPath?: string | null;
+  loraScale?: number | null;
 }
 
 export interface WhisperNeighborText {
@@ -2021,6 +2025,132 @@ export interface AppUpdateInfo {
   progress?: number | null;
   channel?: string;
   important?: boolean;
+}
+
+export interface VoiceTrainingDatasetConfig {
+  inputDir: string;
+  outputDir: string;
+  referenceAudioPath?: string | null;
+  targetModel: string;
+  runMeSeparation: boolean;
+  runDenoiseLowSnr: boolean;
+  runSpeakerFilter: boolean;
+  speakerSimilarityThreshold: number;
+  minClipSec: number;
+  maxClipSec: number;
+  paddingMs: number;
+  valRatio: number;
+  language?: string | null;
+  asrModel: string;
+  speakerModel: string;
+  stripBracketTags: boolean;
+}
+
+export interface VoiceTrainingDatasetReport {
+  outputDir: string;
+  trainJsonlPath: string;
+  valJsonlPath: string;
+  manifestPath: string;
+  targetSampleRate: number;
+  sourceFilesScanned: number;
+  candidateSegments: number;
+  keptClips: number;
+  trainClips: number;
+  valClips: number;
+  totalDurationSec: number;
+  rejectedDuration: number;
+  rejectedClipping: number;
+  rejectedSpeakerSim: number;
+  rejectedAsrRate: number;
+  rejectedEmptyText: number;
+  warnings: string[];
+}
+
+export type VoiceTrainingPreset = 'balanced' | 'expressive' | 'low_vram';
+
+export interface VoiceTrainingConfig {
+  runName: string;
+  datasetDir: string;
+  outputDir: string;
+  baseModelPath?: string | null;
+  preset: VoiceTrainingPreset;
+  epochs: number;
+  learningRate: number;
+  loraRank: number;
+  loraAlpha: number;
+  batchSize: number;
+  gradAccumSteps: number;
+  validInterval: number;
+  saveInterval: number;
+  defaultLoraScale: number;
+  voiceRightsConfirmed: boolean;
+  trainScriptPath?: string | null;
+}
+
+export interface VoiceTrainingEnvStatus {
+  uvAvailable: boolean;
+  uvPath?: string | null;
+  sidecarDir: string;
+  pyprojectExists: boolean;
+  venvReady: boolean;
+  audiocppInstalled: boolean;
+  targetSampleRate: number;
+}
+
+export interface VoiceTrainingStatus {
+  state: string;
+  runName?: string | null;
+  outputDir?: string | null;
+  yamlPath?: string | null;
+  step?: number | null;
+  totalSteps?: number | null;
+  epoch?: number | null;
+  loss?: number | null;
+  diffLoss?: number | null;
+  valLoss?: number | null;
+  logTail: string[];
+  lastError?: string | null;
+  exitCode?: number | null;
+}
+
+export interface VoiceTrainingQaSample {
+  expectedText: string;
+  transcribedText: string;
+  durationSec: number;
+  speakerSimilarity: number;
+  acousticScore?: number | null;
+}
+
+export interface VoiceTrainingQaCandidateInput {
+  id: string;
+  loraPath: string;
+  loraScale: number;
+  samples: VoiceTrainingQaSample[];
+  baseAcousticScore?: number | null;
+}
+
+export interface VoiceTrainingQaCandidateScore {
+  id: string;
+  loraPath: string;
+  loraScale: number;
+  werClip: number;
+  werTail: number;
+  completionRate: number;
+  avgSpeakerSimilarity: number;
+  avgAcousticScore?: number | null;
+  compositeScore: number;
+  passedHardGate: boolean;
+  gateReasons: string[];
+}
+
+export interface ActivateLoraProfileRequest {
+  name: string;
+  loraPath: string;
+  loraScale: number;
+  model?: string | null;
+  referenceAudioPath?: string | null;
+  referenceText?: string | null;
+  stylePrompt?: string | null;
 }
 
 

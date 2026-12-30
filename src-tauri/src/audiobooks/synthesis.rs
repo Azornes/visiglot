@@ -590,6 +590,8 @@ pub(crate) async fn generate_segment_audio(
         torch_compile: opts.torch_compile,
         language_code: opts.language_code.clone(),
         extra_references: opts.extra_references.clone(),
+        lora_path: None,
+        lora_scale: None,
     };
 
     let tts_manager = TtsManager::new(settings_manager.clone())

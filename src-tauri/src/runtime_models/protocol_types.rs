@@ -60,6 +60,10 @@ pub struct TtsSynthesisOptions {
     pub cpu_expert_layers: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lora_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lora_scale: Option<f32>,
 }
 
 #[derive(Debug, Clone, Serialize)]

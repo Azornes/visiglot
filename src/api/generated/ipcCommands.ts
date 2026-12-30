@@ -2,6 +2,7 @@
 // Run `npm run generate:ipc` after adding, removing, or renaming Tauri commands.
 import { invoke } from '@tauri-apps/api/core';
 import type {
+  ActivateLoraProfileRequest,
   AppSettings,
   AppUpdateInfo,
   AppUpdateState,
@@ -85,15 +86,24 @@ import type {
   TranscribeDeviceInfo,
   TtsSynthesisOptions,
   TurnDetectionResult,
+  VoiceProfile,
   WaveformPeaksResult,
   WebSessionStatus,
   WhisperVerifyRequest,
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 194 as const;
+export const IPC_COMMAND_COUNT = 202 as const;
 
 export interface IpcCommandMap {
+  voice_training_get_env_status: { args: Record<string, never>; return: unknown };
+  voice_training_prepare_dataset: { args: { config: unknown }; return: unknown };
+  voice_training_build_voxcpm_yaml: { args: { config: unknown }; return: string };
+  voice_training_start: { args: { config: unknown }; return: unknown };
+  voice_training_stop: { args: Record<string, never>; return: boolean };
+  voice_training_get_status: { args: Record<string, never>; return: unknown };
+  voice_training_score_qa: { args: { candidates: unknown[] }; return: unknown[] };
+  voice_training_activate_profile: { args: { request: ActivateLoraProfileRequest }; return: VoiceProfile };
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
   probe_roi_change: { args: { x1: number; y1: number; x2: number; y2: number }; return: RoiWatchEvaluation };
   reset_roi_watch_state: { args: Record<string, never>; return: void };
@@ -295,6 +305,14 @@ export type IpcCommandArgs<K extends IpcCommandName> = IpcCommandMap[K]['args'];
 export type IpcCommandReturn<K extends IpcCommandName> = IpcCommandMap[K]['return'];
 
 export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
+  'voice_training_get_env_status',
+  'voice_training_prepare_dataset',
+  'voice_training_build_voxcpm_yaml',
+  'voice_training_start',
+  'voice_training_stop',
+  'voice_training_get_status',
+  'voice_training_score_qa',
+  'voice_training_activate_profile',
   'start_interactive_snipping',
   'probe_roi_change',
   'reset_roi_watch_state',
