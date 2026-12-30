@@ -60,6 +60,7 @@
  *   - overlay-inspector-and-snapshot-upload
  *   - language-presets-and-rtl-new-modals
  *   - model-center-folders-checks-and-audiobook-import
+ *   - subtitles-dual-export-manual-and-tm-crud
  *
  * Usage:
  *   npm run test:e2e
@@ -126,6 +127,7 @@ import { spec as settingsGlossaryCleanupFileImportSpec } from './e2e/specs/setti
 import { spec as overlayInspectorAndSnapshotUploadSpec } from './e2e/specs/overlay-inspector-and-snapshot-upload.mjs';
 import { spec as languagePresetsAndRtlNewModalsSpec } from './e2e/specs/language-presets-and-rtl-new-modals.mjs';
 import { spec as modelCenterFoldersChecksAndAudiobookImportSpec } from './e2e/specs/model-center-folders-checks-and-audiobook-import.mjs';
+import { spec as subtitlesDualExportManualAndTmCrudSpec } from './e2e/specs/subtitles-dual-export-manual-and-tm-crud.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -215,6 +217,7 @@ async function main() {
     overlayInspectorAndSnapshotUploadSpec,
     languagePresetsAndRtlNewModalsSpec,
     modelCenterFoldersChecksAndAudiobookImportSpec,
+    subtitlesDualExportManualAndTmCrudSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

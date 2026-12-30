@@ -295,7 +295,7 @@ export const TranslationMemoryManagerSection: React.FC = () => {
               </span>
             </div>
           ) : (
-            <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+            <div className="space-y-1.5 max-h-72 overflow-y-auto pe-1">
               {filteredEntries.slice(0, visibleLimit).map((entry) => {
                 const isEditing = editingKey === entry.key;
                 return (
