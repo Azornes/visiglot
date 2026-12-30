@@ -73,6 +73,9 @@ pub struct AudioCppServer {
     device_id: Option<i32>,
     max_loaded_models: Option<u32>,
     idle_unload_ms: Option<u64>,
+    active_lora_family: Option<String>,
+    active_lora_path: Option<String>,
+    active_lora_scale: Option<f32>,
     telemetry: AudioCppTelemetry,
 }
 
@@ -166,17 +169,28 @@ impl AudioCppServer {
         drama_model: Option<&str>,
         device_id: Option<i32>,
     ) -> Result<u16, String> {
-        let (port, _cold) =
-            self.ensure_started_with_status(backend, cpu_expert_layers, drama_model, device_id)?;
+        let (port, _cold) = self.ensure_started_with_status(
+            backend,
+            cpu_expert_layers,
+            drama_model,
+            device_id,
+            None,
+            None,
+            None,
+        )?;
         Ok(port)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn ensure_started_with_status(
         &mut self,
         backend: Option<&str>,
         cpu_expert_layers: Option<u32>,
         drama_model: Option<&str>,
         device_id: Option<i32>,
+        lora_family: Option<&str>,
+        lora_path: Option<&str>,
+        lora_scale: Option<f32>,
     ) -> Result<(u16, bool), String> {
         let requested_backend = backend.unwrap_or("cuda");
         let requested_expert_layers = cpu_expert_layers.map(|v| v.min(40));
@@ -185,6 +199,20 @@ impl AudioCppServer {
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
         let requested_device = device_id.filter(|d| *d >= 0);
+        let requested_lora_path = lora_path
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let requested_lora_family = requested_lora_path
+            .as_ref()
+            .and_then(|_| lora_family.map(str::trim).filter(|s| !s.is_empty()))
+            .map(ToOwned::to_owned);
+        let requested_lora_scale = requested_lora_path
+            .as_ref()
+            .and_then(|_| lora_scale.filter(|v| v.is_finite() && *v > 0.0));
+        let lora_changed = requested_lora_path != self.active_lora_path
+            || requested_lora_family != self.active_lora_family
+            || requested_lora_scale != self.active_lora_scale;
 
         if let Some(proc) = self.active_process.as_mut()
             && let Ok(None) = proc.child.try_wait()
@@ -193,6 +221,7 @@ impl AudioCppServer {
                 || self.cpu_expert_layers == requested_expert_layers)
             && (requested_drama_model.is_none() || self.drama_model == requested_drama_model)
             && (requested_device.is_none() || self.device_id == requested_device)
+            && !lora_changed
         {
             return Ok((proc.port, false));
         }
@@ -228,6 +257,9 @@ impl AudioCppServer {
             device_id: effective_device,
             max_loaded_models: self.max_loaded_models,
             idle_unload_ms: self.idle_unload_ms,
+            lora_family: requested_lora_family.as_deref(),
+            lora_path: requested_lora_path.as_deref(),
+            lora_scale: requested_lora_scale,
             telemetry: Some(self.telemetry.clone()),
         })?;
 
@@ -244,6 +276,9 @@ impl AudioCppServer {
         if requested_device.is_some() {
             self.device_id = requested_device;
         }
+        self.active_lora_family = requested_lora_family;
+        self.active_lora_path = requested_lora_path;
+        self.active_lora_scale = requested_lora_scale;
 
         Ok((port, true))
     }
@@ -255,11 +290,19 @@ impl AudioCppServer {
         speech_options: &AudioCppSpeechOptions<'_>,
         runtime: AudioCppRuntimeOverrides<'_>,
     ) -> Result<(Vec<u8>, u32), String> {
+        let lora_path = speech_options
+            .lora_path
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let lora_family = lora_path.map(|_| client::lora_option_prefix(model_id));
         let (port, was_cold_start) = self.ensure_started_with_status(
             runtime.backend_override,
             runtime.cpu_expert_layers,
             runtime.drama_model_override,
             runtime.device_id,
+            lora_family,
+            lora_path,
+            speech_options.lora_scale,
         )?;
         let client = AudioCppClient::new(port);
 

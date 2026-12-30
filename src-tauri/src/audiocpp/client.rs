@@ -60,7 +60,7 @@ pub struct AudioCppSpeechOptions<'a> {
     pub lora_scale: Option<f32>,
 }
 
-fn lora_option_prefix(model_id: &str) -> &'static str {
+pub(crate) fn lora_option_prefix(model_id: &str) -> &'static str {
     let lower = model_id.to_ascii_lowercase();
     if lower.contains("qwen3") {
         "qwen3_tts"

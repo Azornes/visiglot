@@ -763,6 +763,8 @@ mod tests {
             reference_audio_path: None,
             reference_text: None,
             style_prompt: None,
+            lora_path: None,
+            lora_scale: None,
             pause_after_ms: 200,
             audio_file: Some(path.to_string_lossy().to_string()),
             audio_duration: Some(0.6),

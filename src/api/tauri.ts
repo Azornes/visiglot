@@ -5,12 +5,16 @@ import type {
   AppSettings,
   ActivateLoraProfileRequest,
   VoiceProfile,
+  VoiceTrainingClipMeta,
   VoiceTrainingConfig,
+  VoiceTrainingCudaProbeResult,
   VoiceTrainingDatasetConfig,
   VoiceTrainingDatasetReport,
   VoiceTrainingEnvStatus,
   VoiceTrainingQaCandidateInput,
   VoiceTrainingQaCandidateScore,
+  VoiceTrainingQaSweepCandidateResult,
+  VoiceTrainingQaSweepRequest,
   VoiceTrainingStatus,
   ChunkTranslationResponse,
   DictationHotkeyActionEvent,
@@ -1497,12 +1501,40 @@ export const api = {
     return (await invokeTyped('voice_training_get_env_status')) as VoiceTrainingEnvStatus;
   },
 
+  async voiceTrainingInstallEnv(): Promise<VoiceTrainingCudaProbeResult> {
+    return (await invokeTyped('voice_training_install_env')) as VoiceTrainingCudaProbeResult;
+  },
+
+  async voiceTrainingProbeCuda(): Promise<VoiceTrainingCudaProbeResult> {
+    return (await invokeTyped('voice_training_probe_cuda')) as VoiceTrainingCudaProbeResult;
+  },
+
   async voiceTrainingPrepareDataset(
     config: VoiceTrainingDatasetConfig
   ): Promise<VoiceTrainingDatasetReport> {
     return (await invokeTyped('voice_training_prepare_dataset', {
       config,
     })) as VoiceTrainingDatasetReport;
+  },
+
+  async voiceTrainingCancelDataset(): Promise<void> {
+    await invokeTyped('voice_training_cancel_dataset');
+  },
+
+  async voiceTrainingListDatasetClips(datasetDir: string): Promise<VoiceTrainingClipMeta[]> {
+    return (await invokeTyped('voice_training_list_dataset_clips', {
+      datasetDir,
+    })) as VoiceTrainingClipMeta[];
+  },
+
+  async voiceTrainingDeleteDatasetClip(
+    datasetDir: string,
+    clipPath: string
+  ): Promise<VoiceTrainingClipMeta[]> {
+    return (await invokeTyped('voice_training_delete_dataset_clip', {
+      datasetDir,
+      clipPath,
+    })) as VoiceTrainingClipMeta[];
   },
 
   async voiceTrainingBuildVoxcpmYaml(config: VoiceTrainingConfig): Promise<string> {
@@ -1527,6 +1559,14 @@ export const api = {
     return (await invokeTyped('voice_training_score_qa', {
       candidates,
     })) as VoiceTrainingQaCandidateScore[];
+  },
+
+  async voiceTrainingRunQaSweep(
+    request: VoiceTrainingQaSweepRequest
+  ): Promise<VoiceTrainingQaSweepCandidateResult[]> {
+    return (await invokeTyped('voice_training_run_qa_sweep', {
+      request,
+    })) as VoiceTrainingQaSweepCandidateResult[];
   },
 
   async voiceTrainingActivateProfile(

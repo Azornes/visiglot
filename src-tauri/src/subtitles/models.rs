@@ -76,6 +76,10 @@ pub struct SubtitleEntry {
     #[serde(default)]
     pub style_prompt: Option<String>,
     #[serde(default)]
+    pub lora_path: Option<String>,
+    #[serde(default)]
+    pub lora_scale: Option<f32>,
+    #[serde(default)]
     pub audio_file: Option<String>,
     #[serde(default)]
     pub batch_audio_file: Option<String>,
@@ -180,6 +184,8 @@ impl SubtitleEntry {
             reference_audio_path: None,
             reference_text: None,
             style_prompt: None,
+            lora_path: None,
+            lora_scale: None,
             audio_file: None,
             batch_audio_file: None,
             audio_duration: None,
@@ -330,6 +336,10 @@ pub struct DubbingTtsOptions {
     pub language_code: Option<String>,
     #[serde(default)]
     pub extra_references: Option<Vec<crate::runtime_models::FishReferenceInput>>,
+    #[serde(default)]
+    pub lora_path: Option<String>,
+    #[serde(default)]
+    pub lora_scale: Option<f32>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

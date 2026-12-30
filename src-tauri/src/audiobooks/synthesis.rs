@@ -550,6 +550,50 @@ pub(crate) async fn generate_segment_audio(
     let take_temperature = opts.temperature;
     let take_style_prompt = effective_style_prompt.clone();
 
+    let matched_profile = app_settings.tts.voice_profiles.iter().find(|p| {
+        if let Some(pid) = segment
+            .voice_profile_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            && p.id == pid
+        {
+            return true;
+        }
+        if let Some(vname) = segment
+            .voice_name
+            .as_deref()
+            .or(request.voice.as_deref())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            && (p.name.eq_ignore_ascii_case(vname) || p.voice_name.eq_ignore_ascii_case(vname))
+        {
+            return true;
+        }
+        false
+    });
+    let effective_lora_path = segment
+        .lora_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            matched_profile
+                .map(|p| p.lora_path.trim())
+                .filter(|s| !s.is_empty())
+        })
+        .or_else(|| {
+            opts.lora_path
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+        .map(ToOwned::to_owned);
+    let effective_lora_scale = segment
+        .lora_scale
+        .or_else(|| matched_profile.and_then(|p| p.lora_scale))
+        .or(opts.lora_scale);
+
     let synthesis_opts = TtsSynthesisOptions {
         language: target_language.clone(),
         reference_audio_path: effective_ref_audio,
@@ -590,8 +634,8 @@ pub(crate) async fn generate_segment_audio(
         torch_compile: opts.torch_compile,
         language_code: opts.language_code.clone(),
         extra_references: opts.extra_references.clone(),
-        lora_path: None,
-        lora_scale: None,
+        lora_path: effective_lora_path,
+        lora_scale: effective_lora_scale,
     };
 
     let tts_manager = TtsManager::new(settings_manager.clone())

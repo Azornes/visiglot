@@ -5266,6 +5266,17 @@
     "profileLoraDialogTitle": "Wybierz plik adaptera LoRA",
     "profileLoraScaleLabel": "Skala LoRA",
     "activateBtn": "Aktywuj profil głosu",
-    "profileActivated": "Aktywowano profil głosu LoRA: {{name}}."
+    "profileActivated": "Aktywowano profil głosu LoRA: {{name}}.",
+    "languageLabel": "Język datasetu",
+    "loadClipsBtn": "Przeglądaj klipy",
+    "scriptReady": "Skrypt treningowy: gotowy",
+    "scriptMissing": "Brak skryptu treningowego",
+    "installEnvBtn": "Zainstaluj środowisko",
+    "probeCudaBtn": "Sprawdź CUDA",
+    "installDoneCuda": "Środowisko gotowe — {{gpu}} ({{vram}} GB VRAM), preset: {{preset}}.",
+    "installDoneNoCuda": "Środowisko zainstalowane (nie wykryto CUDA — rozważ GPU w chmurze).",
+    "qaSweepTitle": "Automatyczne QA (checkpointy × lora_scale)",
+    "runQaSweepBtn": "Uruchom QA Sweep",
+    "playClipBtn": "Odtwórz klip"
   }
 }

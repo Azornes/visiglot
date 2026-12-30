@@ -45,6 +45,8 @@ pub struct DatasetPrepConfig {
     pub speaker_model: String,
     #[serde(default = "default_strip_brackets")]
     pub strip_bracket_tags: bool,
+    #[serde(default)]
+    pub commercial_safe_mode: Option<bool>,
 }
 
 fn default_target_model() -> String {
@@ -96,6 +98,18 @@ pub struct DatasetClipMeta {
     pub snr_db: f32,
     pub speaker_similarity: Option<f32>,
     pub split: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatasetProgressEvent {
+    pub stage: String,
+    pub file_index: usize,
+    pub total_files: usize,
+    pub kept_clips: usize,
+    pub candidate_segments: usize,
+    pub percent: f32,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -206,9 +220,33 @@ pub struct TrainingEnvStatus {
     pub uv_path: Option<String>,
     pub sidecar_dir: String,
     pub pyproject_exists: bool,
+    pub script_exists: bool,
+    pub script_path: String,
     pub venv_ready: bool,
     pub audiocpp_installed: bool,
     pub target_sample_rate: u32,
+    pub cuda_available: Option<bool>,
+    pub gpu_name: Option<String>,
+    pub gpu_vram_mb: Option<u64>,
+    pub recommended_preset: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CudaProbeResult {
+    pub cuda_available: bool,
+    pub gpu_name: Option<String>,
+    pub gpu_vram_mb: Option<u64>,
+    pub recommended_preset: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupProgressEvent {
+    pub stage: String,
+    pub percent: f32,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -277,6 +315,47 @@ pub struct QaCandidateScore {
     pub composite_score: f32,
     pub passed_hard_gate: bool,
     pub gate_reasons: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QaSweepRequest {
+    pub output_dir: String,
+    #[serde(default = "default_qa_model")]
+    pub model_id: String,
+    #[serde(default)]
+    pub language: Option<String>,
+    #[serde(default)]
+    pub reference_audio_path: Option<String>,
+    #[serde(default)]
+    pub reference_text: Option<String>,
+    #[serde(default = "default_qa_scales")]
+    pub lora_scales: Vec<f32>,
+    #[serde(default = "default_asr_model")]
+    pub asr_model: String,
+    #[serde(default = "default_speaker_model")]
+    pub speaker_model: String,
+    #[serde(default)]
+    pub test_sentences: Vec<String>,
+    #[serde(default)]
+    pub max_adapters: Option<usize>,
+}
+
+fn default_qa_model() -> String {
+    "voxcpm".to_string()
+}
+
+fn default_qa_scales() -> Vec<f32> {
+    vec![0.5, 0.75, 1.0]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QaSweepCandidateResult {
+    pub score: QaCandidateScore,
+    pub preview_audio_path: Option<String>,
+    pub preview_audio_base64: Option<String>,
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

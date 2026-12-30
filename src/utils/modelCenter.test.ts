@@ -298,4 +298,11 @@ test('modelCenter — classifyModelLicense and commercial-safe filtering work ac
   assert.equal(kugelLic?.tier, 'commercial-safe');
   const dramaLic = resolveActiveTtsLicenseInfo('audiocpp', '', catalog);
   assert.equal(dramaLic?.tier, 'conditional');
+
+  const sidonLic = resolveActiveTtsLicenseInfo('audiocpp', 'dialogue-sidon2', catalog);
+  assert.equal(sidonLic?.tier, 'non-commercial');
+  assert.equal(sidonLic?.license, 'CC-BY-NC-4.0');
+  const roformerLic = resolveActiveTtsLicenseInfo('audiocpp', 'bs-roformer-ep368', catalog);
+  assert.equal(roformerLic?.tier, 'conditional');
+  assert.equal(isCommercialSafeLicense(roformerLic?.license), false);
 });

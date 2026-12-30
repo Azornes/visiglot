@@ -3321,7 +3321,7 @@
         "group": "audio.cpp separation",
         "description": "Two-speaker dialogue separation and restoration with 24 kHz output via audio.cpp v0.9.9 (sep task). Non-commercial CC-BY-NC-4.0 weights; use MossFormer2 SS 16K for commercial-safe pipelines.",
         "recommended": false,
-        "license": "other",
+        "license": "CC-BY-NC-4.0",
         "estimatedSizeBytes": 625021280,
         "estimatedVramGb": 2,
         "cudaRecommended": true,

@@ -352,6 +352,17 @@ impl TtsManager {
         if opts.top_k.is_none() {
             opts.top_k = Some(tts_cfg.top_k);
         }
+        if opts
+            .lora_path
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
+            && !tts_cfg.lora_path.trim().is_empty()
+        {
+            opts.lora_path = Some(tts_cfg.lora_path.trim().to_string());
+        }
+        if opts.lora_scale.is_none() {
+            opts.lora_scale = tts_cfg.lora_scale;
+        }
         if opts.torch_compile.is_none() && tts_cfg.use_torch_compile {
             opts.torch_compile = Some(true);
         }

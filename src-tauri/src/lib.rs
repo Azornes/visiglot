@@ -1100,12 +1100,18 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::voice_training_get_env_status,
+            commands::voice_training_install_env,
+            commands::voice_training_probe_cuda,
             commands::voice_training_prepare_dataset,
+            commands::voice_training_cancel_dataset,
+            commands::voice_training_list_dataset_clips,
+            commands::voice_training_delete_dataset_clip,
             commands::voice_training_build_voxcpm_yaml,
             commands::voice_training_start,
             commands::voice_training_stop,
             commands::voice_training_get_status,
             commands::voice_training_score_qa,
+            commands::voice_training_run_qa_sweep,
             commands::voice_training_activate_profile,
             commands::start_interactive_snipping,
             commands::probe_roi_change,

@@ -672,6 +672,8 @@ export interface TtsSettings {
   trim_audio_silence?: boolean;
   defer_postprocess?: boolean;
   remote_generation_concurrency?: number;
+  lora_path?: string;
+  lora_scale?: number | null;
 }
 
 export interface TtsAudioResult {
@@ -910,6 +912,8 @@ export interface SubtitleEntry {
   reference_audio_path?: string | null;
   reference_text?: string | null;
   style_prompt?: string | null;
+  lora_path?: string | null;
+  lora_scale?: number | null;
   audio_file?: string | null;
   batch_audio_file?: string | null;
   audio_duration?: number | null;
@@ -1726,6 +1730,8 @@ export interface AudiobookSegment {
   referenceAudioPath?: string | null;
   referenceText?: string | null;
   stylePrompt?: string | null;
+  loraPath?: string | null;
+  loraScale?: number | null;
   pauseAfterMs: number;
   audioFile?: string | null;
   audioDuration?: number | null;
@@ -2044,6 +2050,51 @@ export interface VoiceTrainingDatasetConfig {
   asrModel: string;
   speakerModel: string;
   stripBracketTags: boolean;
+  commercialSafeMode?: boolean | null;
+}
+
+export interface VoiceTrainingClipMeta {
+  path: string;
+  text: string;
+  durationSec: number;
+  snrDb: number;
+  speakerSimilarity?: number | null;
+  split: string;
+}
+
+export interface VoiceTrainingDatasetProgressEvent {
+  stage: string;
+  fileIndex: number;
+  totalFiles: number;
+  keptClips: number;
+  candidateSegments: number;
+  percent: number;
+  message: string;
+}
+
+export interface VoiceTrainingSetupProgressEvent {
+  stage: string;
+  percent: number;
+  message: string;
+}
+
+export interface VoiceTrainingProgressEvent {
+  state: string;
+  step?: number | null;
+  totalSteps?: number | null;
+  epoch?: number | null;
+  loss?: number | null;
+  diffLoss?: number | null;
+  valLoss?: number | null;
+  message: string;
+}
+
+export interface VoiceTrainingCudaProbeResult {
+  cudaAvailable: boolean;
+  gpuName?: string | null;
+  gpuVramMb?: number | null;
+  recommendedPreset: string;
+  error?: string | null;
 }
 
 export interface VoiceTrainingDatasetReport {
@@ -2092,9 +2143,15 @@ export interface VoiceTrainingEnvStatus {
   uvPath?: string | null;
   sidecarDir: string;
   pyprojectExists: boolean;
+  scriptExists: boolean;
+  scriptPath: string;
   venvReady: boolean;
   audiocppInstalled: boolean;
   targetSampleRate: number;
+  cudaAvailable?: boolean | null;
+  gpuName?: string | null;
+  gpuVramMb?: number | null;
+  recommendedPreset?: string | null;
 }
 
 export interface VoiceTrainingStatus {
@@ -2141,6 +2198,26 @@ export interface VoiceTrainingQaCandidateScore {
   compositeScore: number;
   passedHardGate: boolean;
   gateReasons: string[];
+}
+
+export interface VoiceTrainingQaSweepRequest {
+  outputDir: string;
+  modelId?: string;
+  language?: string | null;
+  referenceAudioPath?: string | null;
+  referenceText?: string | null;
+  loraScales?: number[];
+  asrModel?: string;
+  speakerModel?: string;
+  testSentences?: string[];
+  maxAdapters?: number | null;
+}
+
+export interface VoiceTrainingQaSweepCandidateResult {
+  score: VoiceTrainingQaCandidateScore;
+  previewAudioPath?: string | null;
+  previewAudioBase64?: string | null;
+  warnings: string[];
 }
 
 export interface ActivateLoraProfileRequest {

@@ -92,6 +92,10 @@ pub struct AudiobookSegment {
     pub reference_text: Option<String>,
     #[serde(default)]
     pub style_prompt: Option<String>,
+    #[serde(default)]
+    pub lora_path: Option<String>,
+    #[serde(default)]
+    pub lora_scale: Option<f32>,
     #[serde(default = "default_segment_pause")]
     pub pause_after_ms: u32,
     #[serde(default)]

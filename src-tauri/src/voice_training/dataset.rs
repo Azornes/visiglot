@@ -1,16 +1,14 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use serde_json::json;
 
-use crate::{
-    audiocpp::AudioCppState,
-    speech::transcribe_worker::decode_wav_to_mono_at_rate,
-};
+use crate::{audiocpp::AudioCppState, speech::transcribe_worker::decode_wav_to_mono_at_rate};
 
-use super::{DatasetClipMeta, DatasetPrepConfig, DatasetPrepReport};
+use super::{DatasetClipMeta, DatasetPrepConfig, DatasetPrepReport, DatasetProgressEvent};
 
 const SUPPORTED_EXTENSIONS: &[&str] = &["wav", "flac", "mp3", "ogg", "m4a", "opus"];
 const CLIPPING_ABS_THRESHOLD: f32 = 0.99;
@@ -19,6 +17,19 @@ const TARGET_DBFS: f32 = -20.0;
 const GAIN_CAP_DB: f32 = 3.0;
 const MIN_CHARS_PER_SEC: f32 = 4.0;
 const MAX_CHARS_PER_SEC: f32 = 28.0;
+
+const BLOCKED_COMMERCIAL_MODELS: &[&str] = &[
+    "dialogue-sidon2",
+    "bs-roformer-ep368",
+    "mel-band-roformer",
+];
+
+/// Returns `true` when the given `audio.cpp` model ID is restricted or unverified for
+/// commercial redistribution (e.g. CC-BY-NC-4.0 `dialogue-sidon2`, unverified `bs-roformer-ep368`).
+pub fn is_model_blocked_in_commercial_mode(model_id: &str) -> bool {
+    let lower = model_id.trim().to_ascii_lowercase();
+    BLOCKED_COMMERCIAL_MODELS.iter().any(|b| lower == *b)
+}
 
 /// Returns the mandatory AudioVAE encoder sample rate for the given target model.
 /// VoxCPM 2 encodes via 16 kHz AudioVAE even though its decoder outputs 48 kHz.
@@ -259,6 +270,22 @@ fn encode_mono_pcm16_wav(samples: &[f32], sample_rate: u32) -> Result<Vec<u8>, S
     Ok(cursor.into_inner())
 }
 
+fn collect_audio_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_audio_files(&path, out);
+        } else if let Some(ext) = path.extension().and_then(|e| e.to_str())
+            && SUPPORTED_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
+        {
+            out.push(path);
+        }
+    }
+}
+
 fn read_audio_mono_f32(path: &Path, target_sr: u32) -> Result<Vec<f32>, String> {
     let raw = fs::read(path).map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
     if path
@@ -313,24 +340,7 @@ fn read_audio_mono_f32(path: &Path, target_sr: u32) -> Result<Vec<f32>, String> 
     let wav_bytes =
         fs::read(&tmp_wav).map_err(|e| format!("Failed reading temp decoded WAV: {e}"))?;
     let _ = fs::remove_file(&tmp_wav);
-    let pcm = decode_wav_to_mono_at_rate(&wav_bytes, target_sr)?;
-    Ok(pcm)
-}
-
-fn collect_audio_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_audio_files(&path, out);
-        } else if let Some(ext) = path.extension().and_then(|e| e.to_str())
-            && SUPPORTED_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
-        {
-            out.push(path);
-        }
-    }
+    decode_wav_to_mono_at_rate(&wav_bytes, target_sr)
 }
 
 fn write_jsonl(path: &Path, clips: &[DatasetClipMeta]) -> Result<(), String> {
@@ -347,10 +357,106 @@ fn write_jsonl(path: &Path, clips: &[DatasetClipMeta]) -> Result<(), String> {
     fs::write(path, content).map_err(|e| format!("Failed writing {}: {e}", path.display()))
 }
 
-pub fn prepare_dataset(
+fn write_manifest_and_splits(
+    output_dir: &Path,
+    report: &mut DatasetPrepReport,
+    clips: &[DatasetClipMeta],
+) -> Result<(), String> {
+    let train_clips: Vec<DatasetClipMeta> =
+        clips.iter().filter(|c| c.split == "train").cloned().collect();
+    let val_clips: Vec<DatasetClipMeta> =
+        clips.iter().filter(|c| c.split == "val").cloned().collect();
+    report.kept_clips = clips.len();
+    report.train_clips = train_clips.len();
+    report.val_clips = val_clips.len();
+    report.total_duration_sec = clips.iter().map(|c| c.duration_sec).sum();
+
+    write_jsonl(&output_dir.join("train.jsonl"), &train_clips)?;
+    write_jsonl(&output_dir.join("val.jsonl"), &val_clips)?;
+
+    let manifest = json!({
+        "report": &report,
+        "clips": clips,
+    });
+    fs::write(
+        output_dir.join("manifest.json"),
+        serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| format!("Failed writing manifest.json: {e}"))
+}
+
+pub fn list_dataset_clips(dataset_dir: &str) -> Result<Vec<DatasetClipMeta>, String> {
+    let manifest_path = Path::new(dataset_dir.trim()).join("manifest.json");
+    if !manifest_path.is_file() {
+        return Ok(Vec::new());
+    }
+    let raw = fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("Failed reading manifest.json: {e}"))?;
+    let val: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("Failed parsing manifest.json: {e}"))?;
+    let clips_val = val.get("clips").cloned().unwrap_or_else(|| json!([]));
+    serde_json::from_value(clips_val).map_err(|e| format!("Invalid clips in manifest.json: {e}"))
+}
+
+pub fn delete_dataset_clip(
+    dataset_dir: &str,
+    clip_path: &str,
+) -> Result<Vec<DatasetClipMeta>, String> {
+    let root = Path::new(dataset_dir.trim());
+    let manifest_path = root.join("manifest.json");
+    let raw = fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("Failed reading manifest.json: {e}"))?;
+    let mut val: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("Failed parsing manifest.json: {e}"))?;
+    let mut report: DatasetPrepReport = val
+        .get("report")
+        .cloned()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let clips: Vec<DatasetClipMeta> = val
+        .get("clips")
+        .cloned()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+
+    let target_norm = Path::new(clip_path.trim());
+    // Safety: only delete audio files located inside `<dataset_dir>/clips`.
+    let clips_dir = root.join("clips");
+    if let (Ok(canon_clips), Ok(canon_target)) =
+        (fs::canonicalize(&clips_dir), fs::canonicalize(target_norm))
+        && canon_target.starts_with(&canon_clips)
+        && canon_target.is_file()
+    {
+        let _ = fs::remove_file(&canon_target);
+    }
+
+    let remaining: Vec<DatasetClipMeta> = clips
+        .into_iter()
+        .filter(|c| c.path != clip_path.trim())
+        .collect();
+    write_manifest_and_splits(root, &mut report, &remaining)?;
+    val["report"] = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+    val["clips"] = serde_json::to_value(&remaining).map_err(|e| e.to_string())?;
+    Ok(remaining)
+}
+
+pub fn prepare_dataset_with_progress<F>(
     cfg: &DatasetPrepConfig,
     audiocpp: &AudioCppState,
-) -> Result<DatasetPrepReport, String> {
+    commercial_safe_mode: bool,
+    cancel_flag: &AtomicBool,
+    on_progress: F,
+) -> Result<DatasetPrepReport, String>
+where
+    F: Fn(DatasetProgressEvent),
+{
+    if commercial_safe_mode && is_model_blocked_in_commercial_mode(&cfg.speaker_model) {
+        return Err(format!(
+            "Speaker model '{}' is blocked in commercial-safe mode.",
+            cfg.speaker_model
+        ));
+    }
+
     let input_dir = PathBuf::from(cfg.input_dir.trim());
     if !input_dir.is_dir() {
         return Err(format!(
@@ -374,15 +480,26 @@ pub fn prepare_dataset(
         ));
     }
 
+    let total_files = source_files.len();
     let mut report = DatasetPrepReport {
         output_dir: output_dir.to_string_lossy().into_owned(),
         train_jsonl_path: output_dir.join("train.jsonl").to_string_lossy().into_owned(),
         val_jsonl_path: output_dir.join("val.jsonl").to_string_lossy().into_owned(),
         manifest_path: output_dir.join("manifest.json").to_string_lossy().into_owned(),
         target_sample_rate: target_sr,
-        source_files_scanned: source_files.len(),
+        source_files_scanned: total_files,
         ..Default::default()
     };
+
+    on_progress(DatasetProgressEvent {
+        stage: "starting".to_string(),
+        file_index: 0,
+        total_files,
+        kept_clips: 0,
+        candidate_segments: 0,
+        percent: 0.0,
+        message: format!("Found {total_files} source audio file(s)."),
+    });
 
     // Optional speaker reference embedding from user-provided clean sample.
     let ref_embedding: Option<Vec<f32>> = if cfg.run_speaker_filter
@@ -407,9 +524,9 @@ pub fn prepare_dataset(
                 }
             },
             Err(err) => {
-                report
-                    .warnings
-                    .push(format!("Could not read reference audio for speaker filter: {err}"));
+                report.warnings.push(format!(
+                    "Could not read reference audio for speaker filter: {err}"
+                ));
                 None
             }
         }
@@ -420,7 +537,26 @@ pub fn prepare_dataset(
     let mut kept: Vec<DatasetClipMeta> = Vec::new();
     let mut clip_idx = 0usize;
 
-    for src_path in &source_files {
+    for (file_idx, src_path) in source_files.iter().enumerate() {
+        if cancel_flag.load(Ordering::SeqCst) {
+            return Err("Dataset preparation cancelled.".to_string());
+        }
+        let pct_base = (file_idx as f32 / total_files.max(1) as f32) * 100.0;
+        on_progress(DatasetProgressEvent {
+            stage: "processing".to_string(),
+            file_index: file_idx + 1,
+            total_files,
+            kept_clips: kept.len(),
+            candidate_segments: report.candidate_segments,
+            percent: pct_base,
+            message: format!(
+                "Processing {} ({}/{})",
+                src_path.file_name().and_then(|n| n.to_str()).unwrap_or("audio"),
+                file_idx + 1,
+                total_files
+            ),
+        });
+
         let raw_samples = match read_audio_mono_f32(src_path, target_sr) {
             Ok(s) => s,
             Err(err) => {
@@ -431,7 +567,7 @@ pub fn prepare_dataset(
             }
         };
 
-        // Optional commercial-safe M&E separation via DBS-TIGER DnR.
+        // Optional commercial-safe M&E separation via DBS-TIGER DnR (Apache-2.0).
         let speech_samples = if cfg.run_me_separation {
             match encode_mono_pcm16_wav(&raw_samples, target_sr).and_then(|wav| {
                 audiocpp
@@ -476,6 +612,9 @@ pub fn prepare_dataset(
         report.candidate_segments += segments.len();
 
         for (start, end) in segments {
+            if cancel_flag.load(Ordering::SeqCst) {
+                return Err("Dataset preparation cancelled.".to_string());
+            }
             let mut seg = speech_samples[start..end].to_vec();
             let duration_sec = seg.len() as f32 / target_sr as f32;
             if duration_sec < cfg.min_clip_sec || duration_sec > cfg.max_clip_sec + 1.0 {
@@ -496,17 +635,17 @@ pub fn prepare_dataset(
             };
 
             // Optional denoise only on low-SNR clips to preserve breath/raspy acting timbre.
-            if cfg.run_denoise_low_snr && snr_db < 14.0 {
-                if let Ok(denoised) = audiocpp
+            if cfg.run_denoise_low_snr
+                && snr_db < 14.0
+                && let Ok(denoised) = audiocpp
                     .lock()
                     .map_err(|_| "audio.cpp mutex poisoned".to_string())?
                     .enhance_audio("mossformer2-se-48k", &wav_bytes, None, None)
-                    && let Ok(mut d_samples) = decode_wav_to_mono_at_rate(&denoised, target_sr)
-                {
-                    normalize_dbfs_capped(&mut d_samples, TARGET_DBFS, GAIN_CAP_DB);
-                    if let Ok(re_wav) = encode_mono_pcm16_wav(&d_samples, target_sr) {
-                        wav_bytes = re_wav;
-                    }
+                && let Ok(mut d_samples) = decode_wav_to_mono_at_rate(&denoised, target_sr)
+            {
+                normalize_dbfs_capped(&mut d_samples, TARGET_DBFS, GAIN_CAP_DB);
+                if let Ok(re_wav) = encode_mono_pcm16_wav(&d_samples, target_sr) {
+                    wav_bytes = re_wav;
                 }
             }
 
@@ -581,7 +720,6 @@ pub fn prepare_dataset(
                 continue;
             }
 
-            report.total_duration_sec += duration_sec;
             kept.push(DatasetClipMeta {
                 path: clip_path.to_string_lossy().into_owned(),
                 text: cleaned,
@@ -593,8 +731,7 @@ pub fn prepare_dataset(
         }
     }
 
-    let (train_count, val_count) = split_train_val(kept.len(), cfg.val_ratio);
-    // Deterministic stride selection so validation covers the full recording timeline.
+    let (_train_count, val_count) = split_train_val(kept.len(), cfg.val_ratio);
     if val_count > 0 {
         let step = (kept.len() as f64 / val_count as f64).max(1.0);
         let mut assigned = 0usize;
@@ -612,27 +749,17 @@ pub fn prepare_dataset(
         }
     }
 
-    let train_clips: Vec<DatasetClipMeta> =
-        kept.iter().filter(|c| c.split == "train").cloned().collect();
-    let val_clips: Vec<DatasetClipMeta> =
-        kept.iter().filter(|c| c.split == "val").cloned().collect();
+    write_manifest_and_splits(&output_dir, &mut report, &kept)?;
 
-    write_jsonl(Path::new(&report.train_jsonl_path), &train_clips)?;
-    write_jsonl(Path::new(&report.val_jsonl_path), &val_clips)?;
-
-    report.kept_clips = kept.len();
-    report.train_clips = train_count;
-    report.val_clips = val_count;
-
-    let manifest = json!({
-        "report": &report,
-        "clips": &kept,
+    on_progress(DatasetProgressEvent {
+        stage: "completed".to_string(),
+        file_index: total_files,
+        total_files,
+        kept_clips: report.kept_clips,
+        candidate_segments: report.candidate_segments,
+        percent: 100.0,
+        message: format!("Done: kept {} clips.", report.kept_clips),
     });
-    fs::write(
-        &report.manifest_path,
-        serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| format!("Failed writing manifest.json: {e}"))?;
 
     Ok(report)
 }
@@ -640,6 +767,14 @@ pub fn prepare_dataset(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blocks_non_commercial_and_unverified_models() {
+        assert!(is_model_blocked_in_commercial_mode("dialogue-sidon2"));
+        assert!(is_model_blocked_in_commercial_mode("bs-roformer-ep368"));
+        assert!(!is_model_blocked_in_commercial_mode("dbs-tiger-dnr"));
+        assert!(!is_model_blocked_in_commercial_mode("redimnet2-plus-lmft"));
+    }
 
     #[test]
     fn enforces_16khz_for_voxcpm2_and_24khz_for_qwen3() {
@@ -662,7 +797,6 @@ mod tests {
         let mut quiet = vec![0.01_f32; 1600];
         normalize_dbfs_capped(&mut quiet, -20.0, 3.0);
         let after_db = 20.0 * rms(&quiet).log10();
-        // Original is -40 dBFS; capped +3 dB must land at -37 dBFS (not -20 dBFS).
         assert!((after_db - (-37.0)).abs() < 0.2, "got {after_db}");
     }
 
@@ -686,5 +820,46 @@ mod tests {
         assert_eq!(split_train_val(20, 0.05), (19, 1));
         assert_eq!(split_train_val(100, 0.05), (95, 5));
         assert_eq!(split_train_val(2, 0.05), (2, 0));
+    }
+
+    #[test]
+    fn deletes_clip_and_rewrites_manifest_and_jsonl() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let clips_dir = tmp.path().join("clips");
+        fs::create_dir_all(&clips_dir).expect("mkdir");
+        let p1 = clips_dir.join("clip_00001.wav");
+        let p2 = clips_dir.join("clip_00002.wav");
+        fs::write(&p1, b"wav1").expect("w1");
+        fs::write(&p2, b"wav2").expect("w2");
+
+        let clips = vec![
+            DatasetClipMeta {
+                path: p1.to_string_lossy().into_owned(),
+                text: "Pierwszy klip.".to_string(),
+                duration_sec: 3.5,
+                snr_db: 22.0,
+                speaker_similarity: Some(0.85),
+                split: "train".to_string(),
+            },
+            DatasetClipMeta {
+                path: p2.to_string_lossy().into_owned(),
+                text: "Drugi klip.".to_string(),
+                duration_sec: 4.0,
+                snr_db: 20.0,
+                speaker_similarity: Some(0.81),
+                split: "val".to_string(),
+            },
+        ];
+        let mut report = DatasetPrepReport {
+            output_dir: tmp.path().to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        write_manifest_and_splits(tmp.path(), &mut report, &clips).expect("write manifest");
+
+        let remaining = delete_dataset_clip(&tmp.path().to_string_lossy(), &p2.to_string_lossy())
+            .expect("delete");
+        assert_eq!(remaining.len(), 1);
+        assert!(!p2.exists());
+        assert!(p1.exists());
     }
 }

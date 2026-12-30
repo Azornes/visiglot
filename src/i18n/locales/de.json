@@ -5266,6 +5266,17 @@
     "profileLoraDialogTitle": "LoRA-Adapterdatei auswählen",
     "profileLoraScaleLabel": "LoRA-Skalierung",
     "activateBtn": "Stimmprofil aktivieren",
-    "profileActivated": "LoRA-Stimmprofil aktiviert: {{name}}."
+    "profileActivated": "LoRA-Stimmprofil aktiviert: {{name}}.",
+    "languageLabel": "Datensatz-Sprache",
+    "loadClipsBtn": "Clips prüfen",
+    "scriptReady": "Trainingsskript: bereit",
+    "scriptMissing": "Trainingsskript fehlt",
+    "installEnvBtn": "Umgebung installieren",
+    "probeCudaBtn": "CUDA prüfen",
+    "installDoneCuda": "Umgebung bereit — {{gpu}} ({{vram}} GB VRAM), Preset: {{preset}}.",
+    "installDoneNoCuda": "Umgebung installiert (keine CUDA-GPU erkannt — Cloud-GPU empfohlen).",
+    "qaSweepTitle": "Automatisches QA (Checkpoints × lora_scale)",
+    "runQaSweepBtn": "QA Sweep starten",
+    "playClipBtn": "Clip abspielen"
   }
 }

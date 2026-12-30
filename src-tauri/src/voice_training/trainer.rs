@@ -8,6 +8,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
+    time::Duration,
 };
 
 use tauri::{AppHandle, Emitter};
@@ -15,10 +16,15 @@ use tauri::{AppHandle, Emitter};
 use crate::audiocpp::AudioCppState;
 
 use super::{
-    TrainingConfig, TrainingEnvStatus, TrainingProgressEvent, TrainingStatus, VoxCpmPreset,
+    CudaProbeResult, SetupProgressEvent, TrainingConfig, TrainingEnvStatus,
+    TrainingProgressEvent, TrainingStatus, VoxCpmPreset,
 };
 
 const MAX_LOG_TAIL: usize = 80;
+const VOXCPM_TRAIN_SCRIPT_URL: &str =
+    "https://raw.githubusercontent.com/OpenBMB/VoxCPM/main/scripts/train_voxcpm_finetune.py";
+const UV_WINDOWS_ZIP_URL: &str =
+    "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
 
 pub fn resolve_sidecar_dir(app_data_dir: Option<&Path>) -> PathBuf {
     let base = app_data_dir
@@ -49,9 +55,20 @@ fn find_uv_binary(sidecar_dir: &Path) -> Option<PathBuf> {
     None
 }
 
+pub fn recommend_preset_for_vram(vram_mb: u64) -> &'static str {
+    if vram_mb >= 22_000 {
+        "expressive"
+    } else if vram_mb >= 14_000 {
+        "balanced"
+    } else {
+        "low_vram"
+    }
+}
+
 pub fn get_env_status(app_data_dir: Option<&Path>, audiocpp: &AudioCppState) -> TrainingEnvStatus {
     let sidecar_dir = resolve_sidecar_dir(app_data_dir);
     let uv_path = find_uv_binary(&sidecar_dir);
+    let script_path = sidecar_dir.join("train_voxcpm_finetune.py");
     let pyproject_exists = sidecar_dir.join("pyproject.toml").is_file();
     let venv_ready = sidecar_dir.join(".venv").is_dir();
     let audiocpp_installed = audiocpp
@@ -64,9 +81,15 @@ pub fn get_env_status(app_data_dir: Option<&Path>, audiocpp: &AudioCppState) -> 
         uv_path: uv_path.map(|p| p.to_string_lossy().into_owned()),
         sidecar_dir: sidecar_dir.to_string_lossy().into_owned(),
         pyproject_exists,
+        script_exists: script_path.is_file(),
+        script_path: script_path.to_string_lossy().into_owned(),
         venv_ready,
         audiocpp_installed,
         target_sample_rate: 16_000,
+        cuda_available: None,
+        gpu_name: None,
+        gpu_vram_mb: None,
+        recommended_preset: None,
     }
 }
 
@@ -80,7 +103,14 @@ pub fn apply_preset_defaults(cfg: &TrainingConfig) -> (u32, u32, u32, u32, f64, 
             cfg.learning_rate,
             cfg.epochs.max(1),
         ),
-        VoxCpmPreset::Expressive => (64, 64, cfg.batch_size.max(1), cfg.grad_accum_steps.max(1), 1e-4, cfg.epochs.clamp(1, 3)),
+        VoxCpmPreset::Expressive => (
+            64,
+            64,
+            cfg.batch_size.max(1),
+            cfg.grad_accum_steps.max(1),
+            1e-4,
+            cfg.epochs.clamp(1, 3),
+        ),
         VoxCpmPreset::LowVram => (32, 32, 1, 16, 1e-4, cfg.epochs.clamp(1, 3)),
     }
 }
@@ -91,7 +121,7 @@ fn yaml_quote(val: &str) -> String {
 }
 
 /// Generates a locked VoxCPM 2 LoRA YAML configuration compatible with
-/// `OpenBMB/VoxCPM/scripts/train_voxcpm_finetune.py`.
+/// `OpenBMB/VoxCPM/scripts/train_voxcpm_finetune.py` (`argbind`).
 /// CRITICAL: `sample_rate` is hardcoded to `16000` (AudioVAE encoder contract).
 pub fn build_voxcpm_lora_yaml(cfg: &TrainingConfig) -> String {
     let (rank, alpha, batch_size, grad_accum, lr, epochs) = apply_preset_defaults(cfg);
@@ -113,14 +143,17 @@ train_manifest: {train}
 val_manifest: {val}
 save_path: {save_path}
 sample_rate: 16000
+out_sample_rate: 48000
 batch_size: {batch_size}
 grad_accum_steps: {grad_accum}
 num_workers: 2
 num_iters: {num_iters}
 max_batch_tokens: 8192
+max_grad_norm: 1.0
 learning_rate: {lr:.8}
 weight_decay: 0.01
 warmup_steps: 100
+log_interval: 25
 valid_interval: {valid_interval}
 save_interval: {save_interval}
 lambdas:
@@ -149,7 +182,7 @@ lora:
     )
 }
 
-/// Generates the isolated `pyproject.toml` for the on-demand `uv` sidecar (Python 3.12, CUDA, no Triton).
+/// Generates the isolated `pyproject.toml` for the on-demand `uv` sidecar (Python 3.12, CUDA cu128, no Triton).
 pub fn build_uv_pyproject_toml() -> &'static str {
     r#"[project]
 name = "visiglot-voice-trainer"
@@ -162,12 +195,276 @@ dependencies = [
     "safetensors>=0.4.5",
     "pyyaml>=6.0.2",
     "accelerate>=1.0.0",
+    "argbind>=0.3.7",
     "voxcpm",
 ]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
 "#
 }
 
-/// Parses a single stdout/stderr line from `train_voxcpm_finetune.py` into a structured event.
+/// Probes CUDA availability and GPU VRAM using the isolated `uv` environment.
+pub fn probe_cuda(app_data_dir: Option<&Path>) -> CudaProbeResult {
+    let sidecar_dir = resolve_sidecar_dir(app_data_dir);
+    let Some(uv_bin) = find_uv_binary(&sidecar_dir) else {
+        return CudaProbeResult {
+            recommended_preset: "balanced".to_string(),
+            error: Some("uv binary not found".to_string()),
+            ..Default::default()
+        };
+    };
+
+    let py_code = "import json, torch; ok=torch.cuda.is_available(); props=torch.cuda.get_device_properties(0) if ok else None; print(json.dumps({'cudaAvailable': ok, 'gpuName': props.name if props else None, 'gpuVramMb': int(props.total_memory // (1024*1024)) if props else None}))";
+    let mut cmd = Command::new(&uv_bin);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let output = cmd
+        .current_dir(&sidecar_dir)
+        .env("UV_PYTHON_INSTALL_DIR", sidecar_dir.join("python"))
+        .env("UV_CACHE_DIR", sidecar_dir.join("cache"))
+        .args(["run", "--python", "3.12", "python", "-c", py_code])
+        .output();
+
+    match output {
+        Ok(out) if out.status.success() => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            if let Some(last_line) = stdout.lines().rev().find(|l| l.trim().starts_with('{'))
+                && let Ok(val) = serde_json::from_str::<serde_json::Value>(last_line.trim())
+            {
+                let cuda_available = val["cudaAvailable"].as_bool().unwrap_or(false);
+                let gpu_name = val["gpuName"].as_str().map(ToOwned::to_owned);
+                let gpu_vram_mb = val["gpuVramMb"].as_u64();
+                let preset = gpu_vram_mb
+                    .map(recommend_preset_for_vram)
+                    .unwrap_or("low_vram")
+                    .to_string();
+                return CudaProbeResult {
+                    cuda_available,
+                    gpu_name,
+                    gpu_vram_mb,
+                    recommended_preset: preset,
+                    error: None,
+                };
+            }
+            CudaProbeResult {
+                recommended_preset: "balanced".to_string(),
+                error: Some(format!("Unexpected CUDA probe output: {}", stdout.trim())),
+                ..Default::default()
+            }
+        }
+        Ok(out) => CudaProbeResult {
+            recommended_preset: "balanced".to_string(),
+            error: Some(String::from_utf8_lossy(&out.stderr).trim().to_string()),
+            ..Default::default()
+        },
+        Err(err) => CudaProbeResult {
+            recommended_preset: "balanced".to_string(),
+            error: Some(format!("Failed running CUDA probe: {err}")),
+            ..Default::default()
+        },
+    }
+}
+
+fn emit_setup(app: Option<&AppHandle>, stage: &str, percent: f32, message: impl Into<String>) {
+    if let Some(handle) = app {
+        let _ = handle.emit(
+            "voice-training://setup-progress",
+            SetupProgressEvent {
+                stage: stage.to_string(),
+                percent,
+                message: message.into(),
+            },
+        );
+    }
+}
+
+/// Downloads/bootstraps the isolated `uv` training sidecar (`pyproject.toml`, `uv.exe` if absent
+/// on Windows, `OpenBMB/VoxCPM/scripts/train_voxcpm_finetune.py`, `uv sync`, and CUDA probe).
+pub async fn install_sidecar_env(
+    app_data_dir: Option<PathBuf>,
+    app_handle: Option<AppHandle>,
+) -> Result<CudaProbeResult, String> {
+    let sidecar_dir = resolve_sidecar_dir(app_data_dir.as_deref());
+    fs::create_dir_all(&sidecar_dir)
+        .map_err(|e| format!("Failed creating sidecar dir: {e}"))?;
+
+    emit_setup(
+        app_handle.as_ref(),
+        "pyproject",
+        10.0,
+        "Writing isolated pyproject.toml (Python 3.12 + PyTorch CUDA cu128)...",
+    );
+    fs::write(sidecar_dir.join("pyproject.toml"), build_uv_pyproject_toml())
+        .map_err(|e| format!("Failed writing pyproject.toml: {e}"))?;
+
+    let uv_bin = if let Some(existing) = find_uv_binary(&sidecar_dir) {
+        existing
+    } else if cfg!(windows) {
+        emit_setup(
+            app_handle.as_ref(),
+            "download_uv",
+            25.0,
+            "Downloading official uv binary release...",
+        );
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(120))
+            .build()
+            .map_err(|e| format!("Failed creating HTTP client: {e}"))?;
+        let resp = client
+            .get(UV_WINDOWS_ZIP_URL)
+            .send()
+            .await
+            .map_err(|e| format!("Failed downloading uv release: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("Failed downloading uv (HTTP {})", resp.status()));
+        }
+        let zip_bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| format!("Failed reading uv zip bytes: {e}"))?;
+        let bin_dir = sidecar_dir.join("bin");
+        fs::create_dir_all(&bin_dir)
+            .map_err(|e| format!("Failed creating sidecar bin dir: {e}"))?;
+        let uv_out = bin_dir.join("uv.exe");
+        let cursor = std::io::Cursor::new(zip_bytes);
+        let mut archive =
+            zip::ZipArchive::new(cursor).map_err(|e| format!("Invalid uv zip archive: {e}"))?;
+        let mut extracted = false;
+        for i in 0..archive.len() {
+            let mut file = archive
+                .by_index(i)
+                .map_err(|e| format!("Zip entry error: {e}"))?;
+            if file.name().map(|n| n.ends_with("uv.exe")).unwrap_or(false) {
+                let mut out_file = fs::File::create(&uv_out)
+                    .map_err(|e| format!("Failed creating uv.exe: {e}"))?;
+                std::io::copy(&mut file, &mut out_file)
+                    .map_err(|e| format!("Failed extracting uv.exe: {e}"))?;
+                extracted = true;
+                break;
+            }
+        }
+        if !extracted {
+            return Err("uv.exe was not found inside the downloaded archive.".to_string());
+        }
+        uv_out
+    } else {
+        return Err(
+            "uv not found on PATH. Install uv from https://docs.astral.sh/uv/ and retry."
+                .to_string(),
+        );
+    };
+
+    let script_path = sidecar_dir.join("train_voxcpm_finetune.py");
+    if !script_path.is_file() {
+        emit_setup(
+            app_handle.as_ref(),
+            "download_script",
+            45.0,
+            "Downloading OpenBMB/VoxCPM train_voxcpm_finetune.py...",
+        );
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(60))
+            .build()
+            .map_err(|e| format!("Failed creating HTTP client: {e}"))?;
+        let resp = client
+            .get(VOXCPM_TRAIN_SCRIPT_URL)
+            .send()
+            .await
+            .map_err(|e| format!("Failed downloading train_voxcpm_finetune.py: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!(
+                "Failed downloading train_voxcpm_finetune.py (HTTP {})",
+                resp.status()
+            ));
+        }
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| format!("Failed reading train_voxcpm_finetune.py: {e}"))?;
+        fs::write(&script_path, body)
+            .map_err(|e| format!("Failed saving train_voxcpm_finetune.py: {e}"))?;
+    }
+
+    emit_setup(
+        app_handle.as_ref(),
+        "uv_sync",
+        65.0,
+        "Running uv sync (Python 3.12 + PyTorch CUDA + voxcpm)...",
+    );
+    let sidecar_sync = sidecar_dir.clone();
+    let sync_res = tokio::task::spawn_blocking(move || {
+        let mut cmd = Command::new(&uv_bin);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        cmd.current_dir(&sidecar_sync)
+            .env("UV_PYTHON_INSTALL_DIR", sidecar_sync.join("python"))
+            .env("UV_CACHE_DIR", sidecar_sync.join("cache"))
+            .args(["sync", "--python", "3.12"])
+            .output()
+            .map_err(|e| format!("Failed running uv sync: {e}"))
+    })
+    .await
+    .map_err(|e| format!("uv sync task failed: {e}"))??;
+
+    if !sync_res.status.success() {
+        let err_text = String::from_utf8_lossy(&sync_res.stderr);
+        return Err(format!("uv sync failed: {}", err_text.trim()));
+    }
+
+    emit_setup(
+        app_handle.as_ref(),
+        "cuda_probe",
+        90.0,
+        "Probing CUDA and GPU VRAM...",
+    );
+    let probe = tokio::task::spawn_blocking(move || probe_cuda(app_data_dir.as_deref()))
+        .await
+        .map_err(|e| format!("CUDA probe task failed: {e}"))?;
+
+    emit_setup(
+        app_handle.as_ref(),
+        "completed",
+        100.0,
+        if probe.cuda_available {
+            format!(
+                "Ready — {} ({} MB VRAM), preset: {}",
+                probe.gpu_name.as_deref().unwrap_or("CUDA GPU"),
+                probe.gpu_vram_mb.unwrap_or(0),
+                probe.recommended_preset
+            )
+        } else {
+            "Environment installed (CUDA unavailable — consider cloud GPU).".to_string()
+        },
+    );
+    Ok(probe)
+}
+
+fn parse_key_num_after(text: &str, key: &str) -> Option<f64> {
+    let idx = text.find(key)?;
+    let rest = text[idx + key.len()..]
+        .trim_start_matches(|c: char| c == ' ' || c == '=' || c == ':');
+    let num_str: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-' || *c == 'e' || *c == 'E')
+        .collect();
+    num_str.parse::<f64>().ok()
+}
+
+/// Parses stdout/stderr lines from `OpenBMB/VoxCPM/scripts/train_voxcpm_finetune.py`
+/// (supports `step=120/1000`, `iter 120/1000`, `loss/diff: 0.51`, `val_loss=0.42`, etc.).
 pub fn parse_training_progress_line(line: &str) -> Option<TrainingProgressEvent> {
     let trimmed = line.trim();
     if trimmed.is_empty() {
@@ -182,14 +479,22 @@ pub fn parse_training_progress_line(line: &str) -> Option<TrainingProgressEvent>
     let mut val_loss = None;
 
     for token in trimmed.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
-        if let Some(rest) = token.strip_prefix("step=").or_else(|| token.strip_prefix("iter=")) {
+        if let Some(rest) = token
+            .strip_prefix("step=")
+            .or_else(|| token.strip_prefix("iter="))
+            .or_else(|| token.strip_prefix("step:"))
+            .or_else(|| token.strip_prefix("iter:"))
+        {
             if let Some((a, b)) = rest.split_once('/') {
                 step = a.parse::<u64>().ok();
                 total_steps = b.parse::<u64>().ok();
             } else {
                 step = rest.parse::<u64>().ok();
             }
-        } else if let Some(rest) = token.strip_prefix("epoch=") {
+        } else if let Some(rest) = token
+            .strip_prefix("epoch=")
+            .or_else(|| token.strip_prefix("epoch:"))
+        {
             epoch = rest.parse::<f32>().ok();
         } else if let Some(rest) = token.strip_prefix("val_loss=") {
             val_loss = rest.parse::<f64>().ok();
@@ -198,6 +503,26 @@ pub fn parse_training_progress_line(line: &str) -> Option<TrainingProgressEvent>
         } else if let Some(rest) = token.strip_prefix("loss=") {
             loss = rest.parse::<f64>().ok();
         }
+    }
+
+    if step.is_none()
+        && let Some(pos) = trimmed.find("iter ")
+    {
+        let after = trimmed[pos + 5..].trim_start();
+        let tok = after.split_whitespace().next().unwrap_or_default();
+        if let Some((a, b)) = tok.split_once('/') {
+            step = a.parse::<u64>().ok();
+            total_steps = b.trim_end_matches([',', ':']).parse::<u64>().ok();
+        }
+    }
+    if diff_loss.is_none() {
+        diff_loss = parse_key_num_after(trimmed, "loss/diff");
+    }
+    if val_loss.is_none() {
+        val_loss = parse_key_num_after(trimmed, "val_loss");
+    }
+    if loss.is_none() {
+        loss = parse_key_num_after(trimmed, "total_loss").or(diff_loss);
     }
 
     if step.is_none() && loss.is_none() && val_loss.is_none() && diff_loss.is_none() {
@@ -216,14 +541,36 @@ pub fn parse_training_progress_line(line: &str) -> Option<TrainingProgressEvent>
     })
 }
 
-#[derive(Default)]
 pub struct VoiceTrainingManager {
     status: Arc<Mutex<TrainingStatus>>,
     child: Option<Arc<Mutex<Option<Child>>>>,
     stop_flag: Option<Arc<AtomicBool>>,
+    dataset_cancel: Arc<AtomicBool>,
+    output_dir: Option<PathBuf>,
+}
+
+impl Default for VoiceTrainingManager {
+    fn default() -> Self {
+        Self {
+            status: Arc::new(Mutex::new(TrainingStatus::default())),
+            child: None,
+            stop_flag: None,
+            dataset_cancel: Arc::new(AtomicBool::new(false)),
+            output_dir: None,
+        }
+    }
 }
 
 impl VoiceTrainingManager {
+    pub fn reset_dataset_cancel(&self) -> Arc<AtomicBool> {
+        self.dataset_cancel.store(false, Ordering::SeqCst);
+        self.dataset_cancel.clone()
+    }
+
+    pub fn cancel_dataset(&self) {
+        self.dataset_cancel.store(true, Ordering::SeqCst);
+    }
+
     pub fn status(&self) -> TrainingStatus {
         self.status
             .lock()
@@ -246,14 +593,28 @@ impl VoiceTrainingManager {
         if let Some(flag) = self.stop_flag.as_ref() {
             flag.store(true, Ordering::SeqCst);
         }
+        // Write a cooperative `.stop_requested` sentinel so wrappers can flush checkpoints.
+        if let Some(ref out_dir) = self.output_dir {
+            let _ = fs::write(out_dir.join(".stop_requested"), b"stop");
+        }
         let killed = if let Some(child_arc) = self.child.take() {
-            if let Some(mut child) = child_arc
+            let mut guard = child_arc
                 .lock()
-                .map_err(|_| "Training child lock poisoned".to_string())?
-                .take()
-            {
-                let _ = child.kill();
-                let _ = child.wait();
+                .map_err(|_| "Training child lock poisoned".to_string())?;
+            if let Some(mut child) = guard.take() {
+                // Brief grace window before hard kill.
+                let mut exited = false;
+                for _ in 0..6 {
+                    if let Ok(Some(_)) = child.try_wait() {
+                        exited = true;
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(250));
+                }
+                if !exited {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
                 true
             } else {
                 false
@@ -305,12 +666,13 @@ impl VoiceTrainingManager {
         let output_dir = PathBuf::from(cfg.output_dir.trim());
         fs::create_dir_all(&output_dir)
             .map_err(|e| format!("Failed creating training output dir: {e}"))?;
+        let _ = fs::remove_file(output_dir.join(".stop_requested"));
         let yaml_path = output_dir.join("voxcpm2_lora.yaml");
         fs::write(&yaml_path, build_voxcpm_lora_yaml(&cfg))
             .map_err(|e| format!("Failed writing training YAML: {e}"))?;
 
         let uv_bin = find_uv_binary(&sidecar_dir).ok_or_else(|| {
-            "uv binary not found. Install uv (https://docs.astral.sh/uv/) or place uv.exe inside the voice-training-sidecar/bin folder."
+            "uv binary not found. Click 'Install Training Env' or install uv from https://docs.astral.sh/uv/."
                 .to_string()
         })?;
 
@@ -323,7 +685,7 @@ impl VoiceTrainingManager {
             .unwrap_or_else(|| sidecar_dir.join("train_voxcpm_finetune.py"));
         if !script_path.is_file() {
             return Err(format!(
-                "Training script not found at {}. Place OpenBMB/VoxCPM/scripts/train_voxcpm_finetune.py there or set trainScriptPath.",
+                "Training script not found at {}. Click 'Install Training Env' to fetch it automatically.",
                 script_path.display()
             ));
         }
@@ -366,6 +728,7 @@ impl VoiceTrainingManager {
         let child_arc = Arc::new(Mutex::new(Some(child)));
         self.stop_flag = Some(stop_flag.clone());
         self.child = Some(child_arc.clone());
+        self.output_dir = Some(output_dir.clone());
 
         let initial_status = TrainingStatus {
             state: "running".to_string(),
@@ -425,7 +788,7 @@ impl VoiceTrainingManager {
                 if let Some(st) = status {
                     break Some(st);
                 }
-                std::thread::sleep(std::time::Duration::from_millis(400));
+                std::thread::sleep(Duration::from_millis(400));
             };
 
             let (next_state, code, err_msg) = if stop_wait.load(Ordering::SeqCst) {
@@ -441,7 +804,11 @@ impl VoiceTrainingManager {
                     )
                 }
             } else {
-                ("error", None, Some("Trainer terminated unexpectedly".to_string()))
+                (
+                    "error",
+                    None,
+                    Some("Trainer terminated unexpectedly".to_string()),
+                )
             };
 
             if let Ok(mut guard) = status_wait.lock() {
@@ -539,6 +906,7 @@ mod tests {
         };
         let yaml = build_voxcpm_lora_yaml(&cfg);
         assert!(yaml.contains("sample_rate: 16000"));
+        assert!(yaml.contains("out_sample_rate: 48000"));
         assert!(yaml.contains("enable_lm: true"));
         assert!(yaml.contains("enable_dit: true"));
         assert!(yaml.contains("enable_proj: false"));
@@ -546,13 +914,30 @@ mod tests {
     }
 
     #[test]
-    fn parses_training_progress_line() {
-        let ev = parse_training_progress_line("step=120/1000, epoch=0.24, loss=0.842, loss/diff=0.511")
-            .expect("progress event");
+    fn parses_training_progress_line_variants() {
+        let ev = parse_training_progress_line(
+            "step=120/1000, epoch=0.24, loss=0.842, loss/diff=0.511",
+        )
+        .expect("progress event");
         assert_eq!(ev.step, Some(120));
         assert_eq!(ev.total_steps, Some(1000));
         assert_eq!(ev.loss, Some(0.842));
         assert_eq!(ev.diff_loss, Some(0.511));
+
+        let ev2 = parse_training_progress_line("iter 250/1000 | loss/diff: 0.412 | val_loss: 0.398")
+            .expect("voxcpm format");
+        assert_eq!(ev2.step, Some(250));
+        assert_eq!(ev2.total_steps, Some(1000));
+        assert_eq!(ev2.diff_loss, Some(0.412));
+        assert_eq!(ev2.val_loss, Some(0.398));
+
         assert!(parse_training_progress_line("Loading weights...").is_none());
+    }
+
+    #[test]
+    fn recommends_preset_by_vram() {
+        assert_eq!(recommend_preset_for_vram(8_192), "low_vram");
+        assert_eq!(recommend_preset_for_vram(16_384), "balanced");
+        assert_eq!(recommend_preset_for_vram(24_576), "expressive");
     }
 }

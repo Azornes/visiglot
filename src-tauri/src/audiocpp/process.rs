@@ -1318,7 +1318,52 @@ pub struct AudioCppSpawnOptions<'a> {
     pub device_id: Option<i32>,
     pub max_loaded_models: Option<u32>,
     pub idle_unload_ms: Option<u64>,
+    pub lora_family: Option<&'a str>,
+    pub lora_path: Option<&'a str>,
+    pub lora_scale: Option<f32>,
     pub telemetry: Option<super::telemetry::AudioCppTelemetry>,
+}
+
+/// Injects `session_options` (`<family>.lora` and `<family>.lora_scale`) into the matching model
+/// entry of `server.json` because `audio.cpp` v0.9.9 loads non-Drama3 LoRA adapters at session init.
+pub(crate) fn apply_lora_session_options(
+    config_json: &mut serde_json::Value,
+    lora_family: Option<&str>,
+    lora_path: Option<&str>,
+    lora_scale: Option<f32>,
+) {
+    let (Some(family), Some(path)) = (
+        lora_family.map(str::trim).filter(|s| !s.is_empty()),
+        lora_path.map(str::trim).filter(|s| !s.is_empty()),
+    ) else {
+        return;
+    };
+    let Some(models) = config_json
+        .get_mut("models")
+        .and_then(serde_json::Value::as_array_mut)
+    else {
+        return;
+    };
+
+    for entry in models {
+        let entry_family = entry
+            .get("family")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default();
+        if entry_family != family {
+            continue;
+        }
+        let mut session_opts = entry
+            .get("session_options")
+            .and_then(serde_json::Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        session_opts.insert(format!("{family}.lora"), json!(path));
+        if let Some(scale) = lora_scale.filter(|v| v.is_finite() && *v > 0.0) {
+            session_opts.insert(format!("{family}.lora_scale"), json!(scale));
+        }
+        entry["session_options"] = serde_json::Value::Object(session_opts);
+    }
 }
 
 pub fn spawn_audiocpp_server_with_dirs_and_hf(
@@ -1335,6 +1380,9 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
         device_id,
         max_loaded_models,
         idle_unload_ms,
+        lora_family,
+        lora_path,
+        lora_scale,
         telemetry,
     } = opts;
     if let Some(vox_path) =
@@ -1357,7 +1405,7 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
     let temp_dir = std::env::temp_dir();
     let config_path = temp_dir.join(format!("audiocpp-server-{port}.json"));
 
-    let config_json = build_server_config_for_search_dirs_with_hf_and_limits(
+    let mut config_json = build_server_config_for_search_dirs_with_hf_and_limits(
         port,
         backend,
         search_dirs,
@@ -1366,6 +1414,7 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
         drama_model,
         max_loaded_models,
     );
+    apply_lora_session_options(&mut config_json, lora_family, lora_path, lora_scale);
     fs::write(&config_path, config_json.to_string())
         .map_err(|e| format!("Failed to write audio.cpp server config: {e}"))?;
 
@@ -2037,5 +2086,30 @@ mod tests {
             Some(99),
         );
         assert_eq!(cfg_clamped["max_loaded_models"], 4);
+    }
+
+    #[test]
+    fn apply_lora_session_options_targets_only_matching_family() {
+        let mut cfg = json!({
+            "models": [
+                { "id": "voxcpm", "family": "voxcpm2", "path": "vox.gguf" },
+                { "id": "qwen3-asr", "family": "qwen3_asr", "path": "asr.gguf" }
+            ]
+        });
+        apply_lora_session_options(
+            &mut cfg,
+            Some("voxcpm2"),
+            Some("C:/voices/hero/lora_weights.safetensors"),
+            Some(0.75),
+        );
+        assert_eq!(
+            cfg["models"][0]["session_options"]["voxcpm2.lora"],
+            "C:/voices/hero/lora_weights.safetensors"
+        );
+        assert_eq!(
+            cfg["models"][0]["session_options"]["voxcpm2.lora_scale"],
+            0.75_f32
+        );
+        assert!(cfg["models"][1].get("session_options").is_none());
     }
 }

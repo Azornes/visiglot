@@ -411,6 +411,41 @@ pub(crate) async fn generate_dubbing_for_entry(
         None
     };
 
+    let matched_profile = app_settings.tts.voice_profiles.iter().find(|p| {
+        if let Some(vname) = entry
+            .voice_name
+            .as_deref()
+            .or(settings.voice.as_deref())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            && (p.name.eq_ignore_ascii_case(vname) || p.voice_name.eq_ignore_ascii_case(vname))
+        {
+            return true;
+        }
+        false
+    });
+    let effective_lora_path = entry
+        .lora_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            matched_profile
+                .map(|p| p.lora_path.trim())
+                .filter(|s| !s.is_empty())
+        })
+        .or_else(|| {
+            opts.lora_path
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+        .map(ToOwned::to_owned);
+    let effective_lora_scale = entry
+        .lora_scale
+        .or_else(|| matched_profile.and_then(|p| p.lora_scale))
+        .or(opts.lora_scale);
+
     let synthesis_opts = TtsSynthesisOptions {
         language: target_language.map(ToOwned::to_owned),
         reference_audio_path: effective_ref_audio,
@@ -451,8 +486,8 @@ pub(crate) async fn generate_dubbing_for_entry(
         torch_compile: opts.torch_compile,
         language_code: opts.language_code.clone(),
         extra_references: opts.extra_references.clone(),
-        lora_path: None,
-        lora_scale: None,
+        lora_path: effective_lora_path,
+        lora_scale: effective_lora_scale,
     };
 
     let tts_manager = TtsManager::new(settings_manager.clone())

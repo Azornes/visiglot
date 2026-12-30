@@ -5266,6 +5266,17 @@
     "profileLoraDialogTitle": "اختر ملف محول LoRA",
     "profileLoraScaleLabel": "معامل LoRA",
     "activateBtn": "تفعيل ملف الصوت",
-    "profileActivated": "تم تفعيل ملف صوت LoRA: {{name}}."
+    "profileActivated": "تم تفعيل ملف صوت LoRA: {{name}}.",
+    "languageLabel": "لغة مجموعة البيانات",
+    "loadClipsBtn": "فحص المقاطع",
+    "scriptReady": "سكربت التدريب: جاهز",
+    "scriptMissing": "سكربت التدريب مفقود",
+    "installEnvBtn": "تثبيت بيئة التدريب",
+    "probeCudaBtn": "فحص CUDA",
+    "installDoneCuda": "البيئة جاهزة — {{gpu}} ({{vram}} GB VRAM)، الإعداد: {{preset}}.",
+    "installDoneNoCuda": "تم تثبيت البيئة (لم يُكتشف CUDA — يُنصح باستخدام GPU سحابي).",
+    "qaSweepTitle": "فحص الجودة التلقائي (checkpoints × lora_scale)",
+    "runQaSweepBtn": "تشغيل فحص QA",
+    "playClipBtn": "تشغيل المقطع"
   }
 }

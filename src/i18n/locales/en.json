@@ -5266,6 +5266,17 @@
     "profileLoraDialogTitle": "Select LoRA Adapter File",
     "profileLoraScaleLabel": "LoRA scale",
     "activateBtn": "Activate Voice Profile",
-    "profileActivated": "Activated LoRA voice profile: {{name}}."
+    "profileActivated": "Activated LoRA voice profile: {{name}}.",
+    "languageLabel": "Dataset language",
+    "loadClipsBtn": "Inspect Clips",
+    "scriptReady": "Trainer script: ready",
+    "scriptMissing": "Trainer script missing",
+    "installEnvBtn": "Install Training Env",
+    "probeCudaBtn": "Probe CUDA",
+    "installDoneCuda": "Training env ready — {{gpu}} ({{vram}} GB VRAM), preset: {{preset}}.",
+    "installDoneNoCuda": "Training env installed (no CUDA GPU detected — consider cloud GPU).",
+    "qaSweepTitle": "Automated QA Sweep (checkpoints × lora_scale)",
+    "runQaSweepBtn": "Run QA Sweep",
+    "playClipBtn": "Play clip"
   }
 }

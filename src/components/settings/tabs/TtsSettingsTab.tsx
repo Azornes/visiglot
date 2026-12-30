@@ -238,6 +238,8 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
       speed: profile.speed ?? formData.tts.speed,
       temperature: profile.temperature ?? formData.tts.temperature,
       seed: profile.seed ?? null,
+      lora_path: profile.lora_path || '',
+      lora_scale: profile.lora_scale ?? null,
     });
   };
 
@@ -256,6 +258,8 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
       speed: formData.tts.speed ?? 1.0,
       temperature: formData.tts.temperature ?? 0.8,
       seed: formData.tts.seed ?? null,
+      lora_path: formData.tts.lora_path || '',
+      lora_scale: formData.tts.lora_scale ?? null,
     };
     updateSetting('tts', 'voice_profiles', [...voiceProfiles, nextProfile]);
     setNewProfileName('');
@@ -1107,6 +1111,11 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                   <span className="text-[var(--fg-dim)] ms-2 font-mono">
                     [{profile.provider}]
                   </span>
+                  {profile.lora_path && (
+                    <span className="ms-2 px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] text-[10px] font-mono">
+                      LoRA {(profile.lora_scale ?? 1.0).toFixed(2)}
+                    </span>
+                  )}
                   {profile.reference_audio_path && (
                     <span className="text-[var(--fg-dim)] ms-2 truncate">
                       {profile.reference_audio_path}
@@ -1343,6 +1352,12 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
 
       {showTrainingModal && (
         <VoiceTrainingModal
+          defaultLanguage={
+            formData.speech.language && formData.speech.language !== 'auto'
+              ? formData.speech.language
+              : 'pl'
+          }
+          commercialSafeMode={Boolean(formData.ui?.commercial_safe_mode)}
           onClose={() => setShowTrainingModal(false)}
           onProfileActivated={(profile) => {
             const exists = voiceProfiles.some((p) => p.id === profile.id);

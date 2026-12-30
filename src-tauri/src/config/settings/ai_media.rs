@@ -979,6 +979,10 @@ pub struct TtsSettings {
     pub defer_postprocess: bool,
     #[serde(default = "default_remote_generation_concurrency")]
     pub remote_generation_concurrency: u32,
+    #[serde(default)]
+    pub lora_path: String,
+    #[serde(default)]
+    pub lora_scale: Option<f32>,
 }
 
 impl Default for TtsSettings {
@@ -1060,6 +1064,8 @@ impl Default for TtsSettings {
             trim_audio_silence: false,
             defer_postprocess: true,
             remote_generation_concurrency: default_remote_generation_concurrency(),
+            lora_path: String::new(),
+            lora_scale: None,
         }
     }
 }

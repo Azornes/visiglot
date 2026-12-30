@@ -93,16 +93,22 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 202 as const;
+export const IPC_COMMAND_COUNT = 208 as const;
 
 export interface IpcCommandMap {
   voice_training_get_env_status: { args: Record<string, never>; return: unknown };
+  voice_training_install_env: { args: Record<string, never>; return: unknown };
+  voice_training_probe_cuda: { args: Record<string, never>; return: unknown };
   voice_training_prepare_dataset: { args: { config: unknown }; return: unknown };
+  voice_training_cancel_dataset: { args: Record<string, never>; return: void };
+  voice_training_list_dataset_clips: { args: { datasetDir: string }; return: unknown[] };
+  voice_training_delete_dataset_clip: { args: { datasetDir: string; clipPath: string }; return: unknown[] };
   voice_training_build_voxcpm_yaml: { args: { config: unknown }; return: string };
   voice_training_start: { args: { config: unknown }; return: unknown };
   voice_training_stop: { args: Record<string, never>; return: boolean };
   voice_training_get_status: { args: Record<string, never>; return: unknown };
   voice_training_score_qa: { args: { candidates: unknown[] }; return: unknown[] };
+  voice_training_run_qa_sweep: { args: { request: unknown }; return: unknown[] };
   voice_training_activate_profile: { args: { request: ActivateLoraProfileRequest }; return: VoiceProfile };
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
   probe_roi_change: { args: { x1: number; y1: number; x2: number; y2: number }; return: RoiWatchEvaluation };
@@ -306,12 +312,18 @@ export type IpcCommandReturn<K extends IpcCommandName> = IpcCommandMap[K]['retur
 
 export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'voice_training_get_env_status',
+  'voice_training_install_env',
+  'voice_training_probe_cuda',
   'voice_training_prepare_dataset',
+  'voice_training_cancel_dataset',
+  'voice_training_list_dataset_clips',
+  'voice_training_delete_dataset_clip',
   'voice_training_build_voxcpm_yaml',
   'voice_training_start',
   'voice_training_stop',
   'voice_training_get_status',
   'voice_training_score_qa',
+  'voice_training_run_qa_sweep',
   'voice_training_activate_profile',
   'start_interactive_snipping',
   'probe_roi_change',

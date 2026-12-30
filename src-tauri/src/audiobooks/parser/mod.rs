@@ -136,6 +136,8 @@ fn build_project_from_parsed(
                 reference_audio_path: None,
                 reference_text: None,
                 style_prompt: None,
+                lora_path: None,
+                lora_scale: None,
                 pause_after_ms: default_pause,
                 audio_file: None,
                 audio_duration: None,

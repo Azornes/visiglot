@@ -1,36 +1,73 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { listen } from '@tauri-apps/api/event';
 import {
   CheckCircle2,
   Cpu,
   Database,
+  Download,
+  FlaskConical,
   Loader2,
   Play,
   ShieldCheck,
   Sparkles,
   Square,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../../../api/tauri';
+import { useAudioDataUrlPreview } from '../../../hooks/useTtsAudioPlayback';
 import { useTranslation } from '../../../i18n';
 import { logger } from '../../../services/logger';
 import { Modal, PathInput, ProgressBar, Switch } from '../../../shared-ui';
 import { ManagedPathInput } from '../../common/ManagedPathInput';
 import type {
   VoiceProfile,
+  VoiceTrainingClipMeta,
   VoiceTrainingConfig,
+  VoiceTrainingDatasetProgressEvent,
   VoiceTrainingDatasetReport,
   VoiceTrainingEnvStatus,
   VoiceTrainingPreset,
+  VoiceTrainingProgressEvent,
+  VoiceTrainingQaSweepCandidateResult,
+  VoiceTrainingSetupProgressEvent,
   VoiceTrainingStatus,
 } from '../../../types';
 
 interface VoiceTrainingModalProps {
+  defaultLanguage?: string;
+  commercialSafeMode?: boolean;
   onClose: () => void;
   onProfileActivated: (profile: VoiceProfile) => void;
 }
 
 type WizardTab = 'dataset' | 'train' | 'activate';
 
+const DATASET_LANGUAGES = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'pl', label: 'Polski (pl)' },
+  { value: 'en', label: 'English (en)' },
+  { value: 'de', label: 'Deutsch (de)' },
+  { value: 'ar', label: 'العربية (ar)' },
+  { value: 'fr', label: 'Français (fr)' },
+  { value: 'es', label: 'Español (es)' },
+  { value: 'it', label: 'Italiano (it)' },
+  { value: 'pt', label: 'Português (pt)' },
+  { value: 'ru', label: 'Русский (ru)' },
+  { value: 'ja', label: '日本語 (ja)' },
+  { value: 'ko', label: '한국어 (ko)' },
+  { value: 'zh', label: '中文 (zh)' },
+];
+
+function joinChildPath(base: string, child: string): string {
+  const trimmed = base.trim().replace(/[\\/]+$/, '');
+  if (!trimmed) return child;
+  const sep = trimmed.includes('\\') && !trimmed.includes('/') ? '\\' : '/';
+  return `${trimmed}${sep}${child}`;
+}
+
 export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
+  defaultLanguage = 'pl',
+  commercialSafeMode = false,
   onClose,
   onProfileActivated,
 }) => {
@@ -38,6 +75,8 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   const [tab, setTab] = useState<WizardTab>('dataset');
   const [envStatus, setEnvStatus] = useState<VoiceTrainingEnvStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const [setupBusy, setSetupBusy] = useState(false);
+  const [qaBusy, setQaBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
@@ -45,6 +84,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   const [inputDir, setInputDir] = useState('');
   const [datasetDir, setDatasetDir] = useState('');
   const [referenceAudioPath, setReferenceAudioPath] = useState('');
+  const [language, setLanguage] = useState(defaultLanguage || 'pl');
   const [runMeSeparation, setRunMeSeparation] = useState(true);
   const [runDenoiseLowSnr, setRunDenoiseLowSnr] = useState(false);
   const [runSpeakerFilter, setRunSpeakerFilter] = useState(true);
@@ -52,6 +92,10 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   const [minClipSec, setMinClipSec] = useState(3.0);
   const [maxClipSec, setMaxClipSec] = useState(15.0);
   const [datasetReport, setDatasetReport] = useState<VoiceTrainingDatasetReport | null>(null);
+  const [datasetProgress, setDatasetProgress] =
+    useState<VoiceTrainingDatasetProgressEvent | null>(null);
+  const [clips, setClips] = useState<VoiceTrainingClipMeta[]>([]);
+  const [showClips, setShowClips] = useState(false);
 
   // Step 2: Training state
   const [runName, setRunName] = useState('character_voice');
@@ -62,15 +106,33 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   const [loraScale, setLoraScale] = useState(1.0);
   const [voiceRightsConfirmed, setVoiceRightsConfirmed] = useState(false);
   const [yamlPreview, setYamlPreview] = useState<string | null>(null);
+  const [setupProgress, setSetupProgress] = useState<VoiceTrainingSetupProgressEvent | null>(null);
   const [trainStatus, setTrainStatus] = useState<VoiceTrainingStatus>({
     state: 'idle',
     logTail: [],
   });
 
-  // Step 3: Activate Profile state
+  // Step 3: QA & Activate state
   const [profileName, setProfileName] = useState('');
   const [loraPath, setLoraPath] = useState('');
   const [activateScale, setActivateScale] = useState(0.75);
+  const [qaResults, setQaResults] = useState<VoiceTrainingQaSweepCandidateResult[]>([]);
+  const [playingQaId, setPlayingQaId] = useState<string | null>(null);
+  const qaAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const {
+    playingKey: playingClipPath,
+    stopPreview: stopClipPreview,
+    playFromPath: playClipFromPath,
+  } = useAudioDataUrlPreview<string>(api.readDubbingAudioDataUrl);
+
+  const stopQaAudio = () => {
+    if (qaAudioRef.current) {
+      qaAudioRef.current.pause();
+      qaAudioRef.current = null;
+    }
+    setPlayingQaId(null);
+  };
 
   useEffect(() => {
     void api
@@ -81,18 +143,34 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
       .voiceTrainingGetStatus()
       .then(setTrainStatus)
       .catch((err) => logger.warn('VoiceTraining', 'Failed checking training status', err));
-  }, []);
 
-  useEffect(() => {
-    if (trainStatus.state !== 'running' && trainStatus.state !== 'preparing') return;
-    const id = window.setInterval(() => {
-      void api
-        .voiceTrainingGetStatus()
-        .then(setTrainStatus)
-        .catch(() => {});
-    }, 1500);
-    return () => window.clearInterval(id);
-  }, [trainStatus.state]);
+    const unlisteners: Array<() => void> = [];
+    void listen<VoiceTrainingDatasetProgressEvent>('voice-training://dataset-progress', (ev) => {
+      setDatasetProgress(ev.payload);
+    }).then((u) => unlisteners.push(u));
+    void listen<VoiceTrainingSetupProgressEvent>('voice-training://setup-progress', (ev) => {
+      setSetupProgress(ev.payload);
+    }).then((u) => unlisteners.push(u));
+    void listen<VoiceTrainingProgressEvent>('voice-training://progress', (ev) => {
+      setTrainStatus((prev) => ({
+        ...prev,
+        state: ev.payload.state,
+        step: ev.payload.step ?? prev.step,
+        totalSteps: ev.payload.totalSteps ?? prev.totalSteps,
+        epoch: ev.payload.epoch ?? prev.epoch,
+        loss: ev.payload.loss ?? prev.loss,
+        diffLoss: ev.payload.diffLoss ?? prev.diffLoss,
+        valLoss: ev.payload.valLoss ?? prev.valLoss,
+        logTail: [...prev.logTail.slice(-79), ev.payload.message],
+      }));
+    }).then((u) => unlisteners.push(u));
+
+    return () => {
+      stopClipPreview();
+      stopQaAudio();
+      for (const fn of unlisteners) fn();
+    };
+  }, [stopClipPreview]);
 
   const buildTrainingConfig = (): VoiceTrainingConfig => ({
     runName: runName.trim() || 'character_voice',
@@ -111,11 +189,42 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     voiceRightsConfirmed,
   });
 
+  const handleLoadClips = async (dir: string) => {
+    if (!dir.trim()) return;
+    try {
+      const list = await api.voiceTrainingListDatasetClips(dir.trim());
+      setClips(list);
+      setShowClips(true);
+    } catch (err) {
+      logger.warn('VoiceTraining', 'Failed listing dataset clips', err);
+    }
+  };
+
+  const handleDeleteClip = async (clipPath: string) => {
+    if (!datasetDir.trim()) return;
+    try {
+      if (playingClipPath === clipPath) stopClipPreview();
+      const remaining = await api.voiceTrainingDeleteDatasetClip(datasetDir.trim(), clipPath);
+      setClips(remaining);
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  };
+
   const handlePrepareDataset = async () => {
     if (!inputDir.trim() || !datasetDir.trim()) return;
     setBusy(true);
     setErrorMsg(null);
     setInfoMsg(null);
+    setDatasetProgress({
+      stage: 'starting',
+      fileIndex: 0,
+      totalFiles: 0,
+      keptClips: 0,
+      candidateSegments: 0,
+      percent: 0,
+      message: '...',
+    });
     try {
       const report = await api.voiceTrainingPrepareDataset({
         inputDir: inputDir.trim(),
@@ -130,10 +239,11 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         maxClipSec,
         paddingMs: 250,
         valRatio: 0.05,
-        language: 'pl',
+        language,
         asrModel: 'qwen3-asr',
         speakerModel: 'redimnet2-plus-lmft',
         stripBracketTags: false,
+        commercialSafeMode,
       });
       setDatasetReport(report);
       setInfoMsg(
@@ -143,16 +253,94 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         })
       );
       if (!outputDir.trim()) {
-        setOutputDir(`${datasetDir.trim()}\\lora_out`);
+        setOutputDir(joinChildPath(datasetDir, 'lora_out'));
       }
       if (!profileName.trim()) {
         setProfileName(runName.trim());
       }
+      await handleLoadClips(datasetDir);
     } catch (err) {
       logger.error('VoiceTraining', 'Dataset preparation failed', err);
       setErrorMsg(String(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleCancelDataset = async () => {
+    try {
+      await api.voiceTrainingCancelDataset();
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  };
+
+  const handleInstallEnv = async () => {
+    setSetupBusy(true);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    try {
+      const probe = await api.voiceTrainingInstallEnv();
+      const updated = await api.voiceTrainingGetEnvStatus();
+      setEnvStatus({
+        ...updated,
+        cudaAvailable: probe.cudaAvailable,
+        gpuName: probe.gpuName,
+        gpuVramMb: probe.gpuVramMb,
+        recommendedPreset: probe.recommendedPreset,
+      });
+      if (
+        probe.recommendedPreset === 'low_vram' ||
+        probe.recommendedPreset === 'balanced' ||
+        probe.recommendedPreset === 'expressive'
+      ) {
+        setPreset(probe.recommendedPreset);
+      }
+      setInfoMsg(
+        probe.cudaAvailable
+          ? t('voiceTraining.installDoneCuda', {
+              gpu: probe.gpuName || 'CUDA GPU',
+              vram: Math.round((probe.gpuVramMb ?? 0) / 1024),
+              preset: probe.recommendedPreset,
+            })
+          : t('voiceTraining.installDoneNoCuda')
+      );
+    } catch (err) {
+      logger.error('VoiceTraining', 'Environment setup failed', err);
+      setErrorMsg(String(err));
+    } finally {
+      setSetupBusy(false);
+    }
+  };
+
+  const handleProbeCuda = async () => {
+    setSetupBusy(true);
+    setErrorMsg(null);
+    try {
+      const probe = await api.voiceTrainingProbeCuda();
+      setEnvStatus((prev) =>
+        prev
+          ? {
+              ...prev,
+              cudaAvailable: probe.cudaAvailable,
+              gpuName: probe.gpuName,
+              gpuVramMb: probe.gpuVramMb,
+              recommendedPreset: probe.recommendedPreset,
+            }
+          : prev
+      );
+      if (
+        probe.recommendedPreset === 'low_vram' ||
+        probe.recommendedPreset === 'balanced' ||
+        probe.recommendedPreset === 'expressive'
+      ) {
+        setPreset(probe.recommendedPreset);
+      }
+      if (probe.error) setErrorMsg(probe.error);
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setSetupBusy(false);
     }
   };
 
@@ -193,16 +381,64 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     }
   };
 
-  const handleActivateProfile = async () => {
-    if (!profileName.trim() || !loraPath.trim()) return;
+  const handleRunQaSweep = async () => {
+    const dir = outputDir.trim();
+    if (!dir) return;
+    setQaBusy(true);
+    setErrorMsg(null);
+    stopQaAudio();
+    try {
+      const results = await api.voiceTrainingRunQaSweep({
+        outputDir: dir,
+        modelId: 'voxcpm',
+        language,
+        referenceAudioPath: referenceAudioPath.trim() || null,
+        loraScales: [0.5, 0.75, 1.0],
+        asrModel: 'qwen3-asr',
+        speakerModel: 'redimnet2-plus-lmft',
+        maxAdapters: 3,
+      });
+      setQaResults(results);
+      if (results.length > 0) {
+        setLoraPath(results[0].score.loraPath);
+        setActivateScale(results[0].score.loraScale);
+      }
+    } catch (err) {
+      logger.error('VoiceTraining', 'QA sweep failed', err);
+      setErrorMsg(String(err));
+    } finally {
+      setQaBusy(false);
+    }
+  };
+
+  const handleToggleQaPreview = (cand: VoiceTrainingQaSweepCandidateResult) => {
+    const id = cand.score.id;
+    if (playingQaId === id) {
+      stopQaAudio();
+      return;
+    }
+    if (!cand.previewAudioBase64) return;
+    stopQaAudio();
+    const audio = new Audio(`data:audio/wav;base64,${cand.previewAudioBase64}`);
+    qaAudioRef.current = audio;
+    setPlayingQaId(id);
+    audio.onended = () => setPlayingQaId(null);
+    void audio.play().catch(() => setPlayingQaId(null));
+  };
+
+  const handleActivateProfile = async (overridePath?: string, overrideScale?: number) => {
+    const targetPath = (overridePath ?? loraPath).trim();
+    const targetScale = overrideScale ?? activateScale;
+    const targetName = profileName.trim() || runName.trim();
+    if (!targetName || !targetPath) return;
     setBusy(true);
     setErrorMsg(null);
     setInfoMsg(null);
     try {
       const profile = await api.voiceTrainingActivateProfile({
-        name: profileName.trim(),
-        loraPath: loraPath.trim(),
-        loraScale: activateScale,
+        name: targetName,
+        loraPath: targetPath,
+        loraScale: targetScale,
         model: 'openbmb/VoxCPM2',
         referenceAudioPath: referenceAudioPath.trim() || null,
       });
@@ -223,9 +459,13 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   return (
     <Modal
       isOpen={true}
-      onClose={onClose}
+      onClose={() => {
+        stopClipPreview();
+        stopQaAudio();
+        onClose();
+      }}
       title={t('voiceTraining.title')}
-      maxWidth="720px"
+      maxWidth="760px"
       bodyClassName="text-xs space-y-3"
       footer={
         <button type="button" onClick={onClose} className="btn-secondary">
@@ -304,18 +544,36 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
             </div>
           </div>
 
-          <div className="space-y-1">
-            <span className="font-semibold text-[var(--fg-heading)]">
-              {t('voiceTraining.referenceAudioLabel')}
-            </span>
-            <ManagedPathInput
-              category="voices"
-              value={referenceAudioPath}
-              onChange={setReferenceAudioPath}
-              placeholder={t('voiceTraining.referenceAudioPlaceholder')}
-              dialogTitle={t('voiceTraining.referenceAudioLabel')}
-              filters={[{ name: 'Audio', extensions: ['wav', 'flac', 'mp3', 'ogg'] }]}
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2 space-y-1">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('voiceTraining.referenceAudioLabel')}
+              </span>
+              <ManagedPathInput
+                category="voices"
+                value={referenceAudioPath}
+                onChange={setReferenceAudioPath}
+                placeholder={t('voiceTraining.referenceAudioPlaceholder')}
+                dialogTitle={t('voiceTraining.referenceAudioLabel')}
+                filters={[{ name: 'Audio', extensions: ['wav', 'flac', 'mp3', 'ogg'] }]}
+              />
+            </div>
+            <label className="space-y-1">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('voiceTraining.languageLabel')}
+              </span>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                className="form-input text-xs w-full"
+              >
+                {DATASET_LANGUAGES.map((l) => (
+                  <option key={l.value} value={l.value}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40">
@@ -378,15 +636,48 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
             </label>
           </div>
 
-          <button
-            type="button"
-            disabled={busy || !inputDir.trim() || !datasetDir.trim()}
-            onClick={handlePrepareDataset}
-            className="btn-primary inline-flex items-center gap-1.5 disabled:opacity-50"
-          >
-            {busy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-            <span>{t('voiceTraining.buildDatasetBtn')}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busy || !inputDir.trim() || !datasetDir.trim()}
+              onClick={handlePrepareDataset}
+              className="btn-primary inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {busy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+              <span>{t('voiceTraining.buildDatasetBtn')}</span>
+            </button>
+            {busy && (
+              <button
+                type="button"
+                onClick={handleCancelDataset}
+                className="btn-secondary inline-flex items-center gap-1.5 text-[var(--c-errored)]"
+              >
+                <Square size={12} />
+                <span>{t('common.cancel')}</span>
+              </button>
+            )}
+            {datasetDir.trim() && (
+              <button
+                type="button"
+                onClick={() => void handleLoadClips(datasetDir)}
+                className="btn-secondary text-xs"
+              >
+                {t('voiceTraining.loadClipsBtn')}
+              </button>
+            )}
+          </div>
+
+          {datasetProgress && busy && (
+            <div className="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span>{datasetProgress.message}</span>
+                <span className="font-mono text-[var(--fg-dim)]">
+                  {datasetProgress.keptClips} clips · {Math.round(datasetProgress.percent)}%
+                </span>
+              </div>
+              <ProgressBar percent={datasetProgress.percent} variant="bar" />
+            </div>
+          )}
 
           {datasetReport && (
             <div className="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] space-y-1 font-mono text-[11px]">
@@ -408,6 +699,50 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
               </div>
             </div>
           )}
+
+          {showClips && clips.length > 0 && (
+            <div className="max-h-44 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--panel)] divide-y divide-[var(--border)]/50">
+              {clips.slice(0, 50).map((clip) => (
+                <div
+                  key={clip.path}
+                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[var(--fg)]">{clip.text}</div>
+                    <div className="text-[10px] font-mono text-[var(--fg-dim)]">
+                      {clip.durationSec.toFixed(1)}s · SNR {clip.snrDb.toFixed(0)} dB
+                      {clip.speakerSimilarity != null
+                        ? ` · sim ${clip.speakerSimilarity.toFixed(2)}`
+                        : ''}{' '}
+                      · {clip.split}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (playingClipPath === clip.path) {
+                        stopClipPreview();
+                      } else {
+                        void playClipFromPath(clip.path, clip.path);
+                      }
+                    }}
+                    className="btn-secondary !px-2 !py-1"
+                    title={t('voiceTraining.playClipBtn')}
+                  >
+                    {playingClipPath === clip.path ? <Square size={10} /> : <Play size={10} />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteClip(clip.path)}
+                    className="btn-secondary !px-2 !py-1 text-[var(--c-errored)]"
+                    title={t('common.delete')}
+                  >
+                    <Trash2 size={10} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -415,17 +750,50 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
             <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)]">
-              {envStatus?.uvAvailable
-                ? t('voiceTraining.uvReady')
-                : t('voiceTraining.uvMissing')}
-            </span>
-            <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)] font-mono">
-              AudioVAE: 16000 Hz (locked)
+              {envStatus?.uvAvailable ? t('voiceTraining.uvReady') : t('voiceTraining.uvMissing')}
             </span>
             <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)]">
-              VoxCPM 2 · Apache-2.0
+              {envStatus?.scriptExists
+                ? t('voiceTraining.scriptReady')
+                : t('voiceTraining.scriptMissing')}
             </span>
+            {envStatus?.cudaAvailable !== null && envStatus?.cudaAvailable !== undefined && (
+              <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)] font-mono">
+                {envStatus.cudaAvailable
+                  ? `${envStatus.gpuName ?? 'CUDA'} · ${Math.round((envStatus.gpuVramMb ?? 0) / 1024)} GB`
+                  : 'CUDA N/A'}
+              </span>
+            )}
+            <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)] font-mono">
+              AudioVAE: 16000 Hz
+            </span>
+            <button
+              type="button"
+              disabled={setupBusy}
+              onClick={handleInstallEnv}
+              className="btn-secondary inline-flex items-center gap-1 text-[11px] !py-1"
+            >
+              {setupBusy ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
+              <span>{t('voiceTraining.installEnvBtn')}</span>
+            </button>
+            {envStatus?.uvAvailable && (
+              <button
+                type="button"
+                disabled={setupBusy}
+                onClick={handleProbeCuda}
+                className="btn-secondary text-[11px] !py-1"
+              >
+                {t('voiceTraining.probeCudaBtn')}
+              </button>
+            )}
           </div>
+
+          {setupProgress && (setupBusy || setupProgress.percent < 100) && (
+            <div className="p-2 rounded border border-[var(--border)] bg-[var(--panel)] space-y-1">
+              <div className="text-[11px]">{setupProgress.message}</div>
+              <ProgressBar percent={setupProgress.percent} variant="bar" />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="space-y-1">
@@ -521,11 +889,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
           </label>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handlePreviewYaml}
-              className="btn-secondary text-xs"
-            >
+            <button type="button" onClick={handlePreviewYaml} className="btn-secondary text-xs">
               {t('voiceTraining.previewYamlBtn')}
             </button>
             {trainStatus.state === 'running' ? (
@@ -558,6 +922,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                   step {trainStatus.step ?? 0}
                   {trainStatus.totalSteps ? `/${trainStatus.totalSteps}` : ''}
                   {trainStatus.loss != null ? ` · loss ${trainStatus.loss.toFixed(4)}` : ''}
+                  {trainStatus.valLoss != null ? ` · val ${trainStatus.valLoss.toFixed(4)}` : ''}
                 </span>
               </div>
               <ProgressBar percent={progressPct} variant="bar" />
@@ -580,6 +945,86 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
       {tab === 'activate' && (
         <div className="space-y-3">
           <p className="text-[var(--fg-dim)]">{t('voiceTraining.activateDesc')}</p>
+
+          <div className="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('voiceTraining.qaSweepTitle')}
+              </span>
+              <button
+                type="button"
+                disabled={qaBusy || !outputDir.trim()}
+                onClick={handleRunQaSweep}
+                className="btn-secondary inline-flex items-center gap-1.5 text-xs disabled:opacity-50"
+              >
+                {qaBusy ? (
+                  <Loader2 size={12} className="animate-spin" />
+                ) : (
+                  <FlaskConical size={12} />
+                )}
+                <span>{t('voiceTraining.runQaSweepBtn')}</span>
+              </button>
+            </div>
+            {qaResults.length > 0 && (
+              <div className="space-y-1.5">
+                {qaResults.slice(0, 3).map((cand, idx) => (
+                  <div
+                    key={cand.score.id}
+                    className="flex flex-wrap items-center justify-between gap-2 p-2 rounded border border-[var(--border)] bg-[var(--panel)]"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-2 font-mono text-[11px]">
+                        <span className="font-semibold text-[var(--fg-heading)]">
+                          #{idx + 1} {cand.score.id}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] ${
+                            cand.score.passedHardGate
+                              ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                              : 'bg-[var(--c-errored)]/15 text-[var(--c-errored)]'
+                          }`}
+                        >
+                          {cand.score.passedHardGate ? 'PASS' : 'GATE FAIL'}
+                        </span>
+                      </div>
+                      <div className="text-[10px] font-mono text-[var(--fg-dim)]">
+                        score {cand.score.compositeScore.toFixed(3)} · WER{' '}
+                        {(cand.score.werClip * 100).toFixed(1)}% · SIM{' '}
+                        {cand.score.avgSpeakerSimilarity.toFixed(2)} · done{' '}
+                        {(cand.score.completionRate * 100).toFixed(0)}%
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {cand.previewAudioBase64 && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleQaPreview(cand)}
+                          className="btn-secondary !px-2 !py-1"
+                        >
+                          {playingQaId === cand.score.id ? (
+                            <Square size={11} />
+                          ) : (
+                            <Play size={11} />
+                          )}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void handleActivateProfile(cand.score.loraPath, cand.score.loraScale)
+                        }
+                        className="btn-primary !px-2.5 !py-1 text-[11px]"
+                      >
+                        {t('voiceTraining.activateBtn')}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="space-y-1">
               <span className="font-semibold text-[var(--fg-heading)]">
@@ -618,13 +1063,15 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
               onChange={setLoraPath}
               placeholder={t('voiceTraining.profileLoraPathPlaceholder')}
               dialogTitle={t('voiceTraining.profileLoraDialogTitle')}
-              filters={[{ name: 'LoRA Adapter', extensions: ['safetensors', 'pt', 'pth', 'bin', 'ckpt'] }]}
+              filters={[
+                { name: 'LoRA Adapter', extensions: ['safetensors', 'pt', 'pth', 'bin', 'ckpt'] },
+              ]}
             />
           </div>
           <button
             type="button"
             disabled={busy || !profileName.trim() || !loraPath.trim()}
-            onClick={handleActivateProfile}
+            onClick={() => void handleActivateProfile()}
             className="btn-primary inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             <CheckCircle2 size={13} />
