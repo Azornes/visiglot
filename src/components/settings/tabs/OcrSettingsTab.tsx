@@ -86,6 +86,7 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
         <SettingsSubTabBar<OcrSettingsSubTab>
           activeId={subTab}
           onChange={setSubTab}
+          ariaLabel={t('settings.ocrTabTitle')}
           items={[
             {
               id: 'engine',

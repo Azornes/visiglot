@@ -185,6 +185,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         <SettingsSubTabBar<SpeechSettingsSubTab>
           activeId={subTab}
           onChange={setSubTab}
+          ariaLabel={t('settings.speechTabTitle')}
           items={[
             {
               id: 'engine',

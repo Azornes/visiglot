@@ -96,6 +96,7 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
         <SettingsSubTabBar<TranslationSettingsSubTab>
           activeId={subTab}
           onChange={setSubTab}
+          ariaLabel={t('settings.translationTabTitle')}
           items={[
             {
               id: 'engine',

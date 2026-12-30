@@ -126,6 +126,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
         <SettingsSubTabBar<LlmSettingsSubTab>
           activeId={subTab}
           onChange={setSubTab}
+          ariaLabel={t('settings.llmTabTitle')}
           items={[
             {
               id: 'provider',

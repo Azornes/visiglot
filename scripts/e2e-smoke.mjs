@@ -80,6 +80,7 @@
  *   - dubbing-timeline-zoom-lanes-and-filters
  *   - subtitles-dialogs-resume-delete-and-replace
  *   - settings-model-center-modals-and-dragdrop
+ *   - a11y-tablist-arialive-and-focus-trap
  *
  * Usage:
  *   npm run test:e2e
@@ -166,6 +167,7 @@ import { spec as gameProfilesRoiAndAutoswitchSpec } from './e2e/specs/game-profi
 import { spec as dubbingTimelineZoomLanesAndFiltersSpec } from './e2e/specs/dubbing-timeline-zoom-lanes-and-filters.mjs';
 import { spec as subtitlesDialogsResumeDeleteAndReplaceSpec } from './e2e/specs/subtitles-dialogs-resume-delete-and-replace.mjs';
 import { spec as settingsModelCenterModalsAndDragdropSpec } from './e2e/specs/settings-model-center-modals-and-dragdrop.mjs';
+import { spec as a11yTablistArialiveAndFocusTrapSpec } from './e2e/specs/a11y-tablist-arialive-and-focus-trap.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -275,6 +277,7 @@ async function main() {
     dubbingTimelineZoomLanesAndFiltersSpec,
     subtitlesDialogsResumeDeleteAndReplaceSpec,
     settingsModelCenterModalsAndDragdropSpec,
+    a11yTablistArialiveAndFocusTrapSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

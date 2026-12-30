@@ -282,6 +282,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
         <SettingsSubTabBar<TtsSettingsSubTab>
           activeId={subTab}
           onChange={setSubTab}
+          ariaLabel={t('settings.ttsTabTitle')}
           items={[
             {
               id: 'engine',
