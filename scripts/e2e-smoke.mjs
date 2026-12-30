@@ -50,6 +50,7 @@
  *   - history-batch-and-filters
  *   - dubbing-profiles-and-speakers
  *   - settings-translation-llm-ocr-deep
+ *   - benchmarks-advisor-and-drilldown
  *
  * Usage:
  *   npm run test:e2e
@@ -106,6 +107,7 @@ import { spec as audiobooksWorkspacesAndExportSpec } from './e2e/specs/audiobook
 import { spec as historyBatchAndFiltersSpec } from './e2e/specs/history-batch-and-filters.mjs';
 import { spec as dubbingProfilesAndSpeakersSpec } from './e2e/specs/dubbing-profiles-and-speakers.mjs';
 import { spec as settingsTranslationLlmOcrDeepSpec } from './e2e/specs/settings-translation-llm-ocr-deep.mjs';
+import { spec as benchmarksAdvisorAndDrilldownSpec } from './e2e/specs/benchmarks-advisor-and-drilldown.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -185,6 +187,7 @@ async function main() {
     historyBatchAndFiltersSpec,
     dubbingProfilesAndSpeakersSpec,
     settingsTranslationLlmOcrDeepSpec,
+    benchmarksAdvisorAndDrilldownSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
