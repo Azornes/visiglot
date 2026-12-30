@@ -799,6 +799,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 20. Real OCR base64/multi guards, text-hooker status/guards, plugin traversal/escaping/URL/health security checks
   await runOcrPluginsHookerAndSecurityE2e(cdp);
+
+  // 21. Real save_audiobook_project round-trip, TTS/audio-asset guards, speech/dictation/recording error boundaries & idle stops
+  await runSpeechDictationTtsAndBookSaveE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -3371,6 +3374,207 @@ async function runOcrPluginsHookerAndSecurityE2e(cdp) {
   console.log(
     `PASS: OCR base64/multi guards, text-hooker idle/attach guard, plugin traversal block, bundle export (hy_mt3), install URL/JSON guards & plugin health verified`
   );
+}
+
+async function runSpeechDictationTtsAndBookSaveE2e(cdp) {
+  let createdBookId = null;
+  try {
+    const res = await cdp.evalValue(
+      `(async () => {
+        const expectReject = async (label, cmd, args) => {
+          try {
+            await window.__TAURI_INTERNALS__.invoke(cmd, args);
+            return { label, threw: false, msg: '' };
+          } catch (err) {
+            return { label, threw: true, msg: String(err) };
+          }
+        };
+
+        // 1. save_audiobook_project real mutation round-trip (Polish diacritics + pause + spoken override)
+        const book = await window.__TAURI_INTERNALS__.invoke('parse_audiobook_text', {
+          text: '# Rozdział 1\\n\\nPierwotny tekst do zapisu.',
+          options: null,
+        });
+        book.metadata.title = 'Zażółć Gęślą Jaźń E2E';
+        book.chapters[0].segments[0].pauseAfterMs = 850;
+        book.chapters[0].segments[0].spokenTextOverride = 'Za-zolc ges-la';
+        const savedSummary = await window.__TAURI_INTERNALS__.invoke('save_audiobook_project', {
+          project: book,
+        });
+        const reloaded = await window.__TAURI_INTERNALS__.invoke('load_audiobook_project', {
+          projectId: book.id,
+        });
+
+        // 2. generate_audiobook_audio_asset empty-prompt guard & synthesize_speech guards
+        const emptyAssetErr = await expectReject('gen_asset:empty_prompt', 'generate_audiobook_audio_asset', {
+          request: { projectId: book.id, kind: 'sfx', prompt: '   ', durationSeconds: 4 },
+        });
+        const ttsEmptyErr = await expectReject('synthesize_speech:empty', 'synthesize_speech', {
+          text: '   ',
+          lang: 'pl',
+          provider: null,
+          voice: null,
+          speed: null,
+          options: null,
+        });
+        const ttsUnknownErr = await expectReject('synthesize_speech:unknown', 'synthesize_speech', {
+          text: 'Hello',
+          lang: 'pl',
+          provider: 'nonexistent_tts_e2e_999',
+          voice: null,
+          speed: null,
+          options: null,
+        });
+        const ttsWebSpeech = await window.__TAURI_INTERNALS__.invoke('synthesize_speech', {
+          text: 'Witaj',
+          lang: 'pl',
+          provider: 'web_speech',
+          voice: null,
+          speed: null,
+          options: null,
+        });
+
+        // 3. Speech transcription, job queue, diarization & turn-detection error guards
+        const trAudioEmpty = await expectReject('transcribe_audio:empty', 'transcribe_audio', {
+          audioBase64: '',
+          format: 'wav',
+          lang: 'pl',
+          provider: null,
+          forceLlmPostProcess: null,
+        });
+        const trAudioBadB64 = await expectReject('transcribe_audio:badb64', 'transcribe_audio', {
+          audioBase64: '!!!invalid!!!',
+          format: 'wav',
+          lang: 'pl',
+          provider: null,
+          forceLlmPostProcess: null,
+        });
+        const trFileEmpty = await expectReject('transcribe_audio_file:empty', 'transcribe_audio_file', {
+          filePath: '   ',
+          lang: 'pl',
+          provider: null,
+        });
+        const trFileMissing = await expectReject('transcribe_audio_file:missing', 'transcribe_audio_file', {
+          filePath: 'C:\\\\definitely_missing_e2e_audio_999.wav',
+          lang: 'pl',
+          provider: null,
+        });
+        const jobFileEmpty = await expectReject('enqueue_speech_file_job:empty', 'enqueue_speech_file_job', {
+          filePath: '  ',
+          lang: 'pl',
+          provider: null,
+          modelOverride: null,
+        });
+        const jobFileMissing = await expectReject('enqueue_speech_file_job:missing', 'enqueue_speech_file_job', {
+          filePath: 'C:\\\\definitely_missing_e2e_job_999.wav',
+          lang: 'pl',
+          provider: null,
+          modelOverride: null,
+        });
+        const jobRetransMissing = await expectReject('enqueue_speech_retranscribe_job:missing', 'enqueue_speech_retranscribe_job', {
+          recordingId: 'nonexistent_rec_e2e_999',
+          lang: null,
+          provider: null,
+          modelOverride: null,
+        });
+        const recAudioMissing = await expectReject('get_speech_recording_audio:missing', 'get_speech_recording_audio', {
+          id: 'nonexistent_rec_e2e_999',
+        });
+        const recToggleMissing = await expectReject('toggle_speech_recording_saved:missing', 'toggle_speech_recording_saved', {
+          id: 'nonexistent_rec_e2e_999',
+        });
+        const recRetransMissing = await expectReject('retranscribe_speech_recording:missing', 'retranscribe_speech_recording', {
+          id: 'nonexistent_rec_e2e_999',
+          providerOverride: null,
+          modelOverride: null,
+          langOverride: null,
+        });
+        const diarizeFileMissing = await expectReject('diarize_audio_file:missing', 'diarize_audio_file', {
+          filePath: 'C:\\\\definitely_missing_e2e_diarize_999.wav',
+          modelId: null,
+        });
+        const diarizeRecMissing = await expectReject('diarize_speech_recording:missing', 'diarize_speech_recording', {
+          recordingId: 'nonexistent_rec_e2e_999',
+          modelId: null,
+        });
+        const turnBadModel = await expectReject('detect_speech_turn:badmodel', 'detect_speech_turn', {
+          audioBase64: 'QUJD',
+          format: 'wav',
+          modelId: 'nonexistent_turn_model_999',
+          threshold: 0.5,
+        });
+
+        // 4. Safe idempotent dictation / recording / window stop commands
+        await window.__TAURI_INTERNALS__.invoke('notify_dictation_processing_state', { busy: true });
+        await window.__TAURI_INTERNALS__.invoke('notify_dictation_processing_state', { busy: false });
+        const pendingAction = await window.__TAURI_INTERNALS__.invoke('take_pending_dictation_action');
+        await window.__TAURI_INTERNALS__.invoke('dismiss_dictation_notice', {
+          source: 'dictation',
+          code: 'e2e_nonexistent_notice',
+        });
+        await window.__TAURI_INTERNALS__.invoke('delete_speech_recording', {
+          id: 'nonexistent_rec_e2e_999',
+        });
+        await window.__TAURI_INTERNALS__.invoke('cancel_native_recording');
+        await window.__TAURI_INTERNALS__.invoke('stop_native_mic_test');
+        await window.__TAURI_INTERNALS__.invoke('stop_native_vad_continuous');
+        await window.__TAURI_INTERNALS__.invoke('stop_chrome_speech');
+        await window.__TAURI_INTERNALS__.invoke('hide_quick_popup');
+
+        return {
+          bookId: book.id,
+          savedTitleOk: savedSummary?.title === 'Zażółć Gęślą Jaźń E2E',
+          reloadOk:
+            reloaded?.metadata?.title === 'Zażółć Gęślą Jaźń E2E' &&
+            reloaded?.chapters?.[0]?.segments?.[0]?.pauseAfterMs === 850 &&
+            reloaded?.chapters?.[0]?.segments?.[0]?.spokenTextOverride === 'Za-zolc ges-la',
+          ttsWebSpeechOk: ttsWebSpeech?.format === 'web_speech',
+          pendingOk: pendingAction === null || typeof pendingAction === 'object',
+          rejects: [
+            emptyAssetErr,
+            ttsEmptyErr,
+            ttsUnknownErr,
+            trAudioEmpty,
+            trAudioBadB64,
+            trFileEmpty,
+            trFileMissing,
+            jobFileEmpty,
+            jobFileMissing,
+            jobRetransMissing,
+            recAudioMissing,
+            recToggleMissing,
+            recRetransMissing,
+            diarizeFileMissing,
+            diarizeRecMissing,
+            turnBadModel,
+          ],
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+    createdBookId = res?.bookId || null;
+
+    for (const r of res?.rejects || []) {
+      if (!r?.threw) {
+        throw new Error(`Expected IPC rejection for ${r?.label}, but it succeeded!`);
+      }
+    }
+    if (!res?.savedTitleOk || !res?.reloadOk || !res?.ttsWebSpeechOk || !res?.pendingOk) {
+      throw new Error(`Section 21 contract check failed: ${JSON.stringify(res)}`);
+    }
+    console.log(
+      `PASS: save_audiobook_project round-trip, TTS/audio-asset guards, 16 speech/diarize/turn error guards & idempotent stop IPC verified`
+    );
+  } finally {
+    if (createdBookId) {
+      await cdp
+        .evalValue(
+          `window.__TAURI_INTERNALS__.invoke('delete_audiobook_project', { projectId: ${JSON.stringify(createdBookId)}, deleteAudioCache: true })`,
+          { awaitPromise: true }
+        )
+        .catch(() => {});
+    }
+  }
 }
 
 function paethPredictor(a, b, c) {
