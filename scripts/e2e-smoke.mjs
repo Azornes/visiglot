@@ -168,6 +168,7 @@ import { spec as dubbingTimelineZoomLanesAndFiltersSpec } from './e2e/specs/dubb
 import { spec as subtitlesDialogsResumeDeleteAndReplaceSpec } from './e2e/specs/subtitles-dialogs-resume-delete-and-replace.mjs';
 import { spec as settingsModelCenterModalsAndDragdropSpec } from './e2e/specs/settings-model-center-modals-and-dragdrop.mjs';
 import { spec as a11yTablistArialiveAndFocusTrapSpec } from './e2e/specs/a11y-tablist-arialive-and-focus-trap.mjs';
+import { spec as crossTabErrorsRecoveryAndHistoryEdgesSpec } from './e2e/specs/cross-tab-errors-recovery-and-history-edges.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -278,6 +279,7 @@ async function main() {
     subtitlesDialogsResumeDeleteAndReplaceSpec,
     settingsModelCenterModalsAndDragdropSpec,
     a11yTablistArialiveAndFocusTrapSpec,
+    crossTabErrorsRecoveryAndHistoryEdgesSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

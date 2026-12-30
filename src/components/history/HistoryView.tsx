@@ -741,6 +741,7 @@ export const HistoryView = React.memo(({
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
+                aria-label={t('history.searchPlaceholder')}
                 placeholder={`${t('history.searchPlaceholder')} (Ctrl+F)`}
                 className="h-7 bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] text-xs rounded-lg ps-8 pe-7 w-44 md:w-60 focus:outline-none focus:border-[var(--accent)] transition-colors placeholder:text-[var(--fg-dim)]/60"
               />
@@ -957,9 +958,12 @@ export const HistoryView = React.memo(({
 
         {/* Clear All Confirmation Banner */}
         {showClearConfirm && (
-          <div className="mx-3 mb-2 p-2 rounded-lg bg-red-950/40 border border-red-500/40 flex items-center justify-between gap-3 text-xs animate-in fade-in duration-150">
-            <div className="flex items-center gap-2 text-red-200">
-              <AlertTriangle size={14} className="text-red-400 shrink-0" />
+          <div
+            data-testid="history-clear-confirm-banner"
+            className="mx-3 mb-2 p-2 rounded-lg bg-[color-mix(in_srgb,var(--c-errored)_12%,transparent)] border border-[color-mix(in_srgb,var(--c-errored)_40%,transparent)] flex items-center justify-between gap-3 text-xs animate-in fade-in duration-150"
+          >
+            <div className="flex items-center gap-2 text-[var(--fg)]">
+              <AlertTriangle size={14} className="text-[var(--c-errored)] shrink-0" />
               <span>
                 {t('history.confirmClearDesc', { count: history.length })}
               </span>
@@ -978,7 +982,7 @@ export const HistoryView = React.memo(({
                   onClearHistory();
                   setShowClearConfirm(false);
                 }}
-                className="px-2.5 py-0.5 text-xs rounded-md bg-red-600 hover:bg-red-500 text-white font-medium shadow-sm transition-colors"
+                className="px-2.5 py-0.5 text-xs rounded-md bg-[var(--c-errored)] hover:brightness-110 text-white font-medium shadow-sm transition-colors cursor-pointer"
               >
                 {t('common.confirm')}
               </button>

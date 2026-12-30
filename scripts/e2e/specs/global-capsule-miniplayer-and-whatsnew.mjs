@@ -113,13 +113,14 @@ export const spec = {
       }, null, { timeout: 12000 });
       steps.push('PASS: GlobalTaskCapsule cross-tab visibility, % readout & jump-back verified');
 
-      // 3. AudioSpectrogramPreview canvas renders with non-zero dimensions
-      const spectrumCanvas = page.locator('canvas[aria-label="Audio spectrum preview"]').first();
-      if (await spectrumCanvas.isVisible().catch(() => false)) {
-        const dims = await spectrumCanvas.evaluate((c) => ({ w: c.width, h: c.height }));
-        assert(dims.w > 0 && dims.h > 0, 'AudioSpectrogramPreview canvas should have non-zero size: ' + JSON.stringify(dims));
-        steps.push('PASS: AudioSpectrogramPreview canvas rendered (' + dims.w + 'x' + dims.h + ')');
-      }
+      // 3. AudioSpectrogramPreview canvas renders with non-zero dimensions when TTS override drawer opens
+      const seg0 = page.locator('[data-testid="audiobook-segment-0"]');
+      await seg0.locator('button').filter({ hasText: /TTS text override/i }).first().click();
+      const spectrumCanvas = seg0.locator('canvas[aria-label="Audio spectrum preview"]').first();
+      await spectrumCanvas.waitFor({ state: 'visible', timeout: 6000 });
+      const dims = await spectrumCanvas.evaluate((c) => ({ w: c.width, h: c.height }));
+      assert(dims.w > 0 && dims.h > 0, 'AudioSpectrogramPreview canvas should have non-zero size: ' + JSON.stringify(dims));
+      steps.push('PASS: AudioSpectrogramPreview canvas rendered unconditionally (' + dims.w + 'x' + dims.h + ')');
 
       // 4. AudiobookMiniPlayer controls: waveform LTR, prev disabled at 1/N, next/prev, speed select, stop
       const playChapterBtn = page.locator('[data-testid="audiobook-play-chapter-btn"]').first();

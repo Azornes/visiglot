@@ -464,13 +464,17 @@ export const ChatView = memo(({
                 data-testid="chat-thread-search"
                 value={threadSearch}
                 onChange={(e) => setThreadSearch(e.target.value)}
+                aria-label={t('chat.searchThreadsPlaceholder')}
                 placeholder={t('chat.searchThreadsPlaceholder')}
                 className="w-full ps-7 pe-6 py-1 text-[11px] rounded-md bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
               />
               {threadSearch && (
                 <button
                   type="button"
+                  data-testid="chat-thread-search-clear"
                   onClick={() => setThreadSearch('')}
+                  aria-label={t('common.clear')}
+                  title={t('common.clear')}
                   className="absolute end-1.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer"
                 >
                   <X size={11} />
@@ -610,6 +614,7 @@ export const ChatView = memo(({
                 data-testid="chat-input"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
+                aria-label={t('chat.inputPlaceholder', { channel: activeChannel.name })}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();

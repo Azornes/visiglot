@@ -17,15 +17,19 @@ interface ChatMessageBubbleProps {
 function renderMessageContent(content: string) {
   const segments = parseChatMessageSegments(content);
   if (segments.length <= 1 && segments[0]?.kind === 'text') {
-    return <div className="whitespace-pre-wrap select-text content-font leading-relaxed">{content}</div>;
+    return (
+      <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] select-text content-font leading-relaxed">
+        {content}
+      </div>
+    );
   }
 
   return (
-    <div className="select-text space-y-1.5 leading-relaxed">
+    <div className="select-text space-y-1.5 leading-relaxed min-w-0">
       {segments.map((seg, i) => {
         if (seg.kind === 'code-block') {
           return (
-            <div key={i} className="my-1.5 rounded-md border border-[var(--border)] overflow-hidden bg-[var(--control-bg)]/80">
+            <div key={i} className="my-1.5 rounded-md border border-[var(--border)] overflow-hidden bg-[var(--control-bg)]/80 max-w-full">
               {seg.lang && (
                 <div className="px-3 py-1 bg-[var(--card-bg)] text-[10px] font-mono text-[var(--fg-dim)] border-b border-[var(--border)] uppercase select-none">
                   {seg.lang}
@@ -41,14 +45,14 @@ function renderMessageContent(content: string) {
           return (
             <code
               key={i}
-              className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] code-font font-semibold"
+              className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] code-font font-semibold break-words [overflow-wrap:anywhere]"
             >
               {seg.code}
             </code>
           );
         }
         return (
-          <span key={i} className="whitespace-pre-wrap content-font">
+          <span key={i} className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] content-font">
             {seg.text}
           </span>
         );
@@ -86,7 +90,7 @@ export const ChatMessageBubble = memo(({
 
   return (
     <div
-      className={`flex gap-2.5 max-w-3xl ${
+      className={`flex gap-2.5 max-w-3xl min-w-0 ${
         msg.sender === 'user' ? 'ms-auto flex-row-reverse' : ''
       }`}
     >
@@ -101,7 +105,7 @@ export const ChatMessageBubble = memo(({
       </div>
 
       <div
-        className={`rounded-xl p-2.5 text-xs leading-relaxed shadow-sm relative group border ${
+        className={`min-w-0 rounded-xl p-2.5 text-xs leading-relaxed shadow-sm relative group border ${
           msg.sender === 'user'
             ? 'bg-[var(--accent)] text-white border-transparent rounded-se-none'
             : 'bg-[var(--panel)] border-[var(--border)] text-[var(--fg)] rounded-ss-none'
