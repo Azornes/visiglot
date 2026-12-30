@@ -61,7 +61,7 @@ test('runOcrFrameStabilityCheck aborts early and returns null when cancelled', a
   let frameCalls = 0;
 
   const report = await runOcrFrameStabilityCheck({
-    ocrId: 'one_ocr',
+    ocrId: 'windows_ocr',
     scene,
     ocrLang: 'en',
     renderFrame: () => 'frame',
@@ -524,7 +524,7 @@ test('runOcrCorpusEvaluation aggregates repeat medians, merges prior scenes, and
   const progressLog: string[] = [];
 
   const result = await runOcrCorpusEvaluation({
-    engineId: 'one_ocr',
+    engineId: 'windows_ocr',
     scenes: [s1, s2],
     existingScenes: {
       prior_scene: {
@@ -600,7 +600,7 @@ test('runOcrCorpusEvaluation aborts cleanly on cancellation', async () => {
   let cancelled = false;
 
   const result = await runOcrCorpusEvaluation({
-    engineId: 'one_ocr',
+    engineId: 'windows_ocr',
     scenes: [s1, s2],
     realismLevel: 'clean',
     isCancelled: () => cancelled,

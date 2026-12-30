@@ -11,7 +11,7 @@ import type {
   DynamicExtensionInfo,
   GgufInspectResult,
   KeyboardDiagnosticReport,
-  GrokWebStatus,
+  WebSessionStatus,
   HookProcessInfo,
   HookStatus,
   LlmSettings,
@@ -189,12 +189,12 @@ export const api = {
     return await invokeTyped('check_ocr_engines_availability');
   },
 
-  async openGoogleCaptchaResolver(mode?: 'online' | 'local'): Promise<void> {
-    return await invokeTyped('open_google_captcha_resolver', { mode: mode || null });
+  async openOcrVerificationHelper(pluginId: string, mode?: 'online' | 'local' | string): Promise<void> {
+    return await invokeTyped('open_ocr_verification_helper', { pluginId, mode: mode || null });
   },
 
-  async closeGoogleCaptchaResolver(): Promise<void> {
-    return await invokeTyped('close_google_captcha_resolver');
+  async closeOcrVerificationHelper(pluginId: string): Promise<void> {
+    return await invokeTyped('close_ocr_verification_helper', { pluginId });
   },
 
   // Speech-to-Text Commands
@@ -1131,25 +1131,17 @@ export const api = {
     });
   },
 
-  // Grok Web (CDP Browser Automation)
-  async launchGrokWeb(): Promise<GrokWebStatus> {
-    return await invokeTyped('launch_grok_web');
+  // Generic Browser-Backed Translator Session Hooks
+  async launchWebTranslator(pluginId: string): Promise<WebSessionStatus> {
+    return await invokeTyped('launch_web_translator', { pluginId });
   },
 
-  async getGrokWebStatus(): Promise<GrokWebStatus> {
-    return await invokeTyped('get_grok_web_status');
+  async getWebTranslatorStatus(pluginId: string): Promise<WebSessionStatus> {
+    return await invokeTyped('get_web_translator_status', { pluginId });
   },
 
-  async testGrokWebTranslation(text: string, toLang: string): Promise<string> {
-    return await invokeTyped('test_grok_web_translation', { text, toLang });
-  },
-
-  async autoDetectGrokProfile(): Promise<string | null> {
-    return await invokeTyped('auto_detect_grok_profile');
-  },
-
-  async copyGrokProfileFromSource(sourcePath?: string): Promise<string> {
-    return await invokeTyped('copy_grok_profile_from_source', { sourcePath });
+  async testWebTranslator(pluginId: string, text: string, toLang: string): Promise<string> {
+    return await invokeTyped('test_web_translator', { pluginId, text, toLang });
   },
 
   // LLM Commands

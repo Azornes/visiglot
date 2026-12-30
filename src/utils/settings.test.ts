@@ -63,10 +63,6 @@ const mockSettings: AppSettings = {
     openai_api_key: '',
     openai_api_url: '',
     openai_model: '',
-    grok_browser_type: 'chrome',
-    grok_chrome_path: '',
-    grok_port: 9222,
-    grok_web_url: '',
     auto_clipboard_watcher: false,
     clipboard_target_lang: 'pl',
     results_to_clipboard: false,
@@ -273,7 +269,7 @@ test('createDefaultAppSettings returns fresh instances and applies overrides cle
 
   // Ensure nested objects and arrays are not shared across instances
   first.ocr.selected_multi_engines?.push('tesseract');
-  assert.deepEqual(second.ocr.selected_multi_engines, ['google_free']);
+  assert.deepEqual(second.ocr.selected_multi_engines, ['windows_ocr']);
   first.disabled_plugins?.push('test_plugin');
   assert.deepEqual(second.disabled_plugins, []);
 });
@@ -405,26 +401,22 @@ test('createDefaultAppSettings includes tray, autostart, recording history, soun
   assert.equal(defaults.speech.sound_custom_stop_path, '');
 });
 
-test('syncOcrSettingsForSingleEngine synchronizes active_engine and all 10 boolean flags immutably', () => {
+test('syncOcrSettingsForSingleEngine synchronizes active_engine and boolean flags immutably', () => {
   const base = createDefaultAppSettings({
     ocr: {
       active_engine: 'windows_ocr',
       windows_local: true,
-      google_free: true,
-      one_ocr: true,
       pp_ocrv6: false,
       pp_doclayout: false,
     },
   });
 
-  const next = syncOcrSettingsForSingleEngine(base.ocr, 'one_ocr');
+  const next = syncOcrSettingsForSingleEngine(base.ocr, 'rapid_ocr');
   assert.equal(base.ocr.windows_local, true);
-  assert.equal(next.active_engine, 'one_ocr');
-  assert.equal(next.one_ocr, true);
+  assert.equal(next.active_engine, 'rapid_ocr');
+  assert.equal(next.rapid_ocr, true);
   assert.equal(next.windows_local, false);
-  assert.equal(next.google_free, false);
   assert.equal(next.tesseract, false);
-  assert.equal(next.rapid_ocr, false);
   assert.equal(next.mirage_ocr, false);
   assert.equal(next.pp_ocrv6, false);
   assert.equal(next.pp_doclayout, false);
@@ -434,38 +426,30 @@ test('syncOcrSettingsForSingleEngine synchronizes active_engine and all 10 boole
   const ppNext = syncOcrSettingsForSingleEngine(next, 'pp_ocrv6:medium');
   assert.equal(ppNext.active_engine, 'pp_ocrv6:medium');
   assert.equal(ppNext.pp_ocrv6, true);
-  assert.equal(ppNext.one_ocr, false);
+  assert.equal(ppNext.rapid_ocr, false);
 
-  const gvfNext = syncOcrSettingsForSingleEngine(next, 'google_vision_free');
-  assert.equal(gvfNext.google_free, true);
-  assert.equal(gvfNext.windows_local, false);
-
-  const winNext = syncOcrSettingsForSingleEngine(gvfNext, 'windows_local');
+  const winNext = syncOcrSettingsForSingleEngine(ppNext, 'windows_local');
   assert.equal(winNext.windows_local, true);
-  assert.equal(winNext.google_free, false);
+  assert.equal(winNext.pp_ocrv6, false);
 });
 
-test('syncOcrSettingsForMultiEngines synchronizes selected_multi_engines including pp_ocrv6, pp_doclayout, and one_ocr', () => {
+test('syncOcrSettingsForMultiEngines synchronizes selected_multi_engines including pp_ocrv6 and pp_doclayout', () => {
   const base = createDefaultAppSettings();
   const next = syncOcrSettingsForMultiEngines(base.ocr, [
-    'one_ocr',
     'pp_ocrv6',
     'pp_doclayout',
     'capture2text',
   ]);
 
   assert.deepEqual(next.selected_multi_engines, [
-    'one_ocr',
     'pp_ocrv6',
     'pp_doclayout',
     'capture2text',
   ]);
-  assert.equal(next.one_ocr, true);
   assert.equal(next.pp_ocrv6, true);
   assert.equal(next.pp_doclayout, true);
   assert.equal(next.capture2text, true);
   assert.equal(next.windows_local, false);
-  assert.equal(next.google_free, false);
   assert.equal(next.tesseract, false);
   assert.equal(next.rapid_ocr, false);
   assert.equal(next.mirage_ocr, false);
@@ -474,12 +458,12 @@ test('syncOcrSettingsForMultiEngines synchronizes selected_multi_engines includi
 
 test('resolveSelectedMultiOcrEngines falls back to DEFAULT_MULTI_OCR_ENGINES when empty or unset', () => {
   assert.deepEqual(resolveSelectedMultiOcrEngines(undefined), DEFAULT_MULTI_OCR_ENGINES);
-  assert.deepEqual(resolveSelectedMultiOcrEngines([]), ['windows_ocr', 'google_free', 'rapid_ocr']);
+  assert.deepEqual(resolveSelectedMultiOcrEngines([]), ['windows_ocr', 'rapid_ocr', 'tesseract']);
 
   const custom = ['tesseract', 'rapid_ocr'];
   const resolved = resolveSelectedMultiOcrEngines(custom);
   assert.deepEqual(resolved, ['tesseract', 'rapid_ocr']);
-  resolved.push('one_ocr');
+  resolved.push('mirage_ocr');
   assert.deepEqual(custom, ['tesseract', 'rapid_ocr']);
 });
 

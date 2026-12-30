@@ -111,12 +111,6 @@ test('getPluginExecutionMethod classifies registered dynamic OCR extensions', ()
 });
 
 test('getPluginExecutionMethod classifies tools, VLM, hybrid LLM, and cloud LLM aliases', () => {
-  const captcha = getPluginExecutionMethod('plugin:captcha_resolver', 'ocr');
-  assert.equal(captcha.type, 'local');
-  assert.equal(captcha.isLocal, true);
-  assert.equal(captcha.isAi, false);
-  assert.equal(captcha.badges.length, 2);
-
   const hooker = getPluginExecutionMethod('game_text_hooker', 'tools');
   assert.equal(hooker.type, 'local');
   assert.equal(hooker.isLocal, true);
@@ -146,12 +140,6 @@ test('getPluginExecutionMethod classifies tools, VLM, hybrid LLM, and cloud LLM 
 });
 
 test('getPluginExecutionMethod covers OCR branches including WinRT, exe, ONNX, API, and proxy', () => {
-  const oneOcr = getPluginExecutionMethod('windows_oneocr', 'ocr');
-  assert.equal(oneOcr.type, 'local');
-  assert.equal(oneOcr.isAi, true);
-  assert.equal(oneOcr.aiType, 'neural');
-  assert.ok(oneOcr.badges.some((b) => b.text === 'Windows 11 AI'));
-
   for (const id of ['pp_ocr', 'pp_doclayout', 'custom_onnx_reader']) {
     const meta = getPluginExecutionMethod(id, 'ocr');
     assert.equal(meta.type, 'local', id);

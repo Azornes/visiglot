@@ -49,16 +49,10 @@ export function normalizePluginId(
     case 'custom_llm':
       return 'custom_llm_translator';
     case 'grok':
-    case 'grokweb':
     case 'grok_translator_plugin':
       return 'grok_translator';
     case 'tesseract':
       return 'tesseract_ocr';
-    case 'oneocr':
-    case 'windows_oneocr':
-    case 'windows_one_ocr':
-    case 'snipping_ocr':
-      return 'one_ocr';
     case 'capture2text':
       return 'capture2text_ocr';
     case 'google_vision':
@@ -162,23 +156,16 @@ function buildPluginDescriptors(): Record<string, PluginDescriptor> {
     grok_translator: {
       schema: [
         {
-          id: 'chrome_path',
-          label: t('pluginSchemas.fields.grokChromeLabel'),
-          type: 'file_path',
-          fileFilter: { name: 'Google Chrome', extensions: ['exe'] },
-          placeholder: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-          hint: t('pluginSchemas.fields.grokChromeHint'),
-        },
-        {
-          id: 'profile_dir',
-          label: t('pluginSchemas.fields.grokProfileLabel'),
-          type: 'directory_path',
-          placeholder: t('pluginSchemas.fields.grokProfilePlaceholder'),
-          hint: t('pluginSchemas.fields.grokProfileHint'),
+          id: 'api_key',
+          label: 'xAI Grok API Key',
+          type: 'secret',
+          required: true,
+          placeholder: 'xai-...',
         },
       ],
       capabilities: {
-        isScraper: true,
+        isCloudApi: true,
+        isAi: true,
         requiresNetwork: true,
       },
     },
@@ -245,39 +232,6 @@ function buildPluginDescriptors(): Record<string, PluginDescriptor> {
     },
 
     // 2. OCR
-    one_ocr: {
-      schema: [
-        {
-          id: 'models_dir',
-          label: t('pluginSchemas.fields.oneOcrDirLabel'),
-          type: 'directory_path',
-          placeholder: t('pluginSchemas.fields.oneOcrDirPlaceholder'),
-          hint: t('pluginSchemas.fields.oneOcrDirHint'),
-        },
-        {
-          id: 'dll_path',
-          label: t('pluginSchemas.fields.oneOcrDllLabel'),
-          type: 'file_path',
-          fileFilter: { name: t('pluginSchemas.common.dllFilterName'), extensions: ['dll'] },
-          placeholder: t('pluginSchemas.fields.oneOcrDllPlaceholder'),
-          hint: t('pluginSchemas.fields.oneOcrDllHint'),
-        },
-        {
-          id: 'model_path',
-          label: t('pluginSchemas.fields.oneOcrModelLabel'),
-          type: 'file_path',
-          fileFilter: { name: 'OneOCR Model', extensions: ['onemodel'] },
-          placeholder: t('pluginSchemas.fields.oneOcrModelPlaceholder'),
-          hint: t('pluginSchemas.fields.oneOcrModelHint'),
-        },
-      ],
-      capabilities: {
-        isLocal: true,
-        isAi: true,
-        requiresNetwork: false,
-      },
-    },
-
     tesseract_ocr: {
       schema: [
         {
@@ -961,7 +915,7 @@ function buildPluginDisplayMeta(): Record<string, PluginDisplayMeta> {
       description: t('pluginSchemas.displayMeta.customLlmDesc'),
     },
     grok_translator: {
-      headerTitle: 'Grok Web Scraper',
+      headerTitle: 'xAI Grok API',
       title: t('pluginSchemas.displayMeta.grokTitle'),
       description: t('pluginSchemas.displayMeta.grokDesc'),
     },
@@ -1031,16 +985,6 @@ function buildPluginDisplayMeta(): Record<string, PluginDisplayMeta> {
       headerTitle: 'Windows Media OCR',
       title: 'Windows Media OCR (WinRT)',
       description: t('pluginSchemas.displayMeta.winrtDesc'),
-    },
-    one_ocr: {
-      headerTitle: 'Windows OneOCR',
-      title: 'Windows OneOCR (Snipping Tool / Photos AI)',
-      description: t('pluginSchemas.displayMeta.oneOcrDesc'),
-    },
-    google_free: {
-      headerTitle: 'Google Vision Free',
-      title: 'Google Vision Free Proxy',
-      description: t('pluginSchemas.displayMeta.googleFreeOcrDesc'),
     },
     ocr_space: {
       headerTitle: 'OCR.space',
@@ -1198,8 +1142,6 @@ const PLUGIN_LEGACY_FIELD_BINDINGS: Record<string, LegacyFieldBinding> = {
   'custom_llm_translator.api_key': bindLegacyField('translation', 'openai_api_key', {
     readFallback: (s) => s.llm?.api_key || '',
   }),
-  'grok_translator.chrome_path': bindLegacyField('translation', 'grok_chrome_path'),
-  'grok_translator.profile_dir': bindLegacyField('translation', 'grok_profile_dir'),
   'tesseract_ocr.executable_path': bindLegacyField('ocr', 'tesseract_exe_path'),
   'capture2text_ocr.executable_path': bindLegacyField('ocr', 'capture2text_exe_path'),
   'mirage_ocr.model_path': bindLegacyField('ocr', 'mirage_model_path'),
@@ -1217,9 +1159,6 @@ const PLUGIN_LEGACY_FIELD_BINDINGS: Record<string, LegacyFieldBinding> = {
   'pp_doclayout.tier': { kind: 'constant', value: 'pp_doclayout_s' },
   'pp_doclayout.model_path': bindLegacyField('ocr', 'pp_doclayout_model_path'),
   'pp_doclayout.device': bindLegacyField('ocr', 'pp_doclayout_device', { defaultValue: 'cpu' }),
-  'one_ocr.models_dir': bindLegacyField('ocr', 'one_ocr_models_dir'),
-  'one_ocr.dll_path': bindLegacyField('ocr', 'one_ocr_dll_path'),
-  'one_ocr.model_path': bindLegacyField('ocr', 'one_ocr_model_path'),
   'baidu_ocr.app_id': bindLegacyField('ocr', 'baidu_app_id'),
   'baidu_ocr.api_key': bindLegacyField('ocr', 'baidu_api_key'),
   'baidu_ocr.secret_key': bindLegacyField('ocr', 'baidu_secret_key'),

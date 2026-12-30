@@ -21,9 +21,6 @@ after(async () => {
 
 test('canonicalizeOcrId normalizes prefixes, case, aliases, and pp_ocrv6 tiers', () => {
   assert.equal(canonicalizeOcrId('PLUGIN:WINDOWS_LOCAL'), 'windows_ocr');
-  assert.equal(canonicalizeOcrId('dynamic:google_vision_free'), 'google_free');
-  assert.equal(canonicalizeOcrId('oneocr'), 'one_ocr');
-  assert.equal(canonicalizeOcrId('snipping_ocr'), 'one_ocr');
   assert.equal(canonicalizeOcrId('google_api'), 'google_vision_ocr');
   assert.equal(canonicalizeOcrId('cactus_mirage'), 'mirage_ocr');
   assert.equal(canonicalizeOcrId('pp_ocrv6:tiny'), 'pp_ocrv6:tiny');
@@ -43,8 +40,6 @@ test('areOcrIdsEquivalent compares canonicalized forms', () => {
 
 test('getOcrDisplayName resolves built-in names, dynamic overrides, and unknown passthrough', () => {
   assert.equal(getOcrDisplayName('windows_local'), 'Windows OCR');
-  assert.equal(getOcrDisplayName('oneocr'), 'Windows OneOCR');
-  assert.equal(getOcrDisplayName('google_vision_free'), 'Google Vision Free');
   assert.equal(getOcrDisplayName('pp_ocrv6'), 'PP-OCRv6 Small (PaddlePaddle 2026)');
   assert.equal(getOcrDisplayName('pp_ocrv6:tiny'), 'PP-OCRv6 Tiny (Ultra-fast)');
   assert.equal(getOcrDisplayName('pp_ocrv6:small'), 'PP-OCRv6 Small (Balanced)');
@@ -70,7 +65,6 @@ test('getOcrDisplayName resolves built-in names, dynamic overrides, and unknown 
 
 test('getOcrMeta classifies offline, api_key, and web_free OCR engines', () => {
   assert.equal(getOcrMeta('windows_ocr').category, 'offline');
-  assert.equal(getOcrMeta('oneocr').category, 'offline');
   assert.equal(getOcrMeta('pp_ocrv6:tiny').category, 'offline');
   assert.equal(getOcrMeta('doclayout').category, 'offline');
   assert.equal(getOcrMeta('cactus').category, 'offline');
@@ -79,11 +73,9 @@ test('getOcrMeta classifies offline, api_key, and web_free OCR engines', () => {
   assert.equal(getOcrMeta('google_vision').category, 'api_key');
   assert.equal(getOcrMeta('googlevision').category, 'api_key');
 
-  assert.equal(getOcrMeta('google_free').category, 'web_free');
   assert.equal(getOcrMeta('ocr_space').category, 'web_free');
 
   assert.ok(BUILTIN_OCR_IDS.has('windows_ocr'));
-  assert.ok(BUILTIN_OCR_IDS.has('captcha_resolver'));
   assert.ok(!BUILTIN_OCR_IDS.has('my_external_ocr'));
 });
 
@@ -91,7 +83,6 @@ test('buildOcrSelectGroups reflects ocrAvailability readiness and hideUnready fi
   const withUnavailable = buildOcrSelectGroups({
     ocrAvailability: {
       windows_ocr: false,
-      one_ocr: false,
       pp_ocrv6: false,
       pp_doclayout: false,
       mirage_ocr: false,
@@ -101,7 +92,6 @@ test('buildOcrSelectGroups reflects ocrAvailability readiness and hideUnready fi
 
   const localOpts = withUnavailable[0].options;
   assert.equal(localOpts.find((o) => o.value === 'windows_ocr')?.readiness?.status, 'disabled');
-  assert.equal(localOpts.find((o) => o.value === 'one_ocr')?.readiness?.status, 'needs_model');
   assert.equal(localOpts.find((o) => o.value === 'pp_ocrv6')?.readiness?.status, 'needs_model');
   assert.equal(localOpts.find((o) => o.value === 'pp_doclayout')?.readiness?.status, 'needs_model');
   assert.equal(localOpts.find((o) => o.value === 'mirage_ocr')?.readiness?.status, 'needs_model');
@@ -113,7 +103,6 @@ test('buildOcrSelectGroups reflects ocrAvailability readiness and hideUnready fi
     hideUnready: true,
     ocrAvailability: {
       windows_ocr: false,
-      one_ocr: false,
       rapid_ocr: false,
       baidu: false,
       google_vision: false,
@@ -128,13 +117,11 @@ test('buildOcrSelectGroups reflects ocrAvailability readiness and hideUnready fi
       { id: 'example_dyn', name: 'Example Dyn', version: '1.0', description: '', enabled: true },
       { id: 'template_ocr', name: 'Template OCR', version: '1.0', description: '', enabled: true },
       { id: 'active_dyn', name: 'Active Dyn', version: '2.0', description: 'Live', enabled: true },
-      { id: 'google_vision_free', name: 'Duplicate GVFree', version: '1.0', description: '', enabled: true },
     ],
   });
 
   const allValues = hiddenUnready.flatMap((g) => g.options.map((o) => o.value));
   assert.ok(!allValues.includes('windows_ocr'));
-  assert.ok(!allValues.includes('one_ocr'));
   assert.ok(!allValues.includes('rapid_ocr'));
   assert.ok(!allValues.includes('tesseract'));
   assert.ok(!allValues.includes('capture2text'));
@@ -144,7 +131,6 @@ test('buildOcrSelectGroups reflects ocrAvailability readiness and hideUnready fi
   assert.ok(!allValues.includes('example_dyn'));
   assert.ok(!allValues.includes('template_ocr'));
   assert.ok(allValues.includes('active_dyn'));
-  assert.ok(!allValues.includes('google_vision_free'));
   // Cloud API group should be dropped completely when empty
   assert.equal(hiddenUnready.length, 2);
 });
@@ -153,33 +139,6 @@ test('buildOcrSelectGroups handles disabledPlugins suffixes, DLL badges, and dyn
   const groups = buildOcrSelectGroups({
     disabledPlugins: ['windows_ocr', 'rapid_ocr_ocr', 'baidu_ocr', 'disabled_ext'],
     nativePlugins: [
-      {
-        id: 'one_ocr',
-        name: 'OneOCR (.dll)',
-        file_name: 'one_ocr.dll',
-        path: 'plugins/one_ocr.dll',
-        has_ocr: true,
-        has_translator: false,
-        has_speech: false,
-      },
-      {
-        id: 'google_free',
-        name: 'Google Free (.dll)',
-        file_name: 'google_free.dll',
-        path: 'plugins/google_free.dll',
-        has_ocr: true,
-        has_translator: false,
-        has_speech: false,
-      },
-      {
-        id: 'captcha_resolver',
-        name: 'Captcha Resolver',
-        file_name: 'captcha.dll',
-        path: 'plugins/captcha.dll',
-        has_ocr: true,
-        has_translator: false,
-        has_speech: false,
-      },
       {
         id: 'disabled_ext',
         name: 'Disabled Ext',
@@ -217,11 +176,8 @@ test('buildOcrSelectGroups handles disabledPlugins suffixes, DLL badges, and dyn
   assert.ok(!allOpts.some((o) => o.value === 'windows_ocr'));
   assert.ok(!allOpts.some((o) => o.value === 'rapid_ocr'));
   assert.ok(!allOpts.some((o) => o.value === 'baidu'));
-  assert.ok(!allOpts.some((o) => o.value === 'captcha_resolver'));
   assert.ok(!allOpts.some((o) => o.value === 'disabled_ext'));
 
-  assert.equal(allOpts.find((o) => o.value === 'one_ocr')?.badge, '.DLL');
-  assert.equal(allOpts.find((o) => o.value === 'google_free')?.badge, '.DLL');
   assert.equal(allOpts.find((o) => o.value === 'tesseract')?.readiness?.status, 'ready');
   assert.equal(allOpts.find((o) => o.value === 'capture2text')?.readiness?.status, 'ready');
   assert.equal(allOpts.find((o) => o.value === 'google_vision_ocr')?.readiness?.status, 'ready');

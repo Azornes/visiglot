@@ -272,7 +272,7 @@ mod tests {
                 .unwrap();
             assert_eq!(basic_html, "&<>\"'|Hello world");
 
-            // Load and test cambridge, linguee, transmart, youdao, ocr_space, google_vision_free
+            // Load and test cambridge, linguee, transmart, youdao, ocr_space
             let cambridge_src = include_str!("../../../extensions/translators/cambridge/provider.js");
             let cambridge_obj = evaluate_module_or_script(&ctx, cambridge_src, "translate").unwrap();
             ctx.globals().set("__cambridge", cambridge_obj).unwrap();
@@ -292,10 +292,6 @@ mod tests {
             let ocr_space_src = include_str!("../../../extensions/ocr/ocr_space/provider.js");
             let ocr_space_obj = evaluate_module_or_script(&ctx, ocr_space_src, "recognize").unwrap();
             ctx.globals().set("__ocr_space", ocr_space_obj).unwrap();
-
-            let gv_src = include_str!("../../../extensions/ocr/google_vision_free/provider.js");
-            let gv_obj = evaluate_module_or_script(&ctx, gv_src, "recognize").unwrap();
-            ctx.globals().set("__gv", gv_obj).unwrap();
 
             let _: () = ctx
                 .eval(
@@ -366,46 +362,12 @@ mod tests {
                         };
                         const ocrSpaceRes = await __ocr_space.recognize("AAAA", "en", ocrCtx);
 
-                        const gvCtx = {
-                            captchaToken: "test_token_0123456789abcdef",
-                            fetch: async () => ({
-                                ok: true,
-                                status: 200,
-                                body: JSON.stringify({
-                                    responses: [{
-                                        fullTextAnnotation: {
-                                            text: "Save Game",
-                                            pages: [{
-                                                blocks: [{
-                                                    paragraphs: [{
-                                                        words: [
-                                                            {
-                                                                boundingBox: { vertices: [{ x: 10, y: 10 }, { x: 50, y: 26 }] },
-                                                                symbols: [{ text: "Save" }]
-                                                            },
-                                                            {
-                                                                boundingBox: { vertices: [{ x: 56, y: 10 }, { x: 100, y: 28 }] },
-                                                                symbols: [{ text: "Game", property: { detectedBreak: { type: "LINE_BREAK" } } }]
-                                                            }
-                                                        ]
-                                                    }]
-                                                }]
-                                            }]
-                                        }
-                                    }]
-                                }),
-                                json() { return JSON.parse(this.body); }
-                            })
-                        };
-                        const gvRes = await __gv.recognize("AAAA", "en", gvCtx);
-
                         globalThis.__testOut = JSON.stringify({
                             camRes,
                             linRes,
                             tmRes,
                             ydRes,
-                            ocrSpaceLine: ocrSpaceRes.lines[0],
-                            gvLine: gvRes.lines[0]
+                            ocrSpaceLine: ocrSpaceRes.lines[0]
                         });
                     })().catch((e) => {
                         globalThis.__testErr = String(e && e.stack ? e.stack : e);
@@ -428,10 +390,6 @@ mod tests {
             assert_eq!(parsed["ocrSpaceLine"]["y"], 18);
             assert_eq!(parsed["ocrSpaceLine"]["width"], 90);
             assert_eq!(parsed["ocrSpaceLine"]["height"], 17);
-            assert_eq!(parsed["gvLine"]["x"], 10);
-            assert_eq!(parsed["gvLine"]["y"], 10);
-            assert_eq!(parsed["gvLine"]["width"], 90);
-            assert_eq!(parsed["gvLine"]["height"], 18);
         });
     }
 

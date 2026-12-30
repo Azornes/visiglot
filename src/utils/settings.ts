@@ -214,10 +214,9 @@ export function createDefaultAppSettings(
 ): AppSettings {
   return {
     ocr: {
-      active_engine: 'google_free',
+      active_engine: 'windows_ocr',
       is_multi_engine: false,
-      selected_multi_engines: ['google_free'],
-      google_free: true,
+      selected_multi_engines: ['windows_ocr'],
       windows_local: true,
       tesseract: false,
       rapid_ocr: false,
@@ -227,7 +226,6 @@ export function createDefaultAppSettings(
       mirage_ocr: false,
       pp_ocrv6: false,
       pp_doclayout: false,
-      one_ocr: false,
       last_ocr_area_mode: 'off',
       last_ocr_x: 0,
       last_ocr_y: 0,
@@ -240,9 +238,6 @@ export function createDefaultAppSettings(
       baidu_secret_key: '',
       google_vision_creds_path: '',
       rapid_ocr_models_dir: '',
-      one_ocr_models_dir: '',
-      one_ocr_dll_path: '',
-      one_ocr_model_path: '',
       ...overrides.ocr,
     },
     translation: {
@@ -256,9 +251,6 @@ export function createDefaultAppSettings(
       openai_api_key: '',
       openai_api_url: 'https://api.openai.com/v1',
       openai_model: 'gpt-4o-mini',
-      grok_chrome_path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-      grok_chromedriver_path: '',
-      grok_profile_dir: '',
       edge_gpt_cookies_path: '',
       opus_models_dir: '',
       glossary_enabled: false,
@@ -784,8 +776,6 @@ export function createInitialSettingsWithCachedUi(
 
 const OCR_BOOLEAN_FLAG_ENTRIES: ReadonlyArray<readonly [keyof OcrSettings, string]> = [
   ['windows_local', 'windows_ocr'],
-  ['one_ocr', 'one_ocr'],
-  ['google_free', 'google_free'],
   ['tesseract', 'tesseract'],
   ['rapid_ocr', 'rapid_ocr'],
   ['mirage_ocr', 'mirage_ocr'],
@@ -826,8 +816,8 @@ export function syncOcrSettingsForSingleEngine(
 
 export const DEFAULT_MULTI_OCR_ENGINES: readonly string[] = [
   'windows_ocr',
-  'google_free',
   'rapid_ocr',
+  'tesseract',
 ];
 
 /**

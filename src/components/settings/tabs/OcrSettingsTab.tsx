@@ -142,17 +142,6 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
                   tone: 'ready',
                 },
               },
-              google_free: {
-                cleanId: 'google_free',
-                icon: <Camera size={14} className="text-[var(--accent)] shrink-0" />,
-                openCardId: 'google_vision_free',
-                statusSummary: {
-                  sectionTitle: 'Google Vision Free Proxy',
-                  sectionDescription: t('settings.ocrGoogleFreeDesc'),
-                  title: t('settings.engineReadyNoKeysOrFiles'),
-                  tone: 'ready',
-                },
-              },
             },
             fallback: {
               icon: <Puzzle size={14} className="text-[var(--accent)] shrink-0" />,
@@ -208,16 +197,6 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
         isOpen={pluginsOpen}
         onToggle={() => setPluginsOpen((prev) => !prev)}
         items={[
-          {
-            key: 'one_ocr',
-            visible: !formData.disabled_plugins?.includes('one_ocr'),
-            label: 'Windows OneOCR (Snipping Tool / Photos AI)',
-            description: t('settings.ocrPluginOneOcrDesc'),
-            badgeLabel: 'Windows 11 AI',
-            badgeTone: 'info',
-            buttonTooltip: t('settings.configurePluginTooltip', { name: 'Windows OneOCR' }),
-            onClick: () => onNavigateToPluginSettings('one_ocr'),
-          },
           {
             key: 'tesseract_ocr',
             visible: !formData.disabled_plugins?.includes('tesseract_ocr'),

@@ -80,23 +80,6 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     ],
   },
   {
-    id: 'one_ocr',
-    name: 'Windows OneOCR (Snipping Tool / Photos AI)',
-    category: 'offline',
-    badge: 'WINDOWS 11 AI',
-    vramOrDiskMb: 58,
-    supportsWordBoxes: true,
-    defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC: wykorzystuje model oneocr.onemodel z Windows 11 (Snipping Tool / Zdjęcia)',
-    bestFor: [
-      'Neuronowy OCR Microsoft OneOCR z pakietów Windows 11 (bez instalowania paczek językowych WinRT)',
-      'Pełne ramki linii i słów do trybu In-Place HUD oraz wielojęzyczne rozpoznawanie CJK/łacińskie',
-    ],
-    weaknesses: [
-      'Wymaga systemu Windows 11 z aplikacją Wycinanie lub Zdjęcia (lub ręcznej ścieżki do oneocr.dll)',
-    ],
-  },
-  {
     id: 'rapid_ocr',
     name: 'RapidOCR (Natywny ONNX)',
     category: 'offline',
@@ -282,17 +265,6 @@ export const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
       'Oczekuje na przetestowanie: wymaga klucza API x.ai w Ustawieniach',
     bestFor: ['Slang, dialogi RPG i humor'],
     weaknesses: ['Wymaga klucza API x.ai'],
-  },
-  {
-    id: 'GrokWeb',
-    name: 'Grok Web (Darmowy CDP)',
-    category: 'llm',
-    badge: 'WEB CDP',
-    specialization: 'Automatyzacja Przeglądarki przez Chrome DevTools Protocol',
-    defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC: wymaga otwartej sesji przeglądarki z portem CDP',
-    bestFor: ['Darmowy dostęp do modelu Grok przez sesję przeglądarki na komputerze'],
-    weaknesses: ['Wymaga skonfigurowanego portu CDP na PC'],
   },
 ];
 

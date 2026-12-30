@@ -125,16 +125,6 @@ const TRANSLATOR_SPECS: RawTranslatorMetaSpec[] = [
 
 const OCR_SPECS: RawOcrMetaSpec[] = [
   {
-    id: 'google_vision_free',
-    name: 'Google Vision Free Proxy',
-    category: 'web_free',
-    badge: 'JS v1.0.0',
-    vramOrDiskMb: 0,
-    supportsWordBoxes: true,
-    bestForKeys: ['bundledMeta.google_vision_free.b0'],
-    weaknessKeys: ['bundledMeta.google_vision_free.w0'],
-  },
-  {
     id: 'ocr_space',
     name: 'OCR.space Web Engine',
     category: 'web_free',

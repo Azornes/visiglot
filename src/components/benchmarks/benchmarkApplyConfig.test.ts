@@ -14,8 +14,6 @@ function makeSettings(): AppSettings {
     ocr: {
       active_engine: 'windows_ocr',
       windows_local: true,
-      one_ocr: true,
-      google_free: false,
       tesseract: false,
       rapid_ocr: false,
       mirage_ocr: false,
@@ -34,7 +32,7 @@ function makeSettings(): AppSettings {
   } as unknown as AppSettings;
 }
 
-test('resolveBenchmarkOcrSelection normalizes pp_ocrv6 tiers and google_vision_free alias', () => {
+test('resolveBenchmarkOcrSelection normalizes pp_ocrv6 tiers', () => {
   assert.deepEqual(resolveBenchmarkOcrSelection('pp_ocrv6:tiny', 'medium'), {
     activeOcr: 'pp_ocrv6',
     ppocrTier: 'tiny',
@@ -46,10 +44,6 @@ test('resolveBenchmarkOcrSelection normalizes pp_ocrv6 tiers and google_vision_f
   assert.deepEqual(resolveBenchmarkOcrSelection('pp_ocrv6', 'tiny'), {
     activeOcr: 'pp_ocrv6',
     ppocrTier: 'small',
-  });
-  assert.deepEqual(resolveBenchmarkOcrSelection('google_vision_free', 'medium'), {
-    activeOcr: 'google_free',
-    ppocrTier: 'medium',
   });
   assert.deepEqual(resolveBenchmarkOcrSelection('rapid_ocr', 'tiny'), {
     activeOcr: 'rapid_ocr',
@@ -68,9 +62,7 @@ test('applyOcrBenchmarkSelection activates target OCR flag and clears others imm
   assert.equal(next.ocr.pp_ocrv6_tier, 'medium');
   assert.equal(next.ocr.pp_ocrv6, true);
   assert.equal(next.ocr.windows_local, false);
-  assert.equal(next.ocr.one_ocr, false);
   assert.equal(next.ocr.rapid_ocr, false);
-  assert.equal(next.ocr.google_free, false);
   assert.equal(next.ocr.tesseract, false);
   assert.equal(next.ocr.mirage_ocr, false);
   assert.equal(next.ocr.pp_doclayout, false);
@@ -94,10 +86,9 @@ test('applyOcrBenchmarkSelection activates pp_doclayout and clears all other OCR
 
 test('applyComboBenchmarkSelection updates both OCR engine and translator provider', () => {
   const initial = makeSettings();
-  const next = applyComboBenchmarkSelection(initial, 'google_vision_free', 'DeepL');
+  const next = applyComboBenchmarkSelection(initial, 'ocr_space', 'DeepL');
 
-  assert.equal(next.ocr.active_engine, 'google_free');
-  assert.equal(next.ocr.google_free, true);
+  assert.equal(next.ocr.active_engine, 'ocr_space');
   assert.equal(next.ocr.windows_local, false);
   assert.equal(next.translation.active_provider, 'DeepL');
   assert.equal(initial.translation.active_provider, 'GoogleFree');

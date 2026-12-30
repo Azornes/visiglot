@@ -81,10 +81,6 @@ mod tests {
         let mgr = DynamicOcrManager::init_with_dir(temp_dir.clone()).unwrap();
 
         assert!(
-            mgr.get_provider("google_vision_free").is_some(),
-            "Wtyczka 'google_vision_free' powinna zostać odnaleziona"
-        );
-        assert!(
             mgr.get_provider("ocr_space").is_some(),
             "Wtyczka 'ocr_space' powinna zostać odnaleziona"
         );

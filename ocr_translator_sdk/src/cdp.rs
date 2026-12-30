@@ -403,13 +403,13 @@ mod tests {
             "result": {
                 "result": {
                     "type": "string",
-                    "value": "VISIGLOT_SOLVED:tok_abc"
+                    "value": "SESSION_SOLVED:tok_abc"
                 }
             }
         }"#;
         let resp: CdpResponse = serde_json::from_str(json_str).unwrap();
         assert_eq!(resp.id, 2);
         let val = parse_cdp_eval_value(&resp.result.unwrap());
-        assert_eq!(val.as_str().unwrap(), "VISIGLOT_SOLVED:tok_abc");
+        assert_eq!(val.as_str().unwrap(), "SESSION_SOLVED:tok_abc");
     }
 }

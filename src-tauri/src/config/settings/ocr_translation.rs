@@ -14,14 +14,14 @@ fn default_multi_ocr_engines() -> Vec<String> {
     if cfg!(windows) {
         vec![
             "windows_ocr".to_string(),
-            "google_free".to_string(),
             "rapid_ocr".to_string(),
+            "tesseract".to_string(),
         ]
     } else {
         vec![
             "rapid_ocr".to_string(),
-            "google_free".to_string(),
             "tesseract".to_string(),
+            "pp_ocrv6:small".to_string(),
         ]
     }
 }
@@ -99,7 +99,6 @@ pub struct OcrSettings {
     pub is_multi_engine: bool,
     #[serde(default = "default_multi_ocr_engines")]
     pub selected_multi_engines: Vec<String>,
-    pub google_free: bool,
     pub windows_local: bool,
     pub tesseract: bool,
     pub rapid_ocr: bool,
@@ -112,8 +111,6 @@ pub struct OcrSettings {
     pub pp_ocrv6: bool,
     #[serde(default = "default_true")]
     pub pp_doclayout: bool,
-    #[serde(default)]
-    pub one_ocr: bool,
     pub last_ocr_area_mode: String, // "off", "on", "saved"
     pub last_ocr_x: i32,
     pub last_ocr_y: i32,
@@ -144,12 +141,6 @@ pub struct OcrSettings {
     #[serde(default)]
     pub pp_doclayout_model_path: String,
     #[serde(default)]
-    pub one_ocr_models_dir: String,
-    #[serde(default)]
-    pub one_ocr_dll_path: String,
-    #[serde(default)]
-    pub one_ocr_model_path: String,
-    #[serde(default)]
     pub text_clean: TextCleanSettings,
 }
 
@@ -159,7 +150,6 @@ impl Default for OcrSettings {
             active_engine: default_active_ocr_engine(),
             is_multi_engine: false,
             selected_multi_engines: default_multi_ocr_engines(),
-            google_free: true,
             windows_local: true,
             tesseract: false,
             rapid_ocr: false,
@@ -169,7 +159,6 @@ impl Default for OcrSettings {
             mirage_ocr: true,
             pp_ocrv6: true,
             pp_doclayout: true,
-            one_ocr: false,
             last_ocr_area_mode: "off".to_string(),
             last_ocr_x: 0,
             last_ocr_y: 0,
@@ -190,9 +179,6 @@ impl Default for OcrSettings {
             rapid_ocr_device: "cpu".to_string(),
             pp_doclayout_device: "cpu".to_string(),
             pp_doclayout_model_path: "".to_string(),
-            one_ocr_models_dir: "".to_string(),
-            one_ocr_dll_path: "".to_string(),
-            one_ocr_model_path: "".to_string(),
             text_clean: TextCleanSettings::default(),
         }
     }
@@ -200,18 +186,6 @@ impl Default for OcrSettings {
 
 fn default_hud_mode() -> String {
     "inplace".to_string()
-}
-
-fn default_grok_browser_type() -> String {
-    "auto".to_string()
-}
-
-fn default_grok_port() -> u16 {
-    9222
-}
-
-fn default_grok_web_url() -> String {
-    "https://grok.com".to_string()
 }
 
 fn default_clipboard_reaction_mode() -> String {
@@ -297,16 +271,6 @@ pub struct TranslationSettings {
     pub openai_api_key: String,
     pub openai_api_url: String,
     pub openai_model: String,
-    pub grok_chrome_path: String,
-    pub grok_chromedriver_path: String,
-    #[serde(default = "default_grok_browser_type")]
-    pub grok_browser_type: String,
-    #[serde(default = "default_grok_port")]
-    pub grok_port: u16,
-    #[serde(default = "default_grok_web_url")]
-    pub grok_web_url: String,
-    #[serde(default)]
-    pub grok_profile_dir: String,
     pub edge_gpt_cookies_path: String,
     #[serde(default)]
     pub opus_models_dir: String,
@@ -356,12 +320,6 @@ impl Default for TranslationSettings {
             openai_api_key: "".to_string(),
             openai_api_url: "https://api.openai.com/v1".to_string(),
             openai_model: "gpt-4o-mini".to_string(),
-            grok_chrome_path: r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
-            grok_chromedriver_path: "".to_string(),
-            grok_browser_type: default_grok_browser_type(),
-            grok_port: default_grok_port(),
-            grok_web_url: default_grok_web_url(),
-            grok_profile_dir: "".to_string(),
             edge_gpt_cookies_path: "".to_string(),
             opus_models_dir: "".to_string(),
             opus_device: "cpu".to_string(),

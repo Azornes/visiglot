@@ -35,13 +35,13 @@
 
 ## Features
 
-- **Screen OCR & Live Translation**: Region/window capture, game HUD overlay, quick-translate popup, clipboard watcher (`WM_CLIPBOARDUPDATE`), and text-hooker integration. Supports Windows OCR, OneOCR, Tesseract, RapidOCR, PP-OCRv6, Baidu AIP, Google Cloud Vision, Capture2Text, Mirage, and QuickJS OCR plugins.
-- **Translation & AI Assistant**: Google Free, DeepL, Grok/Grok Web, Opus-MT, and OpenAI-compatible LLM endpoints (OpenAI, Claude, Ollama, LM Studio, Groq, llama-swap), with translation memory, glossaries, TMX import/export, and an in-app terminology chat assistant.
+- **Screen OCR & Live Translation**: Region/window capture, game HUD overlay, quick-translate popup, clipboard watcher (`WM_CLIPBOARDUPDATE`), and text-hooker integration. Supports Windows OCR, Tesseract, RapidOCR, PP-OCRv6, Baidu AIP, Google Cloud Vision, Capture2Text, Mirage, and QuickJS OCR plugins.
+- **Translation & AI Assistant**: Google Free, DeepL, Grok, Opus-MT, and OpenAI-compatible LLM endpoints (OpenAI, Claude, Ollama, LM Studio, Groq, llama-swap), with translation memory, glossaries, TMX import/export, and an in-app terminology chat assistant.
 - **Subtitle & Dubbing Studio**: Virtualized editor for `.ass`, `.ssa`, and `.srt` files, token-budgeted LLM chunking, dual-subtitle merging, video subtitle extraction, waveform timeline, M&E stem separation (`DBS` / `RoFormer` / `DialogueSidon2`), quality review, and FFmpeg video muxing.
 - **Multi-Voice Audiobooks & Local Audio (`audio.cpp`)**: Import EPUB, PDF (with OCR fallback), DOCX, FB2, MOBI, HTML, RTF, SRT, and VTT. Character casting, pronunciation lexicon (PLS/JSON), DSP QA checks, and export to M4B, EPUB3 read-along SMIL, Audacity ZIP, or video book MP4. Optional local GGUF inference via `audio.cpp` (VoxCPM2, ZONOS3-Mini, KugelAudio, MOSS-TTS, Drama 3, Qwen3-TTS, Overtone, WeSpeaker/ReDimNet2+).
 - **Speech Recognition (STT)**: Groq Whisper, OpenAI Whisper, custom Whisper endpoints, Chrome Speech, Whistle STT, and local VAD/recording history with FTS5 search.
 - **Benchmarks & Inspector**: OCR and translator benchmarks, snapshot diffs, Markdown reports, latency and cost breakdowns, and an overlay rendering inspector.
-- **Extensibility**: 27 native C-ABI plugin crates (`crates/plugins/`, `abi_stable` + `ocr_translator_sdk`) and sandboxed QuickJS JavaScript extensions (`extensions/`). Both load dynamically; JS extensions need no compilation.
+- **Extensibility**: 24 native C-ABI plugin crates (`crates/plugins/`, `abi_stable` + `ocr_translator_sdk`) and sandboxed QuickJS JavaScript extensions (`extensions/`). Both load dynamically; JS extensions need no compilation.
 - **Localization & Theming**: 4 UI languages (`en`, `pl`, `de`, and RTL `ar`) and 30 dark/light theme presets with adjustable contrast and font scaling.
 - **MCP Integration**: Standalone stdio MCP server (`scripts/visiglot-mcp.mjs`) and optional localhost-only live MCP bridge for external AI clients. See [docs/MCP_SERVER.md](docs/MCP_SERVER.md).
 

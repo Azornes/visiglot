@@ -100,7 +100,6 @@ export function buildTranslationSelectGroups(
   const isGrokReady = isTranslationProviderReady('grok_translator', readinessOpts);
   const isLocalLlm = isLocalLlmEndpoint(openaiApiUrl);
   const isCustomLlmReady = isTranslationProviderReady('custom_llm_translator', readinessOpts);
-  const isGrokWebReady = isTranslationProviderReady('GrokWeb', readinessOpts);
   const isGoogleFreeReady = isTranslationProviderReady('google_free_translator', readinessOpts);
 
   const groups: SearchableSelectGroup[] = [];
@@ -236,25 +235,6 @@ export function buildTranslationSelectGroups(
       label: t('engineMeta.categories.llmCategory') + ' & Offline',
       iconId: 'custom_llm',
       options: [
-        ...(isGrokWebReady
-          ? [
-              {
-                value: 'GrokWeb',
-                label: t('engineMeta.options.grokWebLabel'),
-                description: t('engineDescriptions.grokWebFree'),
-                badge: 'WEB CDP',
-                badgeType: 'dynamic' as const,
-                badges: [
-                  { text: 'WEB CDP', type: 'free' },
-                  { text: 'AI / LLM', type: 'ai' },
-                ],
-                iconId: 'grok',
-                keywords: ['grok', 'web', 'browser', 'darmowy', 'free', 'cdp', 'chrome', 'edge', 'ai', 'llm'],
-                infoData: getTranslatorInfo('GrokWeb'),
-                readiness: createReadiness('ready', t('engineMeta.readiness.grokWebCdp')),
-              },
-            ]
-          : []),
         ...(isCustomLlmReady
           ? [
               {

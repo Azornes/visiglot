@@ -47,8 +47,6 @@ export const OCR_PRICING_CATALOG: Record<string, EnginePricingSpec> = {
   pp_doclayout: { tier: 'free_offline', usdPer1MChars: 0, usdPer1kFrames: 0 },
   capture2text: { tier: 'free_offline', usdPer1MChars: 0, usdPer1kFrames: 0 },
   mirage_ocr: { tier: 'free_offline', usdPer1MChars: 0, usdPer1kFrames: 0 },
-  google_free: { tier: 'free_web', usdPer1MChars: 0, usdPer1kFrames: 0 },
-  google_vision_free: { tier: 'free_web', usdPer1MChars: 0, usdPer1kFrames: 0 },
   ocr_space: { tier: 'free_web', usdPer1MChars: 0, usdPer1kFrames: 0, freeTierNote: '25k req/mo' },
   google_vision_ocr: {
     tier: 'paid_api',
@@ -93,7 +91,6 @@ export const TRANSLATOR_PRICING_CATALOG: Record<string, EnginePricingSpec> = {
   linguee: { tier: 'free_web', usdPer1MChars: 0, usdPer1kFrames: 0 },
   cambridge: { tier: 'free_web', usdPer1MChars: 0, usdPer1kFrames: 0 },
   itranslate: { tier: 'free_web', usdPer1MChars: 0, usdPer1kFrames: 0 },
-  GrokWeb: { tier: 'free_web', usdPer1MChars: 0, usdPer1kFrames: 0 },
   DeepL: {
     tier: 'paid_api',
     usdPer1MChars: 25.0,

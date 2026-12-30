@@ -135,13 +135,12 @@ jobs:
           cargo test -p ocr_translator_sdk --all-features --lib
 
       - name: Clippy cross-platform native plugins (excluding Windows-only)
-        # Windows-only plugins excluded: windows_ocr, one_ocr, text_hooker, capture2text_ocr
+        # Windows-only plugins excluded: windows_ocr, text_hooker, capture2text_ocr
         run: |
           cargo clippy --workspace \
             --exclude visiglot \
             --exclude ocr_translator_sdk \
             --exclude windows_ocr \
-            --exclude one_ocr \
             --exclude text_hooker \
             --exclude capture2text_ocr \
             --all-targets --no-deps -- -D warnings
@@ -152,20 +151,18 @@ jobs:
             --exclude visiglot \
             --exclude ocr_translator_sdk \
             --exclude windows_ocr \
-            --exclude one_ocr \
             --exclude text_hooker \
             --exclude capture2text_ocr \
             --lib
 
       - name: Build cross-platform native plugins (release)
-        # Windows-only plugins excluded: windows_ocr, one_ocr, text_hooker, capture2text_ocr
+        # Windows-only plugins excluded: windows_ocr, text_hooker, capture2text_ocr
         run: |
           set -euo pipefail
           cargo build --release --workspace \
             --exclude visiglot \
             --exclude ocr_translator_sdk \
             --exclude windows_ocr \
-            --exclude one_ocr \
             --exclude text_hooker \
             --exclude capture2text_ocr
           STAGE="dist-plugins-${{ matrix.platform }}"
@@ -175,7 +172,7 @@ jobs:
             [ -f "$lib" ] || continue
             base="$(basename "$lib")"
             case "$base" in
-              *app_lib*|*visiglot*|*windows_ocr*|*one_ocr*|*text_hooker*|*capture2text_ocr*)
+              *app_lib*|*visiglot*|*windows_ocr*|*text_hooker*|*capture2text_ocr*)
                 continue
                 ;;
             esac

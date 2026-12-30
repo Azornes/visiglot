@@ -77,17 +77,9 @@ test('canonicalizeOcrId normalizes windows ocr aliases', () => {
   assert.equal(canonicalizeOcrId('windows'), 'windows_ocr');
   assert.equal(canonicalizeOcrId('WINDOWS'), 'windows_ocr');
   assert.equal(canonicalizeOcrId('plugin:windows_ocr'), 'windows_ocr');
-  assert.equal(canonicalizeOcrId('one_ocr'), 'one_ocr');
-  assert.equal(canonicalizeOcrId('oneocr'), 'one_ocr');
-  assert.equal(canonicalizeOcrId('windows_oneocr'), 'one_ocr');
-  assert.equal(canonicalizeOcrId('plugin:one_ocr'), 'one_ocr');
 });
 
 test('canonicalizeOcrId normalizes other known engines', () => {
-  assert.equal(canonicalizeOcrId('google_free'), 'google_free');
-  assert.equal(canonicalizeOcrId('google_vision_free'), 'google_free');
-  assert.equal(canonicalizeOcrId('dynamic:google_vision_free'), 'google_free');
-
   assert.equal(canonicalizeOcrId('tesseract'), 'tesseract');
   assert.equal(canonicalizeOcrId('tesseract_ocr'), 'tesseract');
   assert.equal(canonicalizeOcrId('plugin:tesseract_ocr'), 'tesseract');
@@ -108,7 +100,6 @@ test('canonicalizeOcrId normalizes other known engines', () => {
   assert.equal(canonicalizeOcrId('mirage_ocr'), 'mirage_ocr');
   assert.equal(canonicalizeOcrId('cactus'), 'mirage_ocr');
   assert.equal(canonicalizeOcrId('cactus_mirage'), 'mirage_ocr');
-  assert.equal(canonicalizeOcrId('snipping_ocr'), 'one_ocr');
   assert.equal(canonicalizeOcrId('pp_ocrv6:tiny'), 'pp_ocrv6:tiny');
   assert.equal(canonicalizeOcrId('pp_ocrv6:base'), 'pp_ocrv6:medium');
   assert.equal(canonicalizeOcrId('pp_ocrv6:server'), 'pp_ocrv6:medium');
@@ -183,12 +174,8 @@ test('buildTranslationSelectGroups builds default groups with standard engines',
   assert.equal(grokApiOpt?.iconId, 'grok');
 
   const llmOptions = groups[3].options.map((o) => o.value);
-  assert.ok(llmOptions.includes('GrokWeb'));
   assert.ok(llmOptions.includes('CustomLLM'));
   assert.ok(llmOptions.includes('Multi'));
-
-  const grokWebOpt = groups[3].options.find((o) => o.value === 'GrokWeb');
-  assert.equal(grokWebOpt?.iconId, 'grok');
 });
 
 test('buildTranslationSelectGroups handles disabled option flag and external plugins', () => {
@@ -321,7 +308,6 @@ test('getPluginExecutionMethod accurately classifies OCR engines', () => {
   assert.equal(gVision.isAi, false);
 
   // Web scrapers / free proxy OCR
-  assert.equal(getPluginExecutionMethod('google_vision_free', 'ocr').type, 'scraper');
   assert.equal(getPluginExecutionMethod('ocr_space', 'ocr').type, 'scraper');
 });
 
@@ -581,7 +567,11 @@ test('buildSpeechSelectGroups includes external native speech plugins', () => {
 });
 
 test('buildOcrSelectGroups builds standard OCR groups', () => {
-  const groups = buildOcrSelectGroups();
+  const groups = buildOcrSelectGroups({
+    dynamicOcrEngines: [
+      { id: 'ocr_space', name: 'OCR.space Web Engine', version: '1.0.1', description: '', enabled: true },
+    ],
+  });
   assert.ok(groups.length >= 3);
   assert.ok(groups.some((g) => g.label.includes('Local')));
   assert.ok(groups.some((g) => g.label.includes('Free Web')));
@@ -590,13 +580,12 @@ test('buildOcrSelectGroups builds standard OCR groups', () => {
   const localGroup = groups.find((g) => g.label.includes('Local'));
   const localValues = localGroup?.options.map((o) => o.value);
   assert.ok(localValues?.includes('windows_ocr'));
-  assert.ok(localValues?.includes('one_ocr'));
   assert.ok(localValues?.includes('rapid_ocr'));
   assert.ok(localValues?.includes('pp_ocrv6'));
   assert.ok(localValues?.includes('mirage_ocr'));
 
   const webGroup = groups.find((g) => g.label.includes('Free Web'));
-  assert.ok(webGroup?.options.some((o) => o.value === 'google_free'));
+  assert.ok(webGroup?.options.some((o) => o.value === 'ocr_space'));
 });
 
 test('buildOcrSelectGroups filters unready OCR engines when hideUnready is true', () => {
@@ -636,25 +625,15 @@ test('buildOcrSelectGroups hides Windows-only OCR engines when includeWindowsOnl
   });
   const allValues = groups.flatMap((g) => g.options.map((o) => o.value));
   assert.ok(!allValues.includes('windows_ocr'));
-  assert.ok(!allValues.includes('one_ocr'));
   assert.ok(!allValues.includes('capture2text'));
   assert.ok(allValues.includes('rapid_ocr'));
   assert.ok(allValues.includes('pp_ocrv6'));
   assert.ok(allValues.includes('tesseract'));
 });
 
-test('buildOcrSelectGroups handles external native OCR plugins and filters internal utilities like captcha_resolver', () => {
+test('buildOcrSelectGroups handles external native OCR plugins cleanly', () => {
   const groups = buildOcrSelectGroups({
     nativePlugins: [
-      {
-        id: 'captcha_resolver',
-        name: 'captcha_resolver (.dll)',
-        file_name: 'captcha_resolver.dll',
-        path: 'plugins/captcha_resolver.dll',
-        has_ocr: true,
-        has_translator: false,
-        has_speech: false,
-      },
       {
         id: 'custom_onnx_ocr',
         name: 'custom_onnx_ocr (.dll)',
@@ -676,10 +655,6 @@ test('buildOcrSelectGroups handles external native OCR plugins and filters inter
       },
     ],
   });
-
-  // Internal helper plugin captcha_resolver must NOT be included as a selectable OCR engine
-  const allOcrValues = groups.flatMap((g) => g.options.map((o) => o.value));
-  assert.ok(!allOcrValues.includes('captcha_resolver'), 'captcha_resolver must not be selectable as OCR engine');
 
   // Legitimate external OCR plugin should be included in native plugins group
   const pluginGroup = groups.find((g) => g.label.includes('Native OCR Plugins'));
@@ -887,7 +862,6 @@ test('isTranslationProviderReady checks API keys, local LLM endpoints, and disab
   );
   assert.equal(isTranslationProviderReady('Grok', { hideUnready: true }), false);
   assert.equal(isTranslationProviderReady('Grok', { hideUnready: false }), true);
-  assert.equal(isTranslationProviderReady('GrokWeb', { hideUnready: true }), true);
   assert.equal(
     isTranslationProviderReady('dynamic:my_ext', { disabledPlugins: ['my_ext'] }),
     false

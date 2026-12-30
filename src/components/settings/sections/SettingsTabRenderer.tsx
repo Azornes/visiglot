@@ -15,7 +15,6 @@ import type { SupportedLocale } from '../../../i18n';
 import type {
   AppSettings,
   DynamicExtensionInfo,
-  GrokWebStatus,
   ModelDownloadProgress,
   ModelStatus,
   NativePluginInfo,
@@ -133,21 +132,10 @@ export interface SettingsTabRendererProps {
     error?: string | null;
   } | null;
   availableModels: string[];
-  grokWebStatus: GrokWebStatus | null;
-  grokWebLoading: boolean;
-  grokTestLoading: boolean;
-  grokTestResult: string | null;
-  autoDetectedGrokProfile: string | null;
-  grokCopyLoading: boolean;
   handleSwitchLlmProvider: (newPreset: string) => void;
   handleResetLlmProvider: (preset?: string) => void;
   handleFetchLlmModels: () => Promise<void>;
   handleTestLlmConnection: () => Promise<void>;
-  handleLaunchGrokWeb: () => Promise<void>;
-  handleCheckGrokWebStatus: () => Promise<void>;
-  handleTestGrokWeb: () => Promise<void>;
-  handleUseDetectedGrokProfile: () => void;
-  handleCopyGrokProfile: () => Promise<void>;
   audioDevices: AudioInputDevice[];
   isLoadingDevices: boolean;
   refreshAudioDevices: () => void;
@@ -252,21 +240,10 @@ export function SettingsTabRenderer({
   llmTesting,
   llmTestResult,
   availableModels,
-  grokWebStatus,
-  grokWebLoading,
-  grokTestLoading,
-  grokTestResult,
-  autoDetectedGrokProfile,
-  grokCopyLoading,
   handleSwitchLlmProvider,
   handleResetLlmProvider,
   handleFetchLlmModels,
   handleTestLlmConnection,
-  handleLaunchGrokWeb,
-  handleCheckGrokWebStatus,
-  handleTestGrokWeb,
-  handleUseDetectedGrokProfile,
-  handleCopyGrokProfile,
   audioDevices,
   isLoadingDevices,
   refreshAudioDevices,
@@ -616,23 +593,12 @@ export function SettingsTabRenderer({
           llmTesting={llmTesting}
           llmTestResult={llmTestResult}
           availableModels={availableModels}
-          grokWebStatus={grokWebStatus}
-          grokWebLoading={grokWebLoading}
-          grokTestLoading={grokTestLoading}
-          grokTestResult={grokTestResult}
-          autoDetectedGrokProfile={autoDetectedGrokProfile}
-          grokCopyLoading={grokCopyLoading}
           updateSetting={updateSetting}
           updateSection={updateSection}
           onSwitchLlmProvider={handleSwitchLlmProvider}
           onResetLlmProvider={handleResetLlmProvider}
           onFetchLlmModels={handleFetchLlmModels}
           onTestLlmConnection={handleTestLlmConnection}
-          onLaunchGrokWeb={handleLaunchGrokWeb}
-          onCheckGrokWebStatus={handleCheckGrokWebStatus}
-          onTestGrokWeb={handleTestGrokWeb}
-          onUseDetectedGrokProfile={handleUseDetectedGrokProfile}
-          onCopyGrokProfile={handleCopyGrokProfile}
           activeSubTab={tabSubTabs.llm as 'provider' | 'roles' | undefined}
           onSubTabChange={(sub) => setTabSubTabs((prev) => ({ ...prev, llm: sub }))}
         />

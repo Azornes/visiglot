@@ -41,7 +41,3 @@ ort_session = ["dep:ort"]
 [target.'cfg(windows)'.dependencies]
 rapidocr-core = { version = "0.3.1", default-features = false, features = ["directml"], optional = true }
 ort = { version = "=2.0.0-rc.15", features = ["directml"], optional = true }
-windows-sys = { version = "0.101.0", features = [
-    "Win32_Foundation",
-    "Win32_System_Registry",
-] }

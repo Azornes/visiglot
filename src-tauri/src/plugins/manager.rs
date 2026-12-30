@@ -207,7 +207,6 @@ impl NativePluginManager {
             "visiglot",
             "directml",
             "cactus",
-            "oneocr",
             "transcribe",
             "onnxruntime",
             "microsoft.ml.onnxruntime",
@@ -653,7 +652,6 @@ mod tests {
 
         let expected_ocr = [
             "windows_ocr",
-            "one_ocr",
             "tesseract_ocr",
             "rapid_ocr",
             "pp_ocrv6",
@@ -830,7 +828,6 @@ mod tests {
             "onnxruntime_providers_shared.dll",
             "Microsoft.ML.OnnxRuntime.dll",
             "ggml-vulkan.dll",
-            "oneocr.dll",
             "libcactus.dll",
             "transcribe.dll",
         ] {
@@ -843,7 +840,6 @@ mod tests {
 
         for plugin_dll in [
             "pocket_tts.dll",
-            "one_ocr.dll",
             "pp_ocrv6.dll",
             "rapid_ocr.dll",
         ] {

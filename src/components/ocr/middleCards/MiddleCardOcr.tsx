@@ -28,7 +28,7 @@ export interface MiddleCardOcrProps {
   ocrModelConfig: OcrModelConfig | null;
   multiModelConfigs: OcrModelConfig[];
   renderOcrModelSelector: (config: OcrModelConfig, isMultiItem: boolean) => React.ReactNode;
-  activeEngineHasCaptcha: boolean;
+  verificationHelperPluginId?: string | null;
   setStatusMessage: (msg: string) => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info', details?: unknown) => void;
   toggleMultiOcrEngine: (id: string) => void;
@@ -50,7 +50,7 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = React.memo(({
   ocrModelConfig,
   multiModelConfigs,
   renderOcrModelSelector,
-  activeEngineHasCaptcha,
+  verificationHelperPluginId,
   setStatusMessage,
   onShowToast,
   toggleMultiOcrEngine,
@@ -132,32 +132,32 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = React.memo(({
           {!isMultiOcr && ocrModelConfig && renderOcrModelSelector(ocrModelConfig, false)}
           {isMultiOcr && multiModelConfigs.map((cfg) => renderOcrModelSelector(cfg, true))}
 
-          {/* Captcha Resolver action banner if active engine needs captcha */}
-          {activeEngineHasCaptcha && (
+          {/* Optional drop-in verification helper banner when configured for active engine */}
+          {verificationHelperPluginId && (
             <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
               <div className="flex items-center gap-1.5 min-w-0">
                 <ShieldCheck size={14} className="text-amber-400 shrink-0" />
-                <span className="truncate text-[11px]">{t('ocr.requiresRecaptcha')}</span>
+                <span className="truncate text-[11px]">{t('ocr.requiresVerification')}</span>
               </div>
               <button
                 type="button"
                 onClick={async () => {
                   try {
-                    logger.info('reCAPTCHA', 'Opening Google reCAPTCHA mini-resolver...');
-                    await api.openGoogleCaptchaResolver('online');
-                    setStatusMessage(t('ocr.recaptchaOpenedStatus'));
-                    onShowToast?.(t('ocr.recaptchaOpenedToast'), 'info');
+                    logger.info('OCR', `Opening verification helper plugin: ${verificationHelperPluginId}`);
+                    await api.openOcrVerificationHelper(verificationHelperPluginId, 'online');
+                    setStatusMessage(t('ocr.verificationOpenedStatus'));
+                    onShowToast?.(t('ocr.verificationOpenedToast'), 'info');
                   } catch (err: unknown) {
                     const msg = err instanceof Error ? err.message : String(err);
-                    logger.error('reCAPTCHA', `reCAPTCHA resolver error: ${msg}`, err);
-                    setStatusMessage(t('ocr.recaptchaErrorStatus', { error: msg }));
-                    onShowToast?.(t('ocr.recaptchaErrorToast', { error: msg }), 'error', err);
+                    logger.error('OCR', `Verification helper error: ${msg}`, err);
+                    setStatusMessage(t('ocr.verificationErrorStatus', { error: msg }));
+                    onShowToast?.(t('ocr.verificationErrorToast', { error: msg }), 'error', err);
                   }
                 }}
                 className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 transition-all cursor-pointer shrink-0"
-                title={t('ocr.solveRecaptchaTooltip')}
+                title={t('ocr.openVerificationTooltip')}
               >
-                {t('ocr.solveRecaptchaBtn')}
+                {t('ocr.openVerificationBtn')}
               </button>
             </div>
           )}

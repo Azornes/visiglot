@@ -235,9 +235,6 @@ impl TranslationManager {
                     config_json,
                 ))
             }
-            "GrokWeb" | "grok_web" | "grok_web_translator" => Box::new(
-                NativePluginTranslator::new("grok_web_translator", config_json),
-            ),
             "Grok" | "grok" | "grok_translator" => {
                 Box::new(NativePluginTranslator::new("grok_translator", config_json))
             }
@@ -373,24 +370,6 @@ mod tests {
             name == "OpenAI / Custom LLM" || name == "custom_llm_translator",
             "Expected CustomLLM or native plugin, got: {}",
             name
-        );
-    }
-
-    #[test]
-    fn test_get_provider_with_prompt_grok_web() {
-        let settings = TranslationSettings {
-            active_provider: "GrokWeb".to_string(),
-            ..Default::default()
-        };
-
-        let provider = TranslationManager::get_provider_with_prompt(
-            &settings,
-            Some("Specialized grok subtitle prompt".to_string()),
-        );
-        assert!(
-            provider.name() == "GrokWeb" || provider.name() == "grok_web_translator",
-            "Expected GrokWeb or grok_web_translator, got: {}",
-            provider.name()
         );
     }
 

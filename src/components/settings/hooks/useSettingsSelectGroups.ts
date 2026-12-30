@@ -153,7 +153,6 @@ export function useSettingsSelectGroups({
   );
 
   const enabledOcrCount = [
-    formData.ocr.google_free,
     formData.ocr.windows_local,
     formData.ocr.tesseract,
     formData.ocr.rapid_ocr,

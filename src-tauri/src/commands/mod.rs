@@ -1,7 +1,7 @@
 pub mod audio_commands;
 pub mod audiobook_commands;
-pub mod grok_web_commands;
 pub mod hooker_commands;
+pub mod web_session_commands;
 pub mod llm_commands;
 pub mod log_commands;
 pub mod model_commands;
@@ -17,8 +17,8 @@ pub mod updater_commands;
 
 pub use audio_commands::*;
 pub(crate) use audiobook_commands::*;
-pub use grok_web_commands::*;
 pub use hooker_commands::*;
+pub use web_session_commands::*;
 pub use llm_commands::*;
 pub use log_commands::*;
 pub use model_commands::*;

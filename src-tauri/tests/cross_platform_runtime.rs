@@ -387,7 +387,7 @@ fn unix_abi_stable_loads_and_inits_built_plugins() {
         plugins.len()
     );
 
-    for forbidden in ["windows_ocr", "one_ocr", "text_hooker", "capture2text_ocr"] {
+    for forbidden in ["windows_ocr", "text_hooker", "capture2text_ocr"] {
         assert!(
             !plugins.iter().any(|p| p.id == forbidden),
             "Windows-only plugin '{forbidden}' must not be loaded on Unix"

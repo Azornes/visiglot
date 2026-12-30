@@ -51,13 +51,13 @@ Supported capability arms: `ocr`, `translator`, `speech`, `text_hook`, and `tts`
 
 ## Workspace Layout (`crates/plugins/`)
 
-All 27 workspace member plugins live under `crates/plugins/` (listed in root `Cargo.toml`):
+All 24 workspace member plugins live under `crates/plugins/` (listed in root `Cargo.toml`):
 
-- **Translation**: `google_free_translator`, `deepl_translator`, `custom_llm_translator`, `opus_mt_translator`, `grok_translator`, `grok_web_translator`
-- **OCR & Layout**: `windows_ocr`, `one_ocr`, `tesseract_ocr`, `rapid_ocr`, `pp_ocrv6`, `pp_doclayout`, `mirage_ocr`, `baidu_ocr`, `capture2text_ocr`, `google_vision_ocr`
+- **Translation**: `google_free_translator`, `deepl_translator`, `custom_llm_translator`, `opus_mt_translator`, `grok_translator`
+- **OCR & Layout**: `windows_ocr`, `tesseract_ocr`, `rapid_ocr`, `pp_ocrv6`, `pp_doclayout`, `mirage_ocr`, `baidu_ocr`, `capture2text_ocr`, `google_vision_ocr`
 - **Speech (STT)**: `groq_whisper`, `openai_whisper`, `custom_whisper`, `chrome_speech`, `whistle_stt`
 - **TTS**: `piper_tts`, `pocket_tts` (official `kyutai-labs/pocket-tts` binary wrapper), `openai_tts`, `custom_http_tts`
-- **Utilities**: `captcha_resolver`, `text_hooker`
+- **Utilities**: `text_hooker`
 
 ## Standalone Builds, Clippy & Testing
 

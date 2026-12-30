@@ -169,8 +169,7 @@ test('partitionClonedTranslators hides clones by default while keeping active en
 test('canonical engine IDs, verdicts, split clamp, and partition helpers behave predictably', () => {
   assert.equal(resolveCanonicalActiveOcrId('pp_ocrv6', 'medium'), 'pp_ocrv6:medium');
   assert.equal(resolveCanonicalActiveOcrId('plugin:pp_ocrv6', 'tiny'), 'pp_ocrv6:tiny');
-  assert.equal(resolveCanonicalActiveOcrId('google_free', 'small'), 'google_vision_free');
-  assert.equal(resolveCanonicalActiveOcrId('dynamic:google_free', undefined), 'google_vision_free');
+  assert.equal(resolveCanonicalActiveOcrId('dynamic:ocr_space', undefined), 'ocr_space');
   assert.equal(resolveCanonicalActiveOcrId(undefined, undefined), 'windows_ocr');
   assert.equal(resolveCanonicalActiveTranslatorId('dynamic:DeepL'), 'DeepL');
 
@@ -283,49 +282,49 @@ test('mergeTranslatorSampleMaps preserves earlier successful samples and compute
 test('resolveBenchmarkButtonState switches between idle, testing, hover_stop, stopping and other_disabled', () => {
   // 1. Idle when nothing is running
   assert.equal(
-    resolveBenchmarkButtonState('GrokWeb', null, false, false, false),
+    resolveBenchmarkButtonState('WebSession', null, false, false, false),
     'idle'
   );
 
   // 2. Testing when this engine is active and not hovered
   assert.equal(
-    resolveBenchmarkButtonState('GrokWeb', 'GrokWeb', false, false, false),
+    resolveBenchmarkButtonState('WebSession', 'WebSession', false, false, false),
     'testing'
   );
 
   // 3. Hover_stop when this engine is active and mouse hovers over it
   assert.equal(
-    resolveBenchmarkButtonState('GrokWeb', 'GrokWeb', false, false, true),
+    resolveBenchmarkButtonState('WebSession', 'WebSession', false, false, true),
     'hover_stop'
   );
 
   // 4. Stopping when user clicked stop and cancellation is pending
   assert.equal(
-    resolveBenchmarkButtonState('GrokWeb', 'GrokWeb', true, false, true),
+    resolveBenchmarkButtonState('WebSession', 'WebSession', true, false, true),
     'stopping'
   );
   assert.equal(
-    resolveBenchmarkButtonState('GrokWeb', 'GrokWeb', true, false, false),
+    resolveBenchmarkButtonState('WebSession', 'WebSession', true, false, false),
     'stopping'
   );
 
-  // 5. Other engine disabled while GrokWeb is testing
+  // 5. Other engine disabled while WebSession is testing
   assert.equal(
-    resolveBenchmarkButtonState('DeepL', 'GrokWeb', false, false, false),
+    resolveBenchmarkButtonState('DeepL', 'WebSession', false, false, false),
     'other_disabled'
   );
   assert.equal(
-    resolveBenchmarkButtonState('DeepL', 'GrokWeb', false, false, true),
+    resolveBenchmarkButtonState('DeepL', 'WebSession', false, false, true),
     'other_disabled'
   );
 
   // 6. Batch running disables non-active engines but allows active engine to hover_stop
   assert.equal(
-    resolveBenchmarkButtonState('DeepL', 'GrokWeb', false, true, false),
+    resolveBenchmarkButtonState('DeepL', 'WebSession', false, true, false),
     'other_disabled'
   );
   assert.equal(
-    resolveBenchmarkButtonState('GrokWeb', 'GrokWeb', false, true, true),
+    resolveBenchmarkButtonState('WebSession', 'WebSession', false, true, true),
     'hover_stop'
   );
 });

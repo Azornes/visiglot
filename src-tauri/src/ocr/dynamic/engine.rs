@@ -27,13 +27,13 @@ impl DynamicOcrScriptEngine {
         client: reqwest::Client,
         plugin_config: Option<serde_json::Value>,
     ) -> Result<String, String> {
-        let captcha_token = super::get_captcha_token();
+        let session_token = super::get_session_token();
         let lang_clone = lang.clone();
         execute_js_plugin_call(
             client,
             script_code,
             vec![("lang", lang_clone)],
-            captcha_token,
+            session_token,
             plugin_config,
             OCR_CALL_SPEC,
             move |ctx, ocr_val, context_obj| {

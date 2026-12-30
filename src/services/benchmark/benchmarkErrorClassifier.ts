@@ -140,7 +140,6 @@ export function isWebSessionError(reason?: string | null, engineId?: string): bo
   const idLow = (engineId || '').toLowerCase();
   const text = (reason || '').toLowerCase();
   return (
-    idLow === 'grokweb' ||
     (idLow.includes('web') && /zaloguj|sesj|pola tekstowego|login/.test(text)) ||
     /zaloguj|sesj[ęe]|webview|cookies|logowanie/.test(text)
   );

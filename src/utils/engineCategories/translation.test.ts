@@ -197,7 +197,7 @@ test('buildTranslationSelectGroups handles DLL prefix match, readiness, hideUnre
   // hideUnready hides apiKeyDynamic, Grok, DeepL, and remote CustomLLM without key
   const hidden = buildTranslationSelectGroups({
     hideUnready: true,
-    disabledPlugins: ['google_free_translator', 'GrokWeb', 'ext_tr'],
+    disabledPlugins: ['google_free_translator', 'ext_tr'],
     dynamicTranslators: [
       { id: 'unit_web_tr', name: 'Unit Web TR', version: '1.1.0', description: '', enabled: true },
       { id: 'unit_api_tr', name: 'Unit API TR', version: '2.0.0', description: '', enabled: true },
@@ -220,7 +220,6 @@ test('buildTranslationSelectGroups handles DLL prefix match, readiness, hideUnre
   assert.ok(!hiddenVals.includes('GoogleFree'));
   assert.ok(!hiddenVals.includes('DeepL'));
   assert.ok(!hiddenVals.includes('Grok'));
-  assert.ok(!hiddenVals.includes('GrokWeb'));
   assert.ok(!hiddenVals.includes('CustomLLM'));
   assert.ok(!hiddenVals.includes('unit_api_tr'));
   assert.ok(!hiddenVals.includes('plugin:ext_tr'));

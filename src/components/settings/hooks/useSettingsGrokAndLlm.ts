@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { TFunction } from 'i18next';
-import type { AppSettings, GrokWebStatus, LlmSettings } from '../../../types';
+import type { AppSettings, LlmSettings } from '../../../types';
 import { api } from '../../../api/tauri';
 import { logger } from '../../../services/logger';
 import { soundEffects } from '../../../shared-ui';
@@ -28,111 +28,9 @@ interface UseSettingsGrokAndLlmParams {
 export function useSettingsGrokAndLlm({
   formData,
   setFormData,
-  renderedSettingsTab,
-  updateSetting,
   onClearError,
   t,
 }: UseSettingsGrokAndLlmParams) {
-  // Grok Web CDP state & handlers
-  const [grokWebStatus, setGrokWebStatus] = useState<GrokWebStatus | null>(null);
-  const [grokWebLoading, setGrokWebLoading] = useState(false);
-  const [grokTestResult, setGrokTestResult] = useState<string | null>(null);
-  const [grokTestLoading, setGrokTestLoading] = useState(false);
-  const [autoDetectedGrokProfile, setAutoDetectedGrokProfile] = useState<string | null>(null);
-  const [grokCopyLoading, setGrokCopyLoading] = useState(false);
-  const loadedGrokProfileRef = useRef(false);
-
-  useEffect(() => {
-    if (
-      (renderedSettingsTab !== 'translation' && renderedSettingsTab !== 'llm') ||
-      loadedGrokProfileRef.current
-    ) {
-      return;
-    }
-    loadedGrokProfileRef.current = true;
-    let cancelled = false;
-    api
-      .autoDetectGrokProfile()
-      .then((detected) => {
-        if (!cancelled && detected) setAutoDetectedGrokProfile(detected);
-      })
-      .catch(() => {
-        loadedGrokProfileRef.current = false;
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [renderedSettingsTab]);
-
-  const handleCopyGrokProfile = async () => {
-    if (!autoDetectedGrokProfile) return;
-    setGrokCopyLoading(true);
-    try {
-      const targetPath = await api.copyGrokProfileFromSource(autoDetectedGrokProfile);
-      updateSetting('translation', 'grok_profile_dir', targetPath);
-      soundEffects.playSuccessChime();
-      setGrokTestResult(t('tooltips.grokProfileCopiedSuccess', { path: targetPath }));
-    } catch (err: unknown) {
-      soundEffects.playErrorTone();
-      setGrokTestResult(t('settings.grokProfileCopyError', { error: String(err) }));
-    } finally {
-      setGrokCopyLoading(false);
-    }
-  };
-
-  const handleUseDetectedGrokProfile = () => {
-    if (autoDetectedGrokProfile) {
-      updateSetting('translation', 'grok_profile_dir', autoDetectedGrokProfile);
-      soundEffects.playSuccessChime();
-    }
-  };
-
-  const handleLaunchGrokWeb = async () => {
-    setGrokWebLoading(true);
-    onClearError();
-    try {
-      const status = await api.launchGrokWeb();
-      setGrokWebStatus(status);
-    } catch (err: unknown) {
-      logger.error('Settings', 'Failed to launch Grok Web', err);
-      soundEffects.playErrorTone();
-      setGrokTestResult(t('settings.grokLaunchError', { error: String(err) }));
-    } finally {
-      setGrokWebLoading(false);
-    }
-  };
-
-  const handleCheckGrokWebStatus = async () => {
-    setGrokWebLoading(true);
-    onClearError();
-    try {
-      const status = await api.getGrokWebStatus();
-      setGrokWebStatus(status);
-    } catch (err: unknown) {
-      logger.error('Settings', 'Failed to check Grok Web status', err);
-      soundEffects.playErrorTone();
-      setGrokTestResult(t('settings.grokStatusError', { error: String(err) }));
-    } finally {
-      setGrokWebLoading(false);
-    }
-  };
-
-  const handleTestGrokWeb = async () => {
-    setGrokTestLoading(true);
-    setGrokTestResult(null);
-    try {
-      const res = await api.testGrokWebTranslation(
-        'The sword was forged in ancient flame. The martial path is long.',
-        formData.translation.target_language || 'Polish'
-      );
-      setGrokTestResult(res);
-    } catch (err: unknown) {
-      setGrokTestResult(t('settings.grokTestError', { error: String(err) }));
-    } finally {
-      setGrokTestLoading(false);
-    }
-  };
-
   // LLM states & handlers
   const [llmTesting, setLlmTesting] = useState(false);
   const [llmTestResult, setLlmTestResult] = useState<{
@@ -214,17 +112,6 @@ export function useSettingsGrokAndLlm({
   };
 
   return {
-    grokWebStatus,
-    grokWebLoading,
-    grokTestResult,
-    grokTestLoading,
-    autoDetectedGrokProfile,
-    grokCopyLoading,
-    handleCopyGrokProfile,
-    handleUseDetectedGrokProfile,
-    handleLaunchGrokWeb,
-    handleCheckGrokWebStatus,
-    handleTestGrokWeb,
     llmTesting,
     llmTestResult,
     fetchingModels,

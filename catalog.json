@@ -346,15 +346,6 @@
           "windows_local",
           "windows"
         ],
-        "one_ocr": [
-          "oneocr",
-          "windows_oneocr",
-          "windows_one_ocr",
-          "snipping_ocr"
-        ],
-        "google_free": [
-          "google_vision_free"
-        ],
         "tesseract": [
           "tesseract_ocr"
         ],

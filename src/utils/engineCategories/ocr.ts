@@ -51,10 +51,6 @@ export function getOcrDisplayName(id: string): string {
   switch (canonical) {
     case 'windows_ocr':
       return 'Windows OCR';
-    case 'one_ocr':
-      return 'Windows OneOCR';
-    case 'google_free':
-      return 'Google Vision Free';
     case 'tesseract':
       return 'Tesseract';
     case 'rapid_ocr':
@@ -87,8 +83,6 @@ export function getOcrMeta(id: string): EngineCategoryMeta {
 
   if (
     cleanId.includes('windows') ||
-    cleanId.includes('one_ocr') ||
-    cleanId.includes('oneocr') ||
     cleanId.includes('tesseract') ||
     cleanId.includes('rapid') ||
     cleanId.includes('pp_ocr') ||
@@ -128,10 +122,6 @@ export function getOcrMeta(id: string): EngineCategoryMeta {
 
 export const BUILTIN_OCR_IDS = new Set([
   'windows_ocr',
-  'one_ocr',
-  'oneocr',
-  'google_free',
-  'google_vision_free',
   'rapid_ocr',
   'pp_ocrv6',
   'pp_doclayout',
@@ -144,7 +134,6 @@ export const BUILTIN_OCR_IDS = new Set([
   'baidu_ocr',
   'google_vision',
   'google_vision_ocr',
-  'captcha_resolver',
 ]);
 
 export function isWindowsDesktopHost(): boolean {
@@ -196,11 +185,9 @@ export function buildOcrSelectGroups(
     ocrAvailability[id] === false || ocrAvailability[`${id}_ocr`] === false;
 
   const isWindowsDll = hasNativePlugin(nativePlugins, 'windows_ocr');
-  const isOneOcrDll = hasNativePlugin(nativePlugins, 'one_ocr');
   const isRapidDll = hasNativePlugin(nativePlugins, 'rapid_ocr');
   const isTessDll = hasNativePlugin(nativePlugins, ['tesseract_ocr', 'tesseract']);
   const isC2tDll = hasNativePlugin(nativePlugins, ['capture2text_ocr', 'capture2text']);
-  const isGoogleDll = hasNativePlugin(nativePlugins, ['google_free', 'google_vision_free']);
   const isBaiduDll = hasNativePlugin(nativePlugins, ['baidu_ocr', 'baidu']);
   const isGVisionDll = hasNativePlugin(nativePlugins, ['google_vision_ocr', 'google_vision']);
 
@@ -236,45 +223,6 @@ export function buildOcrSelectGroups(
         readiness: isProbeUnavailable('windows_ocr')
           ? createReadiness('disabled', t('engineMeta.readiness.unavailableSystem'))
           : createReadiness('ready', t('engineMeta.readiness.builtinWinrt')),
-      });
-    }
-  }
-
-  // 1b. Windows OneOCR (Snipping Tool / Photos AI, Windows only)
-  const isOneOcrReady =
-    includeWindowsOnly && !isPluginDisabled('one_ocr') && !isProbeUnavailable('one_ocr');
-  if (includeWindowsOnly && (isOneOcrReady || !hideUnready)) {
-    if (!isPluginDisabled('one_ocr')) {
-      localOptions.push({
-        value: 'one_ocr',
-        label: 'Windows OneOCR (AI)',
-        description: t('engineDescriptions.oneOcr'),
-        badge: isOneOcrDll ? '.DLL' : t('engineBadges.local'),
-        badgeType: isOneOcrDll ? 'dll' : 'offline',
-        badges: [
-          {
-            text: isOneOcrDll ? '.DLL' : t('engineBadges.local'),
-            type: isOneOcrDll ? 'dll' : 'offline',
-          },
-          { text: 'WINDOWS 11 AI', type: 'neural' },
-        ],
-        iconId: 'one_ocr',
-        keywords: [
-          'windows',
-          'oneocr',
-          'one_ocr',
-          'snipping',
-          'photos',
-          'paint',
-          'offline',
-          'lokalny',
-          'inplace',
-          'ai',
-          'neural',
-        ],
-        readiness: isProbeUnavailable('one_ocr')
-          ? createReadiness('needs_model', t('engineMeta.readiness.needsOneOcr'))
-          : createReadiness('ready', t('engineMeta.readiness.oneOcrReady')),
       });
     }
   }
@@ -462,35 +410,13 @@ export function buildOcrSelectGroups(
   // Web Free options
   const webFreeOptions: SearchableSelectOption[] = [];
 
-  const isGoogleFreeReady =
-    !isPluginDisabled('google_free') && !isPluginDisabled('google_vision_free');
-  if (isGoogleFreeReady || !hideUnready) {
-    if (!isPluginDisabled('google_free') && !isPluginDisabled('google_vision_free')) {
-      webFreeOptions.push({
-        value: 'google_free',
-        label: 'Google Vision Free Proxy',
-        description: t('engineDescriptions.googleVisionFree'),
-        badge: isGoogleDll ? '.DLL' : 'WEB FREE',
-        badgeType: isGoogleDll ? 'dll' : 'free',
-        badges: [
-          { text: isGoogleDll ? '.DLL' : 'WEB FREE', type: isGoogleDll ? 'dll' : 'free' },
-          { text: t('engineBadges.readyInstant'), type: 'free' },
-        ],
-        iconId: 'google_free',
-        keywords: ['google', 'vision', 'free', 'darmowy', 'web', 'inplace', 'captcha', 'proxy'],
-        readiness: createReadiness('ready', t('engineMeta.readiness.freeWebEndpoint')),
-      });
-    }
-  }
-
   const validDynamic = dynamicOcrEngines.filter(
     (d) =>
       (!hideUnready ||
         (d.enabled &&
           !d.id.toLowerCase().includes('template') &&
           !d.id.toLowerCase().includes('example'))) &&
-      !isPluginDisabled(d.id) &&
-      d.id !== 'google_vision_free'
+      !isPluginDisabled(d.id)
   );
 
   for (const d of validDynamic) {
@@ -614,7 +540,7 @@ export function buildOcrSelectGroups(
   if (webFreeOptions.length > 0) {
     groups.push({
       label: t('engineLabels.freeWebEngines'),
-      iconId: 'google_free',
+      iconId: 'ocr_space',
       options: webFreeOptions,
     });
   }

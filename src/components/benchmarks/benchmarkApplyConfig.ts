@@ -14,7 +14,7 @@ export interface BenchmarkOcrExecutionProfile {
 
 /**
  * Normalizes a benchmark OCR identifier (including tier-qualified variants such as
- * `pp_ocrv6:tiny` or aliases such as `google_vision_free`) into the corresponding
+ * `pp_ocrv6:tiny`) into the corresponding
  * `AppSettings['ocr']` engine identifier and PP-OCRv6 tier.
  */
 export function resolveBenchmarkOcrSelection(
@@ -33,8 +33,6 @@ export function resolveBenchmarkOcrSelection(
   } else if (ocrId === 'pp_ocrv6:small' || ocrId === 'pp_ocrv6') {
     activeOcr = 'pp_ocrv6';
     ppocrTier = 'small';
-  } else if (ocrId === 'google_vision_free') {
-    activeOcr = 'google_free';
   }
 
   return { activeOcr, ppocrTier };

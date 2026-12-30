@@ -160,30 +160,6 @@ function buildCatalogEntry(normId: string): Partial<TranslatorEngineInfo> | unde
         proTip: t('translatorDetails.grok.proTip'),
       };
 
-    case 'grokweb':
-      return {
-        id: 'GrokWeb',
-        name: t('translatorDetails.grokweb.name'),
-        category: 'llm',
-        categoryLabel: t('translatorDetails.grokweb.categoryLabel'),
-        badge: t('translatorDetails.grokweb.badge'),
-        badgeType: 'dynamic',
-        specializationBadge: t('translatorDetails.grokweb.specialization'),
-        description: t('translatorDetails.grokweb.description'),
-        languagesCount: t('translatorDetails.grokweb.languagesCount'),
-        supportsAutoDetect: true,
-        supportedLanguages: getStandardGlobalLangs(),
-        extraLanguagesNote: t('translatorDetails.grokweb.extraLanguagesNote'),
-        highlights: [
-          t('translatorDetails.grokweb.h0'),
-          t('translatorDetails.grokweb.h1'),
-          t('translatorDetails.grokweb.h2'),
-        ],
-        requirements: t('translatorDetails.grokweb.requirements'),
-        requiresApiKey: false,
-        proTip: t('translatorDetails.grokweb.proTip'),
-      };
-
     case 'customllm':
     case 'custom_llm':
       return {

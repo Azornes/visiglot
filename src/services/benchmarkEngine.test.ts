@@ -455,7 +455,7 @@ test('all bundled dynamic translators and OCR engines are present immediately on
     INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.length >= 10,
     `Expected >=10 pending translators on initial load (not 3), got ${INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.length}`
   );
-  for (const expectedId of ['DeepL', 'CustomLLM', 'GrokWeb', 'baidu', 'papago', 'niutrans', 'yandex', 'gemini', 'hy_mt3']) {
+  for (const expectedId of ['DeepL', 'CustomLLM', 'baidu', 'papago', 'niutrans', 'yandex', 'gemini', 'hy_mt3']) {
     assert.ok(
       INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.includes(expectedId),
       `Missing pending translator ${expectedId} on initial load`
@@ -466,7 +466,7 @@ test('all bundled dynamic translators and OCR engines are present immediately on
     'Expected alibaba translator in initial catalog'
   );
   assert.ok(
-    INITIAL_OCR_IDS_ON_LOAD.includes('ocr_space') && INITIAL_OCR_IDS_ON_LOAD.includes('google_vision_free'),
+    INITIAL_OCR_IDS_ON_LOAD.includes('ocr_space'),
     'Expected dynamic OCR engines on initial load'
   );
 
@@ -935,14 +935,11 @@ test('getTranslatorBenchmarkById resolves legacy aliases and prefixed plugin IDs
   assert.equal(getTranslatorBenchmarkById('custom_llm_translator').id, 'CustomLLM');
   assert.equal(getTranslatorBenchmarkById('opus_mt_translator').id, 'opus_mt');
   assert.equal(getTranslatorBenchmarkById('Grok').id, 'Grok');
-  assert.equal(getTranslatorBenchmarkById('GrokWeb').id, 'GrokWeb');
   assert.equal(getTranslatorBenchmarkById('grok_translator').id, 'Grok');
   assert.equal(getTranslatorBenchmarkById('grok').id, 'Grok');
   assert.equal(getTranslatorBenchmarkById('deepl').id, 'DeepL');
   assert.equal(getTranslatorBenchmarkById('googlefree').id, 'GoogleFree');
   assert.equal(getTranslatorBenchmarkById('opus').id, 'opus_mt');
-  assert.equal(getTranslatorBenchmarkById('grok_web_translator').id, 'GrokWeb');
-  assert.equal(getTranslatorBenchmarkById('grokweb').id, 'GrokWeb');
 });
 
 test('getOcrBenchmarkById resolves canonical and aliased OCR IDs', () => {
@@ -951,8 +948,7 @@ test('getOcrBenchmarkById resolves canonical and aliased OCR IDs', () => {
   assert.equal(getOcrBenchmarkById('pp_ocrv6').id, 'pp_ocrv6');
   assert.equal(getOcrBenchmarkById('pp_ocrv6:tiny').id, 'pp_ocrv6:tiny');
   assert.equal(getOcrBenchmarkById('ppocrv6:base').id, 'pp_ocrv6:medium');
-  assert.equal(getOcrBenchmarkById('google_free').id, 'google_vision_free');
-  assert.equal(getOcrBenchmarkById('google_vision_free').id, 'google_vision_free');
+  assert.equal(getOcrBenchmarkById('ocr_space').id, 'ocr_space');
 });
 
 test('hydrateUserMeasuredBenchmarksFromJson and getMergedEmpiricalStore merge and preserve store sections', () => {

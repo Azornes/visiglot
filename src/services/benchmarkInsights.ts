@@ -245,7 +245,6 @@ const CANONICAL_OCR_PRIORITY = [
   'windows_ocr',
   'rapid_ocr',
   'ocr_space',
-  'google_free',
   'tesseract',
 ];
 

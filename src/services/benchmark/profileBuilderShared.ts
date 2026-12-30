@@ -197,13 +197,10 @@ const BENCHMARK_TRANSLATOR_ALIASES: Record<string, string> = {
   custom_llm_translator: 'CustomLLM',
   opus_mt_translator: 'opus_mt',
   grok_translator: 'Grok',
-  grokweb: 'GrokWeb',
-  grok_web_translator: 'GrokWeb',
 };
 
 /**
- * Resolves a translator ID or legacy alias to its canonical benchmark/UI profile ID
- * (preserving distinct `Grok` vs `GrokWeb` variants).
+ * Resolves a translator ID or legacy alias to its canonical benchmark/UI profile ID.
  */
 export function resolveTranslatorProfileId(translatorId: string): string {
   const cleanId = stripPluginPrefixes(translatorId).toLowerCase();

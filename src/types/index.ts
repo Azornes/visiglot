@@ -40,7 +40,6 @@ export interface OcrSettings {
   active_engine?: string;
   is_multi_engine?: boolean;
   selected_multi_engines?: string[];
-  google_free: boolean;
   windows_local: boolean;
   tesseract: boolean;
   rapid_ocr: boolean;
@@ -50,7 +49,6 @@ export interface OcrSettings {
   mirage_ocr?: boolean;
   pp_ocrv6?: boolean;
   pp_doclayout?: boolean;
-  one_ocr?: boolean;
   last_ocr_area_mode: 'off' | 'on' | 'saved';
   last_ocr_x: number;
   last_ocr_y: number;
@@ -71,13 +69,10 @@ export interface OcrSettings {
   rapid_ocr_device?: 'cpu' | 'gpu' | string;
   pp_doclayout_device?: 'cpu' | 'gpu' | string;
   pp_doclayout_model_path?: string;
-  one_ocr_models_dir?: string;
-  one_ocr_dll_path?: string;
-  one_ocr_model_path?: string;
   text_clean?: TextCleanSettings;
 }
 
-export interface GrokWebStatus {
+export interface WebSessionStatus {
   is_running: boolean;
   is_connected: boolean;
   is_logged_in: boolean;
@@ -114,7 +109,7 @@ export interface TextCleanupRule {
 }
 
 export interface TranslationSettings {
-  active_provider: string; // "GoogleFree" | "DeepL" | "OpenAI" | "EdgeGPT" | "Grok" | "GrokWeb" | "Multi" | "Disabled"
+  active_provider: string; // "GoogleFree" | "DeepL" | "OpenAI" | "EdgeGPT" | "Grok" | "Multi" | "Disabled"
   source_language: string;
   target_language: string;
   results_to_clipboard: boolean;
@@ -127,12 +122,6 @@ export interface TranslationSettings {
   openai_api_key: string;
   openai_api_url: string;
   openai_model: string;
-  grok_chrome_path: string;
-  grok_chromedriver_path: string;
-  grok_browser_type?: 'auto' | 'chrome' | 'edge' | 'brave' | 'custom';
-  grok_port?: number;
-  grok_web_url?: string;
-  grok_profile_dir?: string;
   edge_gpt_cookies_path: string;
   opus_models_dir?: string;
   opus_device?: 'cpu' | 'gpu' | string;

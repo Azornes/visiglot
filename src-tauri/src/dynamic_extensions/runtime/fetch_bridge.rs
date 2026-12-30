@@ -7,7 +7,7 @@ pub(super) fn install_fetch_and_context<'js>(
     ctx: &Ctx<'js>,
     client: &reqwest::Client,
     lang_info: &[(&str, &str)],
-    captcha_token: Option<&str>,
+    session_token: Option<&str>,
 ) -> QResult<()> {
     let globals = ctx.globals();
 
@@ -174,8 +174,8 @@ pub(super) fn install_fetch_and_context<'js>(
         context_fields.push_str(&format!("{k}: {v:?},\n"));
     }
 
-    if let Some(token) = captcha_token {
-        context_fields.push_str(&format!("captchaToken: {token:?},\ntoken: {token:?},\n"));
+    if let Some(token) = session_token {
+        context_fields.push_str(&format!("token: {token:?},\n"));
     }
 
     let setup_context_js = format!(

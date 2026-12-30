@@ -14,16 +14,16 @@ pub use provider::DynamicOcrProvider;
 
 use std::sync::RwLock;
 
-static LATEST_CAPTCHA_TOKEN: RwLock<Option<String>> = RwLock::new(None);
+static LATEST_SESSION_TOKEN: RwLock<Option<String>> = RwLock::new(None);
 
-pub fn set_captcha_token(token: &str) {
-    if let Ok(mut lock) = LATEST_CAPTCHA_TOKEN.write() {
+pub fn set_session_token(token: &str) {
+    if let Ok(mut lock) = LATEST_SESSION_TOKEN.write() {
         *lock = Some(token.trim().to_string());
     }
 }
 
-pub fn get_captcha_token() -> Option<String> {
-    LATEST_CAPTCHA_TOKEN
+pub fn get_session_token() -> Option<String> {
+    LATEST_SESSION_TOKEN
         .read()
         .ok()
         .and_then(|guard| guard.clone())

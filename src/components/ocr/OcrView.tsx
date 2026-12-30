@@ -553,8 +553,6 @@ export const OcrView = memo(({
 
   const inPlaceSupportedOcrIds = [
     'windows_ocr',
-    'one_ocr',
-    'google_free',
     'google_vision_ocr',
     'mirage_ocr',
     'rapid_ocr',
@@ -728,7 +726,6 @@ export const OcrView = memo(({
 
     return {
       windows_ocr: !disabledList.includes('windows_ocr'),
-      google_free: !disabledList.includes('google_free') && !disabledList.includes('google_vision_free'),
       rapid_ocr: !disabledList.includes('rapid_ocr'),
       mirage_ocr: !disabledList.includes('mirage_ocr'),
       tesseract: !disabledList.includes('tesseract_ocr') && isTessPathValid,
@@ -798,12 +795,17 @@ export const OcrView = memo(({
 
   // isCurrentInPlaceSupported computed earlier for renderOcrModelSelector memoization
 
-  const activeEngineHasCaptcha = useMemo(() => {
-    if (isMultiOcr) {
-      return selectedMultiOcrEngines.some((id) => canonicalizeOcrId(id) === 'google_free');
+  let verificationHelperPluginId: string | null = null;
+  const activeVerificationIds = isMultiOcr ? selectedMultiOcrEngines : [activeSingleOcrEngine];
+  for (const id of activeVerificationIds) {
+    const cleanId = id.replace(/^(plugin:|dynamic:)/, '');
+    const cfg = settings.plugin_configs?.[cleanId] || settings.plugin_configs?.[id];
+    const helper = cfg?.verification_helper_plugin;
+    if (typeof helper === 'string' && helper.trim()) {
+      verificationHelperPluginId = helper.trim();
+      break;
     }
-    return canonicalizeOcrId(activeSingleOcrEngine) === 'google_free';
-  }, [isMultiOcr, selectedMultiOcrEngines, activeSingleOcrEngine]);
+  }
 
   // Fallback if currently active single engine is hidden by filter or invalid/internal
   useEffect(() => {
@@ -915,14 +917,17 @@ export const OcrView = memo(({
     let unlisten: (() => void) | undefined;
     let unlistenPlugins: (() => void) | undefined;
     let active = true;
-    listen('google-captcha-solved', async () => {
-      const msg = t('ocr.recaptchaSolvedStatus');
+    listen<{ pluginId?: string }>('ocr-verification-resolved', async (event) => {
+      const msg = t('ocr.verificationSolvedStatus');
       setStatusMessage(msg);
       onShowToast?.(msg, 'success');
-      logger.info('reCAPTCHA', 'Google reCAPTCHA solved. Session active.');
-      try {
-        await api.closeGoogleCaptchaResolver();
-      } catch {}
+      logger.info('OCR', 'Verification helper completed. Session token active.');
+      const pluginId = event.payload?.pluginId;
+      if (pluginId) {
+        try {
+          await api.closeOcrVerificationHelper(pluginId);
+        } catch {}
+      }
     }).then((un) => {
       if (active) unlisten = un;
       else un();
@@ -1347,7 +1352,7 @@ export const OcrView = memo(({
             ocrModelConfig={ocrModelConfig}
             multiModelConfigs={multiModelConfigs}
             renderOcrModelSelector={renderOcrModelSelector}
-            activeEngineHasCaptcha={activeEngineHasCaptcha}
+            verificationHelperPluginId={verificationHelperPluginId}
             setStatusMessage={setStatusMessage}
             onShowToast={onShowToast}
             toggleMultiOcrEngine={toggleMultiOcrEngine}

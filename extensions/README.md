@@ -27,9 +27,6 @@ extensions/
 │       ├── manifest.json
 │       └── provider.js
 └── ocr/
-    ├── google_vision_free/
-    │   ├── manifest.json
-    │   └── provider.js
     └── ocr_space/
         ├── manifest.json
         └── provider.js

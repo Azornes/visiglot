@@ -13,7 +13,6 @@ test('getPluginDeveloper resolves known vendors and author overrides', () => {
   assert.equal(getPluginDeveloper('custom_id', '  Acme Team  '), 'Acme Team');
   assert.equal(getPluginDeveloper('google_vision_ocr'), 'Google LLC');
   assert.equal(getPluginDeveloper('windows_ocr'), 'Microsoft Corporation');
-  assert.equal(getPluginDeveloper('one_ocr'), 'Microsoft Corporation');
   assert.equal(getPluginDeveloper('deepl_translator'), 'DeepL SE');
   assert.equal(getPluginDeveloper('grok_translator'), 'xAI Corporation');
   assert.equal(getPluginDeveloper('openai_tts'), 'OpenAI Inc.');

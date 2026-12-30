@@ -58,7 +58,7 @@ export function getPluginDeveloper(id: string, author?: string): string {
   if (author && author.trim()) return author.trim();
   const norm = id.toLowerCase();
   if (norm.includes('google')) return 'Google LLC';
-  if (norm.includes('windows') || norm.includes('one_ocr') || norm.includes('oneocr')) return 'Microsoft Corporation';
+  if (norm.includes('windows')) return 'Microsoft Corporation';
   if (norm.includes('deepl')) return 'DeepL SE';
   if (norm.includes('grok') || norm.includes('xai')) return 'xAI Corporation';
   if (norm.includes('openai') || norm.includes('chatgpt')) return 'OpenAI Inc.';
@@ -101,9 +101,6 @@ export function getPluginMethods(
   if (category === 'ocr') {
     if (id === 'windows_ocr') {
       return tr('plugin.methodsWindowsOcr', 'In-Place HUD Zero-Copy (0 ms), Direct bitmap scan, Windows Media OCR');
-    }
-    if (id === 'one_ocr') {
-      return tr('plugin.methodsOneOcr', 'Windows 11 AI OCR (Snipping Tool / Photos), Word & line boxes, Zero language pack setup');
     }
     if (id.includes('google')) {
       return tr('plugin.methodsGoogleOcr', 'Google Cloud Vision REST API, Paragraph & text orientation detection');
@@ -461,7 +458,6 @@ export function buildAllUnifiedPluginItems({
     categoryBadge: 'OCR',
     descMap: {
       windows_ocr: t('plugin.descWindowsOcr'),
-      one_ocr: t('plugin.descOneOcr'),
       google_vision_ocr: t('plugin.descGoogleVisionOcr'),
       tesseract_ocr: t('plugin.descTesseractOcr'),
       rapid_ocr: t('plugin.descRapidOcr'),

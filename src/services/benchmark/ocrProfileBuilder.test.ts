@@ -70,7 +70,7 @@ test('findBestPlainTextMatch handles empty, exact slice casing, multi-line span,
   assert.equal(longTextRes.bestAcc, 0);
 });
 
-test('buildOcrProfilesFromStore reports untested metadata, failed local runs, dynamic merges, and google_free alias', () => {
+test('buildOcrProfilesFromStore reports untested metadata, failed local runs, and dynamic merges', () => {
   const store: UserMeasuredBenchmarksStore = {
     translators: {},
     ocr: {
@@ -85,8 +85,8 @@ test('buildOcrProfilesFromStore reports untested metadata, failed local runs, dy
         p95LatencyMs: null,
         scenes: {},
       },
-      google_free: {
-        id: 'google_free',
+      ocr_space: {
+        id: 'ocr_space',
         tested: true,
         testedInEnvironment: 'user_pc_live',
         successCount: 1,
@@ -136,11 +136,11 @@ test('buildOcrProfilesFromStore reports untested metadata, failed local runs, dy
   assert.equal(win.pendingReason, 'Missing WinRT pack');
   assert.equal(win.deviceBucket, 'cpu');
 
-  const gFree = profiles.find((p) => p.id === 'google_vision_free');
-  assert.ok(gFree);
-  assert.equal(gFree.tested, true);
-  assert.equal(gFree.deviceBucket, 'cloud');
-  assert.equal(gFree.isSimulated, false);
+  const ocrSpace = profiles.find((p) => p.id === 'ocr_space');
+  assert.ok(ocrSpace);
+  assert.equal(ocrSpace.tested, true);
+  assert.equal(ocrSpace.deviceBucket, 'cloud');
+  assert.equal(ocrSpace.isSimulated, false);
 
   const dyn = profiles.find((p) => p.id === 'new_dyn_ocr');
   assert.ok(dyn);

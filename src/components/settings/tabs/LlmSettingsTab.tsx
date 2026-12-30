@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Activity,
   Bot,
-  FolderOpen,
   KeyRound,
   RefreshCw,
   RotateCcw,
@@ -10,11 +9,9 @@ import {
   Sliders,
   Sparkles,
 } from 'lucide-react';
-import type { AppSettings, GrokWebStatus } from '../../../types';
+import type { AppSettings } from '../../../types';
 import { useTranslation } from '../../../i18n';
 import {
-  CollapsibleCard,
-  PathInput,
   SecretInput,
   SettingRow,
   SettingSection,
@@ -41,12 +38,6 @@ export interface LlmSettingsTabProps {
   llmTesting: boolean;
   llmTestResult: LlmConnectionTestResult | null;
   availableModels: string[];
-  grokWebStatus: GrokWebStatus | null;
-  grokWebLoading: boolean;
-  grokTestLoading: boolean;
-  grokTestResult: string | null;
-  autoDetectedGrokProfile: string | null;
-  grokCopyLoading: boolean;
   updateSetting: <S extends 'llm' | 'translation', F extends keyof AppSettings[S]>(
     section: S,
     field: F,
@@ -60,11 +51,6 @@ export interface LlmSettingsTabProps {
   onResetLlmProvider: (provider: string) => void;
   onFetchLlmModels: () => void;
   onTestLlmConnection: () => void;
-  onLaunchGrokWeb: () => void;
-  onCheckGrokWebStatus: () => void;
-  onTestGrokWeb: () => void;
-  onUseDetectedGrokProfile: () => void;
-  onCopyGrokProfile: () => void;
   activeSubTab?: LlmSettingsSubTab;
   onSubTabChange?: (subTab: LlmSettingsSubTab) => void;
 }
@@ -76,23 +62,12 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
   llmTesting,
   llmTestResult,
   availableModels,
-  grokWebStatus,
-  grokWebLoading,
-  grokTestLoading,
-  grokTestResult,
-  autoDetectedGrokProfile,
-  grokCopyLoading,
   updateSetting,
   updateSection,
   onSwitchLlmProvider,
   onResetLlmProvider,
   onFetchLlmModels,
   onTestLlmConnection,
-  onLaunchGrokWeb,
-  onCheckGrokWebStatus,
-  onTestGrokWeb,
-  onUseDetectedGrokProfile,
-  onCopyGrokProfile,
   activeSubTab: activeSubTabProp,
   onSubTabChange,
 }) => {
@@ -102,9 +77,6 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
     onSubTabChange,
     'provider'
   );
-  const [grokManualOpen, setGrokManualOpen] = useState<boolean | null>(null);
-  const isGrokPreset = (formData.llm?.provider_preset || '').toLowerCase() === 'grok_web';
-  const isGrokOpen = grokManualOpen ?? isGrokPreset;
 
   return (
     <div className="space-y-6">
@@ -459,224 +431,6 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
         />
       </SettingSection>
         </>
-      )}
-
-      {subTab === 'provider' && (
-        <CollapsibleCard
-          title={t('tooltips.grokWebTitle')}
-          icon={<Sparkles size={14} className="text-[var(--accent)] shrink-0" />}
-          badge={
-            grokWebStatus ? (
-              <span
-                className={`text-[10px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${
-                  grokWebStatus.is_running && grokWebStatus.is_logged_in
-                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                    : grokWebStatus.is_running
-                      ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                      : 'bg-red-500/15 text-red-400 border-red-500/30'
-                }`}
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                    grokWebStatus.is_running && grokWebStatus.is_logged_in
-                      ? 'bg-emerald-400 animate-pulse'
-                      : grokWebStatus.is_running
-                        ? 'bg-amber-400'
-                        : 'bg-red-400'
-                  }`}
-                />
-                <span>
-                  {grokWebStatus.is_running && grokWebStatus.is_logged_in
-                    ? t('tooltips.grokStatusConnected')
-                    : grokWebStatus.is_running
-                      ? t('tooltips.grokStatusLoginRequired')
-                      : t('tooltips.grokStatusDisconnected')}
-                </span>
-              </span>
-            ) : undefined
-          }
-          isCollapsed={!isGrokOpen}
-          onToggleCollapse={() => setGrokManualOpen(!isGrokOpen)}
-          bodyClassName="!p-0"
-        >
-          <div className="px-4 py-2.5 bg-[var(--control-bg)]/20 border-b border-[var(--border)]/35 flex items-center justify-between flex-wrap gap-2">
-            <div className="text-[11px] text-[var(--fg-dim)] flex items-center gap-1.5 flex-wrap min-w-0">
-              {grokWebStatus?.profile_dir ? (
-                <>
-                  <span className="font-semibold text-[var(--fg)]">{t('tooltips.grokActiveProfile')}:</span>
-                  <code className="font-mono text-[10px] bg-[var(--bg)] px-2 py-0.5 rounded border border-[var(--border)] break-all">
-                    {grokWebStatus.profile_dir}
-                  </code>
-                </>
-              ) : (
-                <span>{t('tooltips.grokBrowserDesc')}</span>
-              )}
-            </div>
-            <div className="flex items-center gap-2 shrink-0 flex-wrap">
-              <button
-                type="button"
-                onClick={onLaunchGrokWeb}
-                disabled={grokWebLoading}
-                className="btn-secondary h-[30px] !py-0 !px-2.5 text-xs"
-              >
-                {grokWebLoading ? t('tooltips.grokLaunching') : t('tooltips.grokLaunchSession')}
-              </button>
-              <button
-                type="button"
-                onClick={onCheckGrokWebStatus}
-                disabled={grokWebLoading}
-                className="btn-secondary h-[30px] !py-0 !px-2.5 text-xs"
-              >
-                {grokWebLoading ? t('tooltips.grokChecking') : t('tooltips.grokCheckStatus')}
-              </button>
-              <button
-                type="button"
-                onClick={onTestGrokWeb}
-                disabled={grokTestLoading}
-                className="btn-secondary h-[30px] !py-0 !px-2.5 text-xs"
-              >
-                {grokTestLoading ? t('tooltips.grokTesting') : t('tooltips.grokTestTranslation')}
-              </button>
-            </div>
-          </div>
-
-          {autoDetectedGrokProfile && formData.translation.grok_profile_dir !== autoDetectedGrokProfile && (
-            <div className="m-4 mb-0 p-3 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/10 text-xs space-y-2">
-              <div className="flex items-center gap-2 font-semibold text-[var(--fg-heading)]">
-                <FolderOpen size={14} className="text-[var(--accent)] shrink-0" />
-                <span>{t('tooltips.grokDetectedPythonProfile')}</span>
-              </div>
-              <div className="font-mono text-[11px] text-[var(--fg-dim)] break-all bg-[var(--bg)] p-1.5 rounded border border-[var(--border)]">
-                {autoDetectedGrokProfile}
-              </div>
-              <div className="flex items-center gap-2 flex-wrap pt-1">
-                <button
-                  type="button"
-                  onClick={onUseDetectedGrokProfile}
-                  className="btn-secondary !py-1 !px-2.5 text-xs text-[var(--accent)] font-medium"
-                >
-                  {t('tooltips.grokUseDetectedProfile')}
-                </button>
-                <button
-                  type="button"
-                  onClick={onCopyGrokProfile}
-                  disabled={grokCopyLoading}
-                  className="btn-secondary !py-1 !px-2.5 text-xs"
-                >
-                  {grokCopyLoading ? t('tooltips.grokCopyingProfile') : t('tooltips.grokCopyProfile')}
-                </button>
-              </div>
-            </div>
-          )}
-
-          <SettingRow
-            label={t('tooltips.grokProfileDirLabel')}
-            description={t('tooltips.grokProfileDirDesc')}
-            control={
-              <PathInput
-                value={formData.translation.grok_profile_dir || ''}
-                onChange={(val) => updateSetting('translation', 'grok_profile_dir', val)}
-                placeholder={t('tooltips.grokProfileDirPlaceholder')}
-                mode="directory"
-                dialogTitle={t('tooltips.grokProfileDirLabel')}
-                className="w-full sm:w-[26rem]"
-                inputClassName="!bg-[var(--bg)] h-[34px]"
-              />
-            }
-          />
-
-          <SettingRow
-            label={t('tooltips.grokBrowserLabel')}
-            description={t('tooltips.grokBrowserDesc')}
-            control={
-              <select
-                value={formData.translation.grok_browser_type || 'auto'}
-                onChange={(e) =>
-                  updateSetting(
-                    'translation',
-                    'grok_browser_type',
-                    e.target.value as 'auto' | 'chrome' | 'edge' | 'brave' | 'custom'
-                  )
-                }
-                className="form-input text-xs w-full sm:w-[26rem] h-[34px] !py-0 cursor-pointer"
-              >
-                <option value="auto">Auto (Google Chrome / Edge / Brave)</option>
-                <option value="chrome">Google Chrome</option>
-                <option value="edge">Microsoft Edge</option>
-                <option value="brave">Brave Browser</option>
-                <option value="custom">{t('settings.grokCustomBrowserOption')}</option>
-              </select>
-            }
-          />
-
-          <SettingRow
-            label={t('tooltips.grokBrowserPathLabel')}
-            description={t('tooltips.grokBrowserPathDesc')}
-            control={
-              <PathInput
-                value={formData.translation.grok_chrome_path || ''}
-                onChange={(val) => updateSetting('translation', 'grok_chrome_path', val)}
-                placeholder="C:\Program Files\Google\Chrome\Application\chrome.exe"
-                mode="file"
-                filters={[{ name: t('settings.grokBrowserFilterName'), extensions: ['exe'] }]}
-                dialogTitle={t('tooltips.grokBrowserPathLabel')}
-                className="w-full sm:w-[26rem]"
-                inputClassName="!bg-[var(--bg)] h-[34px]"
-              />
-            }
-          />
-
-          <SettingRow
-            label={t('tooltips.grokPlatformUrlLabel')}
-            description={t('tooltips.grokPlatformUrlDesc')}
-            control={
-              <div className="flex items-stretch gap-1.5 w-full sm:w-[26rem]">
-                <input
-                  type="text"
-                  value={formData.translation.grok_web_url || 'https://grok.com'}
-                  onChange={(e) => updateSetting('translation', 'grok_web_url', e.target.value)}
-                  placeholder="https://grok.com"
-                  className="form-input text-xs flex-1 min-w-0 h-[34px] font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={() => updateSetting('translation', 'grok_web_url', 'https://grok.com')}
-                  className="btn-secondary h-[34px] !py-0 !px-2.5 text-[11px] shrink-0"
-                >
-                  grok.com
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateSetting('translation', 'grok_web_url', 'https://grok.x.ai')}
-                  className="btn-secondary h-[34px] !py-0 !px-2.5 text-[11px] shrink-0"
-                >
-                  grok.x.ai
-                </button>
-              </div>
-            }
-          />
-
-          <SettingRow
-            label={t('tooltips.grokPortLabel')}
-            description={t('tooltips.grokPortDesc')}
-            control={
-              <input
-                type="number"
-                value={formData.translation.grok_port ?? 9222}
-                onChange={(e) => updateSetting('translation', 'grok_port', parseInt(e.target.value, 10) || 9222)}
-                min={1024}
-                max={65535}
-                className="form-input text-xs w-28 h-[34px] text-center font-mono"
-              />
-            }
-          />
-
-          {grokTestResult && (
-            <div className="mx-4 mb-4 text-xs font-mono p-2.5 rounded bg-[var(--bg)] border border-[var(--border)]">
-              {grokTestResult}
-            </div>
-          )}
-        </CollapsibleCard>
       )}
     </div>
   );

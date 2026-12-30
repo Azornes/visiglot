@@ -6,7 +6,7 @@ For author-facing examples and helper signatures, see [`extensions/README.md`](.
 
 ## Directory Layout
 
-- `extensions/ocr/` — 3 directories (2 active OCR providers: `google_vision_free`, `ocr_space`, plus `example-template`)
+- `extensions/ocr/` — 2 directories (1 active OCR provider: `ocr_space`, plus `example-template`)
 - `extensions/translators/` — 30 directories (29 translation providers, plus `example-template`)
 - User override location: `%LOCALAPPDATA%/visiglot/extensions/{ocr,translators}/`
 

@@ -27,18 +27,13 @@ pub struct OcrResultPayload {
 fn select_structured_engine_for_multi(engines: &[String]) -> Option<&str> {
     engines
         .iter()
-        .find(|e| {
-            matches!(
-                crate::ocr::canonicalize_ocr_id(e).as_ref(),
-                "one_ocr" | "windows_ocr"
-            )
-        })
+        .find(|e| matches!(crate::ocr::canonicalize_ocr_id(e).as_ref(), "windows_ocr"))
         .or_else(|| {
             engines.iter().find(|e| {
                 let canon = crate::ocr::canonicalize_ocr_id(e);
                 matches!(
                     canon.as_ref(),
-                    "google_free" | "google_vision_ocr" | "pp_ocrv6" | "rapid_ocr" | "ocr_space"
+                    "google_vision_ocr" | "pp_ocrv6" | "rapid_ocr" | "ocr_space"
                 ) || canon.starts_with("pp_ocrv6:")
             })
         })
@@ -428,13 +423,18 @@ pub fn toggle_dynamic_ocr_engine(id: String, enabled: bool) -> Result<bool, Stri
 }
 
 #[tauri::command]
-pub async fn open_google_captcha_resolver(
+pub async fn open_ocr_verification_helper(
     app: tauri::AppHandle,
+    plugin_id: String,
     mode: Option<String>,
 ) -> Result<(), String> {
+    let trimmed_id = plugin_id.trim().to_string();
+    if trimmed_id.is_empty() {
+        return Err("Wymagany jest identyfikator wtyczki weryfikacyjnej (plugin_id).".to_string());
+    }
     let mgr = crate::plugins::get_native_plugin_manager();
-    let engine = mgr.create_ocr("captcha_resolver").ok_or_else(|| {
-        "Wtyczka 'captcha_resolver.dll' nie została znaleziona w folderze plugins/".to_string()
+    let engine = mgr.create_ocr(&trimmed_id).ok_or_else(|| {
+        format!("Wtyczka '{trimmed_id}.dll' nie została znaleziona w folderze plugins/")
     })?;
 
     let mode_str = mode.unwrap_or_else(|| "docs".to_string());
@@ -455,7 +455,7 @@ pub async fn open_google_captcha_resolver(
                 for _ in 0..600 {
                     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
                     let mgr = crate::plugins::get_native_plugin_manager();
-                    if let Some(engine) = mgr.create_ocr("captcha_resolver") {
+                    if let Some(engine) = mgr.create_ocr(&trimmed_id) {
                         let poll_cmd = serde_json::json!({"action": "poll"}).to_string();
                         if let abi_stable::std_types::RResult::ROk(token_res) = engine.recognize(
                             abi_stable::std_types::RSlice::from_slice(poll_cmd.as_bytes()),
@@ -464,11 +464,12 @@ pub async fn open_google_captcha_resolver(
                         ) {
                             let s = token_res.as_str().trim();
                             if !s.is_empty() {
-                                crate::ocr::dynamic::set_captcha_token(s);
+                                crate::ocr::dynamic::set_session_token(s);
                                 let _ = app_handle.emit(
-                                    "google-captcha-solved",
+                                    "ocr-verification-resolved",
                                     serde_json::json!({
                                         "solved": true,
+                                        "pluginId": trimmed_id,
                                         "token": s
                                     }),
                                 );
@@ -487,9 +488,16 @@ pub async fn open_google_captcha_resolver(
 }
 
 #[tauri::command]
-pub async fn close_google_captcha_resolver(_app: tauri::AppHandle) -> Result<(), String> {
+pub async fn close_ocr_verification_helper(
+    _app: tauri::AppHandle,
+    plugin_id: String,
+) -> Result<(), String> {
+    let trimmed_id = plugin_id.trim();
+    if trimmed_id.is_empty() {
+        return Ok(());
+    }
     let mgr = crate::plugins::get_native_plugin_manager();
-    if let Some(engine) = mgr.create_ocr("captcha_resolver") {
+    if let Some(engine) = mgr.create_ocr(trimmed_id) {
         let cmd = serde_json::json!({"action": "close"}).to_string();
         let _ = engine.recognize(
             abi_stable::std_types::RSlice::from_slice(cmd.as_bytes()),
@@ -510,8 +518,6 @@ pub fn check_ocr_engines_availability(
     let disabled = &current_settings.disabled_plugins;
     let ids = [
         "windows_ocr",
-        "one_ocr",
-        "google_free",
         "tesseract",
         "rapid_ocr",
         "pp_ocrv6",
@@ -722,14 +728,6 @@ mod tests {
 
     #[test]
     fn test_select_structured_engine_for_multi_priority_and_variants() {
-        assert_eq!(
-            select_structured_engine_for_multi(&[
-                "google_free".to_string(),
-                "pp_ocrv6:small".to_string(),
-                "one_ocr".to_string(),
-            ]),
-            Some("one_ocr")
-        );
         assert_eq!(
             select_structured_engine_for_multi(&[
                 "tesseract".to_string(),

@@ -103,16 +103,6 @@ test('setPluginFieldValue synchronizes pp_doclayout and opus_mt_translator field
   );
   assert.equal(withDoc.ocr.pp_doclayout_model_path, 'D:\\models\\pp_doclayout_s.onnx');
 
-  const withOneOcr = setPluginFieldValue(
-    'one_ocr',
-    'models_dir',
-    'D:\\models\\one_ocr',
-    baseSettings
-  );
-  assert.equal(withOneOcr.ocr.one_ocr_models_dir, 'D:\\models\\one_ocr');
-  assert.equal(getPluginFieldValue('one_ocr', 'models_dir', withOneOcr), 'D:\\models\\one_ocr');
-  assert.equal(normalizePluginId('windows_oneocr'), 'one_ocr');
-
   const withOpus = setPluginFieldValue('opus_mt_translator', 'pair', 'ja-en', baseSettings);
   assert.equal(
     resolvePluginModelId('opus_mt_translator', getPluginDescriptor('opus_mt_translator'), withOpus),
@@ -241,15 +231,15 @@ test('whistle_stt and grok_translator_plugin share canonical descriptors and set
 
   const grokPluginDesc = getPluginDescriptor('grok_translator_plugin');
   assert.ok(grokPluginDesc);
-  assert.equal(grokPluginDesc.schema[0]?.id, 'chrome_path');
-  assert.equal(grokPluginDesc.capabilities?.isScraper, true);
+  assert.equal(grokPluginDesc.schema[0]?.id, 'api_key');
+  assert.equal(grokPluginDesc.capabilities?.isCloudApi, true);
 
   const grokMeta = getPluginDisplayMeta('grok_translator_plugin');
-  assert.equal(grokMeta?.headerTitle, 'Grok Web Scraper');
+  assert.equal(grokMeta?.headerTitle, 'xAI Grok API');
 
-  const updatedGrok = setPluginFieldValue('grok_translator_plugin', 'chrome_path', 'C:\\Chrome\\chrome.exe', baseSettings);
-  assert.equal(getPluginFieldValue('grok_translator', 'chrome_path', updatedGrok), 'C:\\Chrome\\chrome.exe');
-  assert.equal(getPluginFieldValue('grok_translator_plugin', 'chrome_path', updatedGrok), 'C:\\Chrome\\chrome.exe');
+  const updatedGrok = setPluginFieldValue('grok_translator_plugin', 'api_key', 'xai-test-key', baseSettings);
+  assert.equal(getPluginFieldValue('grok_translator', 'api_key', updatedGrok), 'xai-test-key');
+  assert.equal(getPluginFieldValue('grok_translator_plugin', 'api_key', updatedGrok), 'xai-test-key');
 });
 
 test('ocr_space descriptor, normalization, and plugin_configs roundtrip', () => {
@@ -499,7 +489,6 @@ test('getPluginFieldValue and setPluginFieldValue cover all legacy field binding
     { pluginId: 'custom_llm_translator', fieldId: 'api_url', value: 'http://localhost:11434/v1', section: 'translation', legacyKey: 'openai_api_url' },
     { pluginId: 'custom_llm_translator', fieldId: 'model', value: 'llama3.2', section: 'translation', legacyKey: 'openai_model' },
     { pluginId: 'custom_llm_translator', fieldId: 'api_key', value: 'tr-key', section: 'translation', legacyKey: 'openai_api_key' },
-    { pluginId: 'grok_translator', fieldId: 'profile_dir', value: 'C:\\grok-prof', section: 'translation', legacyKey: 'grok_profile_dir' },
     { pluginId: 'mirage_ocr', fieldId: 'model_path', value: 'C:\\mirage.cact', section: 'ocr', legacyKey: 'mirage_model_path' },
     { pluginId: 'mirage_ocr', fieldId: 'dll_path', value: 'C:\\libcactus.dll', section: 'ocr', legacyKey: 'mirage_dll_path' },
     { pluginId: 'pp_ocrv6', fieldId: 'models_dir', value: 'C:\\pp_models', section: 'ocr', legacyKey: 'pp_ocrv6_models_dir' },
@@ -507,8 +496,6 @@ test('getPluginFieldValue and setPluginFieldValue cover all legacy field binding
     { pluginId: 'rapid_ocr', fieldId: 'models_dir', value: 'C:\\rapid', section: 'ocr', legacyKey: 'rapid_ocr_models_dir' },
     { pluginId: 'rapid_ocr', fieldId: 'device', value: 'gpu', section: 'ocr', legacyKey: 'rapid_ocr_device' },
     { pluginId: 'pp_doclayout', fieldId: 'device', value: 'gpu', section: 'ocr', legacyKey: 'pp_doclayout_device' },
-    { pluginId: 'one_ocr', fieldId: 'dll_path', value: 'C:\\oneocr.dll', section: 'ocr', legacyKey: 'one_ocr_dll_path' },
-    { pluginId: 'one_ocr', fieldId: 'model_path', value: 'C:\\oneocr.onemodel', section: 'ocr', legacyKey: 'one_ocr_model_path' },
     { pluginId: 'baidu_ocr', fieldId: 'app_id', value: 'bd-app', section: 'ocr', legacyKey: 'baidu_app_id' },
     { pluginId: 'baidu_ocr', fieldId: 'api_key', value: 'bd-key', section: 'ocr', legacyKey: 'baidu_api_key' },
     { pluginId: 'baidu_ocr', fieldId: 'secret_key', value: 'bd-sec', section: 'ocr', legacyKey: 'baidu_secret_key' },

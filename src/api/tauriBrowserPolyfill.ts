@@ -84,7 +84,6 @@ const DEFAULT_DYNAMIC_OCR: DynamicExtensionInfo[] = BUNDLED_DYNAMIC_OCR_META.map
 
 const DEFAULT_NATIVE_PLUGINS: NativePluginInfo[] = [
   { id: 'windows_ocr', name: 'Windows.Media.Ocr (WinRT)', file_name: 'visiglot_windows_ocr.dll', path: 'plugins/visiglot_windows_ocr.dll', has_ocr: true, has_translator: false },
-  { id: 'one_ocr', name: 'Windows OneOCR', file_name: 'one_ocr.dll', path: 'plugins/one_ocr.dll', has_ocr: true, has_translator: false },
   { id: 'rapid_ocr', name: 'RapidOCR (ONNX Runtime)', file_name: 'visiglot_rapid_ocr.dll', path: 'plugins/visiglot_rapid_ocr.dll', has_ocr: true, has_translator: false },
   { id: 'tesseract_ocr', name: 'Tesseract 5 LSTM CLI', file_name: 'visiglot_tesseract_ocr.dll', path: 'plugins/visiglot_tesseract_ocr.dll', has_ocr: true, has_translator: false },
   { id: 'pp_ocrv6', name: 'PaddleOCR PP-OCRv6 ONNX', file_name: 'visiglot_pp_ocrv6.dll', path: 'plugins/visiglot_pp_ocrv6.dll', has_ocr: true, has_translator: false },
@@ -614,7 +613,6 @@ export function installTauriBrowserPolyfill(): void {
           return DEFAULT_NATIVE_PLUGINS;
         case 'check_ocr_engines_availability':
           return {
-            google_free: true,
             windows_local: false,
             tesseract: false,
             rapid_ocr: false,
@@ -685,7 +683,7 @@ export function installTauriBrowserPolyfill(): void {
           return { is_attached: false, pid: null, process_name: null };
         case 'get_hookable_processes':
           return [];
-        case 'get_grok_web_status':
+        case 'get_web_translator_status':
           return {
             is_running: false,
             is_connected: false,
@@ -696,10 +694,6 @@ export function installTauriBrowserPolyfill(): void {
             port: 9222,
             error: null,
           };
-        case 'auto_detect_grok_profile':
-          return 'C:\\Users\\User\\ocrTranslator3\\grok_chrome_profile';
-        case 'copy_grok_profile_from_source':
-          return 'C:\\Users\\User\\AppData\\Local\\visiglot\\browser_profiles\\grok';
         case 'check_plugin_updates':
           return [];
         case 'fetch_marketplace_plugins':

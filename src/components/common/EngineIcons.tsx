@@ -402,17 +402,6 @@ const WindowsIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-const OneOcrIcon: IconComponent = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#0078D4" fillOpacity="0.16" stroke="#0078D4" strokeWidth="1.2" />
-    <path d="M4.5 5.5L10.5 4.7V10.5H4.5V5.5Z" fill="#0078D4" />
-    <path d="M11.5 4.5L18.5 3.5V10.5H11.5V4.5Z" fill="#00A4EF" />
-    <path d="M4.5 11.5H10.5V17.3L4.5 16.5V11.5Z" fill="#00A4EF" />
-    <path d="M11.5 11.5H18.5V18.5L11.5 17.5V11.5Z" fill="#0078D4" />
-    <path d="M18 14.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1 1-2.2z" fill="#38BDF8" />
-  </svg>
-);
-
 const WhisperIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#8B5CF6" fillOpacity="0.15" stroke="#8B5CF6" strokeWidth="1.2" />
@@ -1135,10 +1124,7 @@ export const EngineIcon: React.FC<EngineIconProps> = ({
     return <GoogleIcon size={size} className={className} />;
   }
 
-  // 2. Microsoft Windows OneOCR & Windows Media OCR
-  if (norm.includes('one_ocr') || norm.includes('oneocr')) {
-    return <OneOcrIcon size={size} className={className} />;
-  }
+  // 2. Microsoft Windows Media OCR
   if (norm.includes('windows') || norm.includes('win_ocr') || norm.includes('winocr')) {
     return <WindowsIcon size={size} className={className} />;
   }
@@ -1428,9 +1414,6 @@ export const EngineIcon: React.FC<EngineIconProps> = ({
   }
 
   // Tools / Utilities
-  if (norm.includes('captcha')) {
-    return <ShieldCheck size={size} className={`text-amber-400 ${className}`} />;
-  }
   if (norm.includes('text_hook') || norm.includes('texthook') || norm.includes('hooker')) {
     return <Crosshair size={size} className={`text-emerald-400 ${className}`} />;
   }

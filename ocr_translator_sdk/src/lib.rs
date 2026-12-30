@@ -22,13 +22,11 @@ pub use languages::{
     to_english_name, to_google_code, to_tesseract_code,
 };
 pub use ocr_detection::{
-    ONE_OCR_PACKAGE_PREFIXES, ONE_OCR_SUBDIRS, OneOcrPackageArtifact,
     PP_DOCLAYOUT_LEGACY_DIR_MODEL, PP_DOCLAYOUT_LEGACY_REL_PATHS, PP_DOCLAYOUT_PRIMARY_MODEL,
-    PluginModelDirSpec, PpOcrV6AssetNames, detect_capture2text_exe, detect_one_ocr_artifact,
-    detect_tesseract_exe, find_capture2text_in_candidates, find_capture2text_in_dir,
-    find_exe_in_path, find_one_ocr_in_dir, find_tesseract_in_candidates, is_directml_device,
-    normalize_ppocrv6_tier, one_ocr_local_candidate_dirs, plugin_model_candidate_dirs,
-    ppocrv6_asset_names, resolve_one_ocr_explicit_paths, resolve_plugin_models_dir,
+    PluginModelDirSpec, PpOcrV6AssetNames, detect_capture2text_exe, detect_tesseract_exe,
+    find_capture2text_in_candidates, find_capture2text_in_dir, find_exe_in_path,
+    find_tesseract_in_candidates, is_directml_device, normalize_ppocrv6_tier,
+    plugin_model_candidate_dirs, ppocrv6_asset_names, resolve_plugin_models_dir,
     resolve_plugin_models_dir_with, resolve_pp_doclayout_model_in_dir, to_clean_abs_path,
 };
 pub use ocr_types::{
@@ -580,38 +578,6 @@ pub fn resolve_browser_profile_dir(subfolder: &str) -> std::path::PathBuf {
     base.join("browser_profiles").join(subfolder)
 }
 
-/// Detects a legacy logged-in `ocrTranslator3` Grok Chrome profile on disk, if present.
-pub fn detect_legacy_grok_profile() -> Option<std::path::PathBuf> {
-    let candidates = [
-        r"..\ocrTranslator3\grok_chrome_profile",
-        r"..\HelpApps\ocrTranslator3\grok_chrome_profile",
-        r"..\..\Python\HelpApps\ocrTranslator3\grok_chrome_profile",
-    ];
-    candidates
-        .iter()
-        .map(std::path::PathBuf::from)
-        .find(|p| p.exists() && (p.join("Local State").exists() || p.join("Default").exists()))
-}
-
-/// Resolves the effective Grok browser profile directory:
-/// 1) explicit `custom_path` (when non-empty and, if `require_existing` is true, exists on disk),
-/// 2) legacy `ocrTranslator3` profile, 3) `%LOCALAPPDATA%/visiglot/browser_profiles/grok`.
-pub fn resolve_grok_profile_dir(custom_path: &str, require_existing: bool) -> std::path::PathBuf {
-    let trimmed = custom_path.trim();
-    if !trimmed.is_empty() {
-        let p = std::path::PathBuf::from(trimmed);
-        if !require_existing || p.exists() {
-            return p;
-        }
-    }
-
-    if let Some(legacy_profile) = detect_legacy_grok_profile() {
-        return legacy_profile;
-    }
-
-    resolve_browser_profile_dir("grok")
-}
-
 /// Repairs Transformers.js `tokenizer.json` serialization bug where a `Precompiled` normalizer
 /// carries `"precompiled_charsmap":null`, which `tokenizers` fails to parse unless replaced with `null`.
 pub fn sanitize_opus_mt_tokenizer_json(raw: &str) -> String {
@@ -625,9 +591,9 @@ pub fn sanitize_opus_mt_tokenizer_json(raw: &str) -> String {
     )
 }
 
-/// Shared status payload returned by `grok_web_translator` over the C-ABI bridge and Tauri IPC.
+/// Shared status payload returned by browser-backed translator plugins over C-ABI and Tauri IPC.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct GrokWebStatus {
+pub struct WebSessionStatus {
     pub is_running: bool,
     pub is_connected: bool,
     pub is_logged_in: bool,
@@ -745,7 +711,7 @@ mod tests {
     }
 
     #[test]
-    fn test_detect_browser_path_and_grok_status() {
+    fn test_detect_browser_path_and_web_session_status() {
         let tmp = std::env::temp_dir().join(format!("sdk_browser_test_{}.exe", std::process::id()));
         std::fs::write(&tmp, b"stub").unwrap();
         assert_eq!(
@@ -754,26 +720,25 @@ mod tests {
         );
         let _ = std::fs::remove_file(&tmp);
 
-        let profile_dir = resolve_grok_profile_dir("", true);
+        let profile_dir = resolve_browser_profile_dir("session_test");
         let normalized = profile_dir.to_string_lossy().replace('\\', "/");
         assert!(
-            normalized.ends_with("visiglot/browser_profiles/grok")
-                || normalized.ends_with("grok_chrome_profile"),
-            "Unexpected Grok profile path: {normalized}"
+            normalized.ends_with("visiglot/browser_profiles/session_test"),
+            "Unexpected browser profile path: {normalized}"
         );
 
-        let status = GrokWebStatus {
+        let status = WebSessionStatus {
             is_running: true,
             is_connected: false,
             is_logged_in: false,
-            current_url: "https://grok.com".to_string(),
+            current_url: "https://example.com".to_string(),
             browser_path: String::new(),
             profile_dir: normalized,
             port: 9222,
             error: Some("Wait".to_string()),
         };
         let json = serde_json::to_string(&status).unwrap();
-        let roundtrip: GrokWebStatus = serde_json::from_str(&json).unwrap();
+        let roundtrip: WebSessionStatus = serde_json::from_str(&json).unwrap();
         assert_eq!(status, roundtrip);
 
         let buggy_a = r#"{"normalizer":{"precompiled_charsmap":null,"type":"Precompiled"}}"#;

@@ -157,44 +157,4 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
     }
-
-    #[test]
-    fn test_has_one_ocr_available_with_configured_paths_and_models_dir() {
-        let tmp_dir =
-            std::env::temp_dir().join(format!("visiglot_one_ocr_avail_{}", uuid::Uuid::new_v4()));
-        let snip_dir = tmp_dir.join("SnippingTool");
-        std::fs::create_dir_all(&snip_dir).unwrap();
-        let dll = snip_dir.join("oneocr.dll");
-        let model = snip_dir.join("oneocr.onemodel");
-        std::fs::write(&dll, b"MZ").unwrap();
-        std::fs::write(&model, b"MODEL").unwrap();
-
-        let cfg_dir = serde_json::json!({
-            "one_ocr_models_dir": tmp_dir.to_string_lossy()
-        })
-        .to_string();
-        assert!(crate::ocr::is_ocr_config_json_available(
-            "one_ocr", &cfg_dir
-        ));
-
-        let cfg_alias = serde_json::json!({
-            "models_dir": tmp_dir.to_string_lossy()
-        })
-        .to_string();
-        assert!(crate::ocr::is_ocr_config_json_available(
-            "one_ocr", &cfg_alias
-        ));
-
-        let cfg_explicit = serde_json::json!({
-            "one_ocr_dll_path": dll.to_string_lossy(),
-            "one_ocr_model_path": model.to_string_lossy()
-        })
-        .to_string();
-        assert!(crate::ocr::is_ocr_config_json_available(
-            "one_ocr",
-            &cfg_explicit
-        ));
-
-        let _ = std::fs::remove_dir_all(&tmp_dir);
-    }
 }

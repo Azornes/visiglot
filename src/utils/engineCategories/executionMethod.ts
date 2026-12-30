@@ -103,32 +103,7 @@ export function getPluginExecutionMethod(
     }
   }
 
-  // 0. Tools / Utilities (Captcha Resolver, Text Hooker)
-  if (cleanId === 'captcha_resolver' || cleanId.includes('captcha')) {
-    return {
-      type: 'local',
-      label: t('engineMeta.exec.localCdpLabel'),
-      tooltip: t('engineMeta.exec.localCdpTooltip'),
-      badgeClass: 'plugin-badge-local',
-      isLocal: true,
-      isAi: false,
-      isCloudApi: false,
-      isScraper: false,
-      badges: [
-        {
-          text: t('engineMeta.badges.local'),
-          type: 'local',
-          tooltip: t('engineMeta.exec.localCdpBadge'),
-        },
-        {
-          text: t('engineMeta.badges.tool'),
-          type: 'local',
-          tooltip: t('engineMeta.exec.captchaBadge'),
-        },
-      ],
-    };
-  }
-
+  // 0. Tools / Utilities (Text Hooker)
   if (cleanId === 'text_hooker' || cleanId.includes('texthook') || cleanId.includes('hooker')) {
     return {
       type: 'local',
@@ -293,32 +268,6 @@ export function getPluginExecutionMethod(
       };
     }
 
-    if (cleanId === 'one_ocr' || cleanId === 'oneocr' || cleanId === 'windows_oneocr') {
-      return {
-        type: 'local',
-        label: t('engineMeta.exec.windowsAiLabel'),
-        tooltip: t('engineMeta.exec.oneOcrTooltip'),
-        badgeClass: 'plugin-badge-local',
-        isLocal: true,
-        isAi: true,
-        isCloudApi: false,
-        isScraper: false,
-        aiType: 'neural',
-        badges: [
-          {
-            text: t('engineMeta.badges.local'),
-            type: 'local',
-            tooltip: t('engineMeta.exec.offlineOnDevice'),
-          },
-          {
-            text: 'Windows 11 AI',
-            type: 'neural',
-            tooltip: t('engineMeta.exec.oneOcrBadge'),
-          },
-        ],
-      };
-    }
-
     if (
       cleanId === 'pp_ocrv6' ||
       cleanId === 'pp_ocr' ||
@@ -379,12 +328,7 @@ export function getPluginExecutionMethod(
       };
     }
 
-    if (
-      cleanId === 'google_vision_free' ||
-      cleanId === 'google_free' ||
-      cleanId.includes('free') ||
-      cleanId.includes('proxy')
-    ) {
+    if (cleanId.includes('free') || cleanId.includes('proxy')) {
       return {
         type: 'scraper',
         label: t('engineMeta.badges.webScraper'),

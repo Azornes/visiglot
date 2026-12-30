@@ -3713,11 +3713,9 @@ async function runRuntimeAudioCppGrokAndUpdaterE2e(cdp) {
         modelId: null,
       });
 
-      // 5. Grok web status/autodetect/missing-copy & offline marketplace/plugin updates
-      const grokDetected = await window.__TAURI_INTERNALS__.invoke('auto_detect_grok_profile');
-      const grokStatus = await window.__TAURI_INTERNALS__.invoke('get_grok_web_status');
-      const grokCopyMissing = await expectReject('copy_grok_profile:missing', 'copy_grok_profile_from_source', {
-        sourcePath: 'C:\\\\definitely_missing_grok_profile_e2e_999',
+      // 5. Generic web-session translator status & offline marketplace/plugin updates
+      const webStatus = await window.__TAURI_INTERNALS__.invoke('get_web_translator_status', {
+        pluginId: 'definitely_missing_web_plugin_e2e',
       });
       const marketOffline = await window.__TAURI_INTERNALS__.invoke('fetch_marketplace_plugins', {
         customUrl: 'http://127.0.0.1:1/marketplace.json',
@@ -3734,8 +3732,7 @@ async function runRuntimeAudioCppGrokAndUpdaterE2e(cdp) {
         restartAcOk: typeof restartAc === 'boolean',
         prunedOk: Boolean(pruned && typeof pruned === 'object'),
         cancelUnknownOk: cancelUnknown === false,
-        grokDetectedOk: grokDetected === null || typeof grokDetected === 'string',
-        grokStatusOk: Boolean(grokStatus && typeof grokStatus.port === 'number'),
+        webStatusOk: Boolean(webStatus && typeof webStatus.port === 'number'),
         marketOfflineOk: Boolean(marketOffline && Array.isArray(marketOffline.plugins) && marketOffline.plugins.length === 0),
         pluginUpdatesOk: Array.isArray(pluginUpdates),
         rejects: [
@@ -3749,7 +3746,6 @@ async function runRuntimeAudioCppGrokAndUpdaterE2e(cdp) {
           sepSpeakersMissing,
           overtoneMissing,
           simMissing,
-          grokCopyMissing,
         ],
       };
     })()`,
@@ -3771,15 +3767,14 @@ async function runRuntimeAudioCppGrokAndUpdaterE2e(cdp) {
     !res?.restartAcOk ||
     !res?.prunedOk ||
     !res?.cancelUnknownOk ||
-    !res?.grokDetectedOk ||
-    !res?.grokStatusOk ||
+    !res?.webStatusOk ||
     !res?.marketOfflineOk ||
     !res?.pluginUpdatesOk
   ) {
     throw new Error(`Section 22 contract check failed: ${JSON.stringify(res)}`);
   }
   console.log(
-    `PASS: Updater/remote-LLM-unload guards, offline download block, Drama3 traversal block, audio.cpp enhance/sep/sim guards, Grok & offline marketplace verified`
+    `PASS: Updater/remote-LLM-unload guards, offline download block, Drama3 traversal block, audio.cpp enhance/sep/sim guards, web translator & offline marketplace verified`
   );
 }
 
@@ -4765,7 +4760,9 @@ async function runEbookSubtitleParsersAndPluginSecurityE2e(cdp) {
         };
 
         await inv('clear_speech_recordings');
-        const grokStatus = await inv('get_grok_web_status');
+        const grokStatus = await inv('get_web_translator_status', {
+          pluginId: 'definitely_missing_web_plugin_e2e',
+        });
         const updateInfo = await inv('check_app_update');
 
         const mobiBook = await inv('import_audiobook_source', { path: ${JSON.stringify(validMobi)}, options: null });
@@ -4819,7 +4816,7 @@ async function runEbookSubtitleParsersAndPluginSecurityE2e(cdp) {
     if (res?.fb2Id) createdBookIds.push(res.fb2Id);
 
     if (!(res?.grokPort > 0)) {
-      throw new Error(`get_grok_web_status returned invalid port: ${JSON.stringify(res?.grokPort)}`);
+      throw new Error(`get_web_translator_status returned invalid port: ${JSON.stringify(res?.grokPort)}`);
     }
     if (!['unconfigured', 'up_to_date', 'available'].includes(res?.updateStatus)) {
       throw new Error(`check_app_update returned unexpected status: ${JSON.stringify(res?.updateStatus)}`);
@@ -4901,7 +4898,9 @@ async function runSerdeContractsTraversalAndAudioErrorGuardsE2e(cdp) {
         const nativePlugins = await inv('get_native_plugins');
         const mcpStatus = await inv('get_live_mcp_bridge_status');
         const updateInfo = await inv('check_app_update');
-        const grokStatus = await inv('get_grok_web_status');
+        const grokStatus = await inv('get_web_translator_status', {
+          pluginId: 'definitely_missing_web_plugin_e2e',
+        });
         const procMetrics = await inv('get_process_resource_metrics');
         const cacheSummary = await inv('runtime_model_cache_summary', { models: [] });
 
@@ -4944,7 +4943,7 @@ async function runSerdeContractsTraversalAndAudioErrorGuardsE2e(cdp) {
       ['get_dynamic_translators[0]', res?.dynFirstKeys, ['id', 'name', 'version', 'enabled', 'priority', 'executionType']],
       ['get_live_mcp_bridge_status', res?.mcpKeys, ['running', 'host']],
       ['check_app_update', res?.updateKeys, ['status', 'current_version', 'endpoint']],
-      ['get_grok_web_status', res?.grokKeys, ['is_running', 'is_connected', 'is_logged_in', 'current_url', 'profile_dir', 'port']],
+      ['get_web_translator_status', res?.grokKeys, ['is_running', 'is_connected', 'is_logged_in', 'current_url', 'profile_dir', 'port']],
       ['get_process_resource_metrics', res?.metricsKeys, ['rss_mb', 'private_mb', 'peak_rss_mb', 'cpu_time_ms', 'source']],
       ['runtime_model_cache_summary', res?.cacheKeys, ['totalBytes', 'reclaimableBytes', 'entries']],
     ];

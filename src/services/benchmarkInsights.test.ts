@@ -137,7 +137,7 @@ test('extractCloneMatchEvidence produces ranked sample comparisons for identical
 test('classifyPendingActionBucket and groupPendingEnginesByAction sort pending engines into 3 buckets', () => {
   assert.equal(
     classifyPendingActionBucket({
-      id: 'GrokWeb',
+      id: 'DemoWebSession',
       category: 'free',
       pendingReason: 'Zaloguj się w sesji WebView',
     }),
@@ -184,7 +184,7 @@ test('classifyPendingActionBucket and groupPendingEnginesByAction sort pending e
   );
 
   const grouped = groupPendingEnginesByAction([
-    { id: 'GrokWeb', pendingReason: 'Zaloguj w WebView' },
+    { id: 'DemoWebSession', pendingReason: 'Zaloguj w WebView' },
     { id: 'OpenAI', category: 'api_key', pendingReason: 'Brak API key', errorCategory: 'missing_config' },
     { id: 'SomeWafScraper', pendingReason: 'Cloudflare CAPTCHA', errorCategory: 'waf_blocked' },
   ]);

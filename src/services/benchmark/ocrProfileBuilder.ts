@@ -151,9 +151,7 @@ export function buildOcrProfilesFromStore(
   const ocrSimilarityMap = analyzeOcrSimilarityOverlap(ocrSimilarityInputs);
 
   return combinedMeta.map((meta) => {
-    const raw =
-      store.ocr[meta.id] ||
-      (meta.id === 'google_vision_free' ? store.ocr['google_free'] : undefined);
+    const raw = store.ocr[meta.id];
     const isTested = Boolean(raw && raw.tested && raw.successCount > 0 && raw.avgLatencyMs);
 
     if (!isTested || !raw) {

@@ -190,7 +190,6 @@ export function isTranslationProviderReady(
 
   if (isDisabled) return false;
   if (lower === 'disabled') return true;
-  if (lower === 'grokweb') return true;
   if (canonical === 'deepl_translator') {
     return !hideUnready || Boolean(deeplApiKey.trim());
   }

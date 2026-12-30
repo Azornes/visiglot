@@ -7,9 +7,7 @@ members = [
     "crates/plugins/custom_llm_translator",
     "crates/plugins/opus_mt_translator",
     "crates/plugins/grok_translator",
-    "crates/plugins/grok_web_translator",
     "crates/plugins/windows_ocr",
-    "crates/plugins/one_ocr",
     "crates/plugins/tesseract_ocr",
     "crates/plugins/rapid_ocr",
     "crates/plugins/pp_ocrv6",
@@ -27,7 +25,6 @@ members = [
     "crates/plugins/pocket_tts",
     "crates/plugins/openai_tts",
     "crates/plugins/custom_http_tts",
-    "crates/plugins/captcha_resolver",
     "crates/plugins/text_hooker",
 ]
 exclude = [

@@ -49,7 +49,7 @@ jobs:
             echo "body<<VISIGLOT_NOTES_EOF"
             echo "Automated cross-platform release build for Visiglot (Windows, Linux, macOS)."
             echo ""
-            echo "Note: Linux and macOS builds exclude Windows-only features/plugins (\`windows_ocr\`, \`one_ocr\`, \`text_hooker\`, \`capture2text_ocr\`)."
+            echo "Note: Linux and macOS builds exclude Windows-only features/plugins (\`windows_ocr\`, \`text_hooker\`, \`capture2text_ocr\`)."
             echo ""
             if [[ "$FRAGMENTS" != "_No unreleased changelog fragments._" ]]; then
               echo "## What's Changed"
@@ -167,14 +167,13 @@ jobs:
         run: npm ci
 
       - name: Build cross-platform native plugins (excluding Windows-only)
-        # Windows-only plugins excluded: windows_ocr, one_ocr, text_hooker, capture2text_ocr
+        # Windows-only plugins excluded: windows_ocr, text_hooker, capture2text_ocr
         run: |
           set -euo pipefail
           cargo build --release --workspace \
             --exclude visiglot \
             --exclude ocr_translator_sdk \
             --exclude windows_ocr \
-            --exclude one_ocr \
             --exclude text_hooker \
             --exclude capture2text_ocr
           STAGE="dist-plugins-${{ matrix.platform }}"
@@ -184,7 +183,7 @@ jobs:
             [ -f "$lib" ] || continue
             base="$(basename "$lib")"
             case "$base" in
-              *app_lib*|*visiglot*|*windows_ocr*|*one_ocr*|*text_hooker*|*capture2text_ocr*)
+              *app_lib*|*visiglot*|*windows_ocr*|*text_hooker*|*capture2text_ocr*)
                 continue
                 ;;
             esac

@@ -35,7 +35,6 @@ import type {
   ForcedAlignResult,
   ForegroundWindowInfo,
   GgufInspectResult,
-  GrokWebStatus,
   HookProcessInfo,
   HookStatus,
   InstallPluginResponse,
@@ -86,11 +85,12 @@ import type {
   TtsSynthesisOptions,
   TurnDetectionResult,
   WaveformPeaksResult,
+  WebSessionStatus,
   WhisperVerifyRequest,
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 192 as const;
+export const IPC_COMMAND_COUNT = 190 as const;
 
 export interface IpcCommandMap {
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
@@ -190,16 +190,14 @@ export interface IpcCommandMap {
   get_system_font_families: { args: Record<string, never>; return: SystemFontFamily[] };
   set_window_title: { args: { title: string }; return: void };
   set_window_theme_color: { args: { bgColor: string; textColor?: string | null; isDark?: boolean | null }; return: void };
-  open_google_captcha_resolver: { args: { mode?: string | null }; return: void };
-  close_google_captcha_resolver: { args: Record<string, never>; return: void };
+  open_ocr_verification_helper: { args: { pluginId: string; mode?: string | null }; return: void };
+  close_ocr_verification_helper: { args: { pluginId: string }; return: void };
   test_llm_connection: { args: { apiUrl: string; apiKey: string; model: string }; return: LlmTestResult };
   evaluate_llm_judge: { args: { prompt: string; apiUrl: string; apiKey: string; model: string }; return: unknown };
   fetch_llm_models: { args: { apiUrl: string; apiKey: string }; return: ModelListResult };
-  launch_grok_web: { args: Record<string, never>; return: GrokWebStatus };
-  get_grok_web_status: { args: Record<string, never>; return: GrokWebStatus };
-  test_grok_web_translation: { args: { text: string; toLang: string }; return: string };
-  auto_detect_grok_profile: { args: Record<string, never>; return: string | null };
-  copy_grok_profile_from_source: { args: { sourcePath?: string | null }; return: string };
+  launch_web_translator: { args: { pluginId: string }; return: WebSessionStatus };
+  get_web_translator_status: { args: { pluginId: string }; return: WebSessionStatus };
+  test_web_translator: { args: { pluginId: string; text: string; toLang: string }; return: string };
   get_hookable_processes: { args: Record<string, never>; return: HookProcessInfo[] };
   attach_text_hook: { args: { pid: number; processName: string; pluginId?: string | null }; return: void };
   detach_text_hook: { args: Record<string, never>; return: void };
@@ -389,16 +387,14 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'get_system_font_families',
   'set_window_title',
   'set_window_theme_color',
-  'open_google_captcha_resolver',
-  'close_google_captcha_resolver',
+  'open_ocr_verification_helper',
+  'close_ocr_verification_helper',
   'test_llm_connection',
   'evaluate_llm_judge',
   'fetch_llm_models',
-  'launch_grok_web',
-  'get_grok_web_status',
-  'test_grok_web_translation',
-  'auto_detect_grok_profile',
-  'copy_grok_profile_from_source',
+  'launch_web_translator',
+  'get_web_translator_status',
+  'test_web_translator',
   'get_hookable_processes',
   'attach_text_hook',
   'detach_text_hook',

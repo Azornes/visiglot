@@ -55,9 +55,6 @@ export function resolveCanonicalActiveOcrId(
   if (base === 'pp_ocrv6') {
     return `pp_ocrv6:${ppOcrV6Tier || 'small'}`;
   }
-  if (base === 'google_free') {
-    return 'google_vision_free';
-  }
   return base;
 }
 

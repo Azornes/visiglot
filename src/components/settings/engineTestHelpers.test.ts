@@ -89,8 +89,8 @@ test('executeOcrSnipTest handles cancellation, multi-engine failure, and success
 
   const cancelled = await executeOcrSnipTest({
     lang: 'en',
-    engineId: 'one_ocr',
-    engineName: 'OneOCR',
+    engineId: 'rapid_ocr',
+    engineName: 'RapidOCR',
     deps: {
       startInteractiveSnipping: async () => null,
       playSuccess: () => okCount++,
@@ -104,16 +104,16 @@ test('executeOcrSnipTest handles cancellation, multi-engine failure, and success
 
   const multiFail = await executeOcrSnipTest({
     lang: 'en',
-    engineId: 'one_ocr',
-    engineName: 'OneOCR',
-    multiEngines: ['one_ocr'],
+    engineId: 'rapid_ocr',
+    engineName: 'RapidOCR',
+    multiEngines: ['rapid_ocr'],
     deps: {
       startInteractiveSnipping: async () => ({
         recognized_text: '',
         image_base64: 'IMG',
         multi_results: [
           {
-            engine: 'one_ocr',
+            engine: 'rapid_ocr',
             success: false,
             text: '',
             error: 'DLL missing',
@@ -134,8 +134,8 @@ test('executeOcrSnipTest handles cancellation, multi-engine failure, and success
 
   const snipOk = await executeOcrSnipTest({
     lang: 'en',
-    engineId: 'one_ocr',
-    engineName: 'OneOCR',
+    engineId: 'rapid_ocr',
+    engineName: 'RapidOCR',
     includeCopyText: true,
     deps: {
       startInteractiveSnipping: async () => ({
