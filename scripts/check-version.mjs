@@ -1,6 +1,7 @@
 // Zero-dependency version consistency check for Visiglot.
-// Ensures package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json,
-// README.md badge, src/App.tsx fallback, and src/components/settings/sections/settingsTabLoaders.ts fallback
+// Ensures package.json, package-lock.json, src-tauri/Cargo.toml, crates/visiglot-launcher/Cargo.toml,
+// src-tauri/tauri.conf.json, README.md badge, src/App.tsx fallback, and
+// src/components/settings/sections/settingsTabLoaders.ts fallback
 // all declare the exact same SemVer version string.
 //
 // Usage:
@@ -57,6 +58,10 @@ export function checkVersionConsistency(files) {
   add('package-lock.json (packages[""].version)', lock.packages?.['']?.version ?? null);
 
   add('src-tauri/Cargo.toml', extractCargoPackageVersion(files.cargoToml));
+  add(
+    'crates/visiglot-launcher/Cargo.toml',
+    extractCargoPackageVersion(files.launcherCargoToml),
+  );
 
   const tauriConf = JSON.parse(files.tauriConfJson);
   add('src-tauri/tauri.conf.json', tauriConf.version ?? null);
@@ -81,6 +86,7 @@ export function readProjectVersionFiles(rootDir = process.cwd()) {
     packageJson: read('package.json'),
     packageLockJson: read('package-lock.json'),
     cargoToml: read('src-tauri/Cargo.toml'),
+    launcherCargoToml: read('crates/visiglot-launcher/Cargo.toml'),
     tauriConfJson: read('src-tauri/tauri.conf.json'),
     readmeMd: read('README.md'),
     appTsx: read('src/App.tsx'),

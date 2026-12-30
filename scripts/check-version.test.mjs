@@ -11,6 +11,8 @@ function makeFixtures(overrides = {}) {
       packages: { '': { name: 'visiglot', version: '3.1.2' } },
     }),
     cargoToml: '[package]\nname = "visiglot"\nversion = "3.1.2"\n\n[dependencies]\nserde = "1.0"\n',
+    launcherCargoToml:
+      '[package]\nname = "visiglot-launcher"\nversion = "3.1.2"\n\n[dependencies]\n',
     tauriConfJson: JSON.stringify({ productName: 'Visiglot', version: '3.1.2' }),
     readmeMd:
       '<img alt="Version v3.1.2" src="https://img.shields.io/badge/v3.1.2-0D2A4A?style=for-the-badge">',
@@ -52,4 +54,17 @@ test('ignores version fields outside [package] in Cargo.toml', () => {
     }),
   );
   assert.equal(res.ok, true);
+});
+
+test('flags stale visiglot-launcher Cargo.toml version', () => {
+  const res = checkVersionConsistency(
+    makeFixtures({
+      launcherCargoToml: '[package]\nname = "visiglot-launcher"\nversion = "3.1.0"\n',
+    }),
+  );
+  assert.equal(res.ok, false);
+  assert.deepEqual(
+    res.mismatches.map((m) => m.label),
+    ['crates/visiglot-launcher/Cargo.toml'],
+  );
 });

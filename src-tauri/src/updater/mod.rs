@@ -19,6 +19,9 @@ use crate::{cli, portable, speech};
 
 pub const REPO_URL: &str = "https://github.com/Azornes/visiglot";
 pub const PACK_ID: &str = "Visiglot";
+pub const APP_ID: &str = "velopack.Visiglot";
+pub const PORTABLE_APP_ID: &str = "velopack.Visiglot.portable";
+pub const FAKE_UPDATE_VERSION: &str = "9.9.9-fake";
 pub const DEFAULT_FALLBACK_ENDPOINT: &str =
     "https://github.com/Azornes/visiglot/releases/latest/download/latest.json";
 pub const UPDATE_EVENT_NAME: &str = "app-update-state";
@@ -646,10 +649,27 @@ pub fn should_auto_apply_at_start(
     true
 }
 
+/// Returns distinct Windows taskbar `AppUserModelID` values so portable windows do not group
+/// under an installed copy's pinned shortcut.
+pub fn app_user_model_id(is_portable: bool) -> &'static str {
+    if is_portable {
+        PORTABLE_APP_ID
+    } else {
+        APP_ID
+    }
+}
+
+pub fn fake_update_enabled() -> bool {
+    std::env::var("VISIGLOT_FAKE_UPDATE")
+        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct StartupUpdateChoices {
     pub dismissed_update_version: Option<String>,
     pub update_channel: String,
+    pub autostart_enabled: bool,
+    pub start_minimized: bool,
 }
 
 pub fn parse_update_choices_json(raw: &str) -> StartupUpdateChoices {
@@ -657,6 +677,8 @@ pub fn parse_update_choices_json(raw: &str) -> StartupUpdateChoices {
         return StartupUpdateChoices {
             dismissed_update_version: None,
             update_channel: "stable".to_string(),
+            autostart_enabled: false,
+            start_minimized: false,
         };
     };
     let ui = val.get("ui");
@@ -677,9 +699,19 @@ pub fn parse_update_choices_json(raw: &str) -> StartupUpdateChoices {
             }
         })
         .unwrap_or_else(|| "stable".to_string());
+    let autostart_enabled = ui
+        .and_then(|u| u.get("autostart_enabled"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let start_minimized = ui
+        .and_then(|u| u.get("start_minimized"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     StartupUpdateChoices {
         dismissed_update_version: dismissed,
         update_channel: channel,
+        autostart_enabled,
+        start_minimized,
     }
 }
 
@@ -709,6 +741,8 @@ fn read_startup_choices() -> StartupUpdateChoices {
     StartupUpdateChoices {
         dismissed_update_version: None,
         update_channel: "stable".to_string(),
+        autostart_enabled: false,
+        start_minimized: false,
     }
 }
 
@@ -872,6 +906,40 @@ fn waiting_update(
         .filter(|asset| channel_accepts_version(channel, current_version, &asset.Version))
 }
 
+#[cfg(windows)]
+fn set_process_app_user_model_id(id: &str) {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    let wide: Vec<u16> = OsStr::new(id)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    unsafe {
+        let _ = windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(
+            windows::core::PCWSTR(wide.as_ptr()),
+        );
+    }
+}
+
+/// Refreshes autostart registration after Velopack install/update when the user already opted in.
+#[cfg(windows)]
+fn after_install_or_update() {
+    let choices = read_startup_choices();
+    if choices.autostart_enabled {
+        crate::autostart::apply_autostart(true, choices.start_minimized);
+    }
+}
+
+/// Removes Windows startup entries and best-effort splash temp artifacts before Velopack uninstall.
+#[cfg(windows)]
+fn before_uninstall() {
+    crate::autostart::apply_autostart(false, false);
+    let splash_dir = std::env::temp_dir().join("visiglot-update");
+    if splash_dir.exists() {
+        let _ = std::fs::remove_dir_all(&splash_dir);
+    }
+}
+
 /// Runs Velopack install/update/uninstall hooks as early as possible in `main()`.
 /// Must NOT be called when `--update-splash` is present.
 pub fn startup_hooks() {
@@ -884,9 +952,13 @@ pub fn startup_hooks() {
         portable::init();
         let current_version = env!("CARGO_PKG_VERSION");
         let choices = read_startup_choices();
-        let pending_ver = make_velopack_manager(&choices.update_channel)
-            .and_then(|um| um.get_update_pending_restart().map(|a| a.Version));
+        let um = make_velopack_manager(&choices.update_channel);
+        let is_portable = portable::is_portable() || um.as_ref().is_some_and(|m| m.get_is_portable());
+        if is_portable || um.is_some() {
+            set_process_app_user_model_id(app_user_model_id(is_portable));
+        }
 
+        let pending_ver = um.and_then(|m| m.get_update_pending_restart().map(|a| a.Version));
         let auto_apply = should_auto_apply_at_start(
             &args,
             pending_ver.as_deref(),
@@ -896,8 +968,67 @@ pub fn startup_hooks() {
         );
         velopack::VelopackApp::build()
             .set_auto_apply_on_startup(auto_apply)
+            .on_after_install_fast_callback(|_| after_install_or_update())
+            .on_after_update_fast_callback(|_| after_install_or_update())
+            .on_before_uninstall_fast_callback(|_| before_uninstall())
             .run();
     }
+}
+
+fn run_fake_download(app: &AppHandle, channel: &str, dismissed: Option<&str>) -> AppUpdateState {
+    let ver = FAKE_UPDATE_VERSION.to_string();
+    let engine = if cfg!(windows) { "velopack" } else { "tauri" };
+    for pct in (0..=100u8).step_by(10) {
+        update_state(Some(app), |st| {
+            st.engine = engine.to_string();
+            st.installed = true;
+            st.is_portable = portable::is_portable();
+            st.phase = UpdatePhase::Downloading;
+            st.latest_version = Some(ver.clone());
+            st.release_notes = Some("Simulated update for UI verification.".to_string());
+            st.progress = Some(pct.min(99));
+            st.channel = channel.to_string();
+            st.dismissed_version = dismissed.map(str::to_string);
+        });
+        std::thread::sleep(Duration::from_millis(120));
+    }
+    update_state(Some(app), |st| {
+        st.phase = UpdatePhase::Preparing;
+        st.latest_version = Some(ver.clone());
+    });
+    std::thread::sleep(Duration::from_millis(800));
+    update_state(Some(app), |st| {
+        st.phase = UpdatePhase::Ready;
+        st.latest_version = Some(ver.clone());
+        st.progress = None;
+    })
+}
+
+fn run_fake_check(
+    app: &AppHandle,
+    channel: &str,
+    auto_download: bool,
+    dismissed: Option<&str>,
+) -> AppUpdateState {
+    let ver = FAKE_UPDATE_VERSION.to_string();
+    let engine = if cfg!(windows) { "velopack" } else { "tauri" };
+    update_state(Some(app), |st| {
+        st.engine = engine.to_string();
+        st.installed = true;
+        st.is_portable = portable::is_portable();
+        st.phase = UpdatePhase::Checking;
+        st.channel = channel.to_string();
+        st.dismissed_version = dismissed.map(str::to_string);
+    });
+    std::thread::sleep(Duration::from_millis(700));
+    if !auto_download {
+        return update_state(Some(app), |st| {
+            st.phase = UpdatePhase::Available;
+            st.latest_version = Some(ver);
+            st.release_notes = Some("Simulated update for UI verification.".to_string());
+        });
+    }
+    run_fake_download(app, channel, dismissed)
 }
 
 fn read_settings_snapshot(settings_manager: Option<&Arc<SettingsManager>>) -> (bool, bool, bool, String, Option<String>) {
@@ -950,6 +1081,14 @@ pub fn start_background_checker(app: AppHandle, settings_manager: Arc<SettingsMa
     let _ = std::thread::Builder::new()
         .name("visiglot-update-scheduler".into())
         .spawn(move || {
+            if fake_update_enabled() {
+                std::thread::sleep(Duration::from_secs(2));
+                let (_offline, _auto_check, auto_dl, channel, dismissed) =
+                    read_settings_snapshot(Some(&settings_manager));
+                let _ = run_fake_check(&app, &channel, auto_dl, dismissed.as_deref());
+                return;
+            }
+
             let mut wait = INITIAL_CHECK_DELAY;
             loop {
                 std::thread::sleep(wait);
@@ -965,7 +1104,25 @@ pub fn start_background_checker(app: AppHandle, settings_manager: Arc<SettingsMa
                 if offline || !auto_check {
                     continue;
                 }
-                let _ = check_sync(Some(&app), &channel, auto_dl, true, dismissed.as_deref());
+                #[cfg(windows)]
+                {
+                    if make_velopack_manager(&channel).is_some() {
+                        let _ =
+                            check_sync(Some(&app), &channel, auto_dl, true, dismissed.as_deref());
+                        continue;
+                    }
+                }
+                let _ = auto_dl;
+                if resolve_updater_pubkey().is_some() {
+                    let _ = tauri::async_runtime::block_on(check_tauri_fallback(
+                        &app,
+                        channel,
+                        dismissed,
+                        true,
+                    ));
+                } else {
+                    let _ = check_sync(Some(&app), &channel, auto_dl, true, dismissed.as_deref());
+                }
             }
         });
 }
@@ -1275,12 +1432,117 @@ fn check_sync(
     get_state()
 }
 
+async fn check_tauri_fallback(
+    app: &AppHandle,
+    channel: String,
+    dismissed: Option<String>,
+    quiet: bool,
+) -> Result<AppUpdateState, String> {
+    let current_version = app.package_info().version.to_string();
+    let endpoint = resolve_fallback_endpoint();
+    let Some(pubkey) = resolve_updater_pubkey() else {
+        let st = AppUpdateState {
+            phase: UpdatePhase::NotInstalled,
+            engine: if cfg!(windows) {
+                "velopack".to_string()
+            } else {
+                "tauri".to_string()
+            },
+            installed: false,
+            is_portable: portable::is_portable(),
+            current_version,
+            latest_version: None,
+            release_notes: None,
+            date: None,
+            progress: None,
+            channel,
+            endpoint,
+            error: None,
+            dismissed_version: dismissed,
+        };
+        set_state(Some(app), st.clone());
+        return Ok(st);
+    };
+
+    if !quiet {
+        update_state(Some(app), |s| {
+            s.engine = "tauri".to_string();
+            s.installed = true;
+            s.phase = UpdatePhase::Checking;
+            s.current_version = current_version.clone();
+            s.channel = channel.clone();
+            s.endpoint = endpoint.clone();
+            s.dismissed_version = dismissed.clone();
+        });
+    }
+
+    use tauri_plugin_updater::UpdaterExt;
+    let parsed_url: reqwest::Url = endpoint
+        .parse()
+        .map_err(|e| format!("Invalid update endpoint '{endpoint}': {e}"))?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![parsed_url])
+        .map_err(|e| format!("Failed to configure update endpoint: {e}"))?
+        .pubkey(pubkey)
+        .build()
+        .map_err(|e| format!("Failed to initialize updater: {e}"))?;
+
+    match updater.check().await {
+        Ok(Some(update)) => Ok(update_state(Some(app), |s| {
+            s.engine = "tauri".to_string();
+            s.installed = true;
+            s.phase = UpdatePhase::Available;
+            s.current_version = current_version;
+            s.latest_version = Some(update.version.clone());
+            s.release_notes = update.body.clone();
+            s.date = update.date.map(|d| d.to_string());
+            s.endpoint = endpoint;
+            s.channel = channel;
+            s.dismissed_version = dismissed;
+        })),
+        Ok(None) => Ok(update_state(Some(app), |s| {
+            s.engine = "tauri".to_string();
+            s.installed = true;
+            s.phase = UpdatePhase::UpToDate;
+            s.current_version = current_version.clone();
+            s.latest_version = Some(current_version);
+            s.release_notes = None;
+            s.date = None;
+            s.endpoint = endpoint;
+            s.channel = channel;
+        })),
+        Err(err) => {
+            let msg = format!("Failed to check for updates: {err}");
+            log::warn!("[Updater] {msg}");
+            if !quiet {
+                let _ = update_state(Some(app), |s| {
+                    s.phase = UpdatePhase::Failed;
+                    s.error = Some(msg.clone());
+                });
+                return Err(msg);
+            }
+            Ok(get_state())
+        }
+    }
+}
+
 pub async fn check_app_update(
     app: &AppHandle,
     settings_manager: Option<&Arc<SettingsManager>>,
 ) -> Result<AppUpdateInfo, String> {
     let (_offline, _auto_check, auto_dl, channel, dismissed) =
         read_settings_snapshot(settings_manager);
+
+    if fake_update_enabled() {
+        let app_clone = app.clone();
+        let st = tokio::task::spawn_blocking(move || {
+            run_fake_check(&app_clone, &channel, auto_dl, dismissed.as_deref())
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        return Ok(AppUpdateInfo::from_state(&st));
+    }
 
     #[cfg(windows)]
     if make_velopack_manager(&channel).is_some() {
@@ -1304,76 +1566,8 @@ pub async fn check_app_update(
 
     // Fallback: Tauri plugin updater (Linux/macOS or non-Velopack build with VISIGLOT_UPDATER_PUBKEY)
     let _ = auto_dl;
-    let current_version = app.package_info().version.to_string();
-    let endpoint = resolve_fallback_endpoint();
-    let Some(pubkey) = resolve_updater_pubkey() else {
-        let st = AppUpdateState {
-            phase: UpdatePhase::NotInstalled,
-            engine: if cfg!(windows) {
-                "velopack".to_string()
-            } else {
-                "tauri".to_string()
-            },
-            installed: false,
-            is_portable: portable::is_portable(),
-            current_version: current_version.clone(),
-            latest_version: None,
-            release_notes: None,
-            date: None,
-            progress: None,
-            channel,
-            endpoint: endpoint.clone(),
-            error: None,
-            dismissed_version: dismissed,
-        };
-        set_state(Some(app), st.clone());
-        return Ok(AppUpdateInfo::from_state(&st));
-    };
-
-    use tauri_plugin_updater::UpdaterExt;
-    let parsed_url: reqwest::Url = endpoint
-        .parse()
-        .map_err(|e| format!("Invalid update endpoint '{endpoint}': {e}"))?;
-    let updater = app
-        .updater_builder()
-        .endpoints(vec![parsed_url])
-        .map_err(|e| format!("Failed to configure update endpoint: {e}"))?
-        .pubkey(pubkey)
-        .build()
-        .map_err(|e| format!("Failed to initialize updater: {e}"))?;
-
-    match updater
-        .check()
-        .await
-        .map_err(|e| format!("Failed to check for updates: {e}"))?
-    {
-        Some(update) => {
-            let st = update_state(Some(app), |s| {
-                s.engine = "tauri".to_string();
-                s.installed = true;
-                s.phase = UpdatePhase::Available;
-                s.current_version = current_version;
-                s.latest_version = Some(update.version.clone());
-                s.release_notes = update.body.clone();
-                s.date = update.date.map(|d| d.to_string());
-                s.endpoint = endpoint;
-            });
-            Ok(AppUpdateInfo::from_state(&st))
-        }
-        None => {
-            let st = update_state(Some(app), |s| {
-                s.engine = "tauri".to_string();
-                s.installed = true;
-                s.phase = UpdatePhase::UpToDate;
-                s.current_version = current_version.clone();
-                s.latest_version = Some(current_version);
-                s.release_notes = None;
-                s.date = None;
-                s.endpoint = endpoint;
-            });
-            Ok(AppUpdateInfo::from_state(&st))
-        }
-    }
+    let st = check_tauri_fallback(app, channel, dismissed, false).await?;
+    Ok(AppUpdateInfo::from_state(&st))
 }
 
 pub async fn download_app_update(
@@ -1382,6 +1576,15 @@ pub async fn download_app_update(
 ) -> Result<AppUpdateState, String> {
     let (_offline, _auto_check, _auto_dl, channel, dismissed) =
         read_settings_snapshot(settings_manager);
+
+    if fake_update_enabled() {
+        let app_clone = app.clone();
+        return tokio::task::spawn_blocking(move || {
+            run_fake_download(&app_clone, &channel, dismissed.as_deref())
+        })
+        .await
+        .map_err(|e| e.to_string());
+    }
 
     #[cfg(windows)]
     {
@@ -1419,6 +1622,17 @@ pub fn restart_to_apply_update(
     app: &AppHandle,
     settings_manager: Option<&Arc<SettingsManager>>,
 ) -> Result<bool, String> {
+    if fake_update_enabled() {
+        log::info!("[Updater] Simulated restart-to-apply completed (VISIGLOT_FAKE_UPDATE)");
+        update_state(Some(app), |st| {
+            st.phase = UpdatePhase::UpToDate;
+            st.latest_version = Some(st.current_version.clone());
+            st.release_notes = None;
+            st.progress = None;
+        });
+        return Ok(true);
+    }
+
     #[cfg(windows)]
     {
         let (_offline, _auto_check, _auto_dl, channel, _dismissed) =
@@ -1889,14 +2103,21 @@ mod tests {
     #[test]
     fn parses_startup_choices_and_rate_limits() {
         let parsed = parse_update_choices_json(
-            r#"{"ui":{"dismissed_update_version":"3.2.0","update_channel":"beta"}}"#,
+            r#"{"ui":{"dismissed_update_version":"3.2.0","update_channel":"beta","autostart_enabled":true,"start_minimized":true}}"#,
         );
         assert_eq!(parsed.dismissed_update_version.as_deref(), Some("3.2.0"));
         assert_eq!(parsed.update_channel, "beta");
+        assert!(parsed.autostart_enabled);
+        assert!(parsed.start_minimized);
 
         let fallback = parse_update_choices_json("not json");
         assert_eq!(fallback.dismissed_update_version, None);
         assert_eq!(fallback.update_channel, "stable");
+        assert!(!fallback.autostart_enabled);
+        assert!(!fallback.start_minimized);
+
+        assert_eq!(app_user_model_id(false), "velopack.Visiglot");
+        assert_eq!(app_user_model_id(true), "velopack.Visiglot.portable");
 
         assert!(is_rate_limit_error("GitHub API rate limit exceeded"));
         assert!(is_rate_limit_error("HTTP 429 Too Many Requests"));
