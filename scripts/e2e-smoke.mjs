@@ -53,6 +53,7 @@
  *   - benchmarks-advisor-and-drilldown
  *   - benchmarks-labs-deep-and-liverunner
  *   - ocr-text-clipboard-and-selection
+ *   - audiobooks-nav-segments-and-export-presets
  *
  * Usage:
  *   npm run test:e2e
@@ -112,6 +113,7 @@ import { spec as settingsTranslationLlmOcrDeepSpec } from './e2e/specs/settings-
 import { spec as benchmarksAdvisorAndDrilldownSpec } from './e2e/specs/benchmarks-advisor-and-drilldown.mjs';
 import { spec as benchmarksLabsDeepAndLiverunnerSpec } from './e2e/specs/benchmarks-labs-deep-and-liverunner.mjs';
 import { spec as ocrTextClipboardAndSelectionSpec } from './e2e/specs/ocr-text-clipboard-and-selection.mjs';
+import { spec as audiobooksNavSegmentsAndExportPresetsSpec } from './e2e/specs/audiobooks-nav-segments-and-export-presets.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -194,6 +196,7 @@ async function main() {
     benchmarksAdvisorAndDrilldownSpec,
     benchmarksLabsDeepAndLiverunnerSpec,
     ocrTextClipboardAndSelectionSpec,
+    audiobooksNavSegmentsAndExportPresetsSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
