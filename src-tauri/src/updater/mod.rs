@@ -1351,15 +1351,30 @@ fn check_velopack_sync(
     let check_res = within_timeout(CHECK_TIMEOUT, move || um_for_check.check_for_updates());
     match check_res {
         Some(Ok(velopack::UpdateCheck::UpdateAvailable(info))) => {
+            *RATE_LIMITED_AT
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = None;
             let new_ver = info.TargetFullRelease.Version.clone();
             // If an already-downloaded update is equal or newer than the feed version, stay Ready
             if let Some(pending) = pending_asset.as_ref()
                 && !is_version_newer(&new_ver, &pending.Version)
             {
+                let pending_notes = (new_ver == pending.Version)
+                    .then(|| {
+                        if !info.TargetFullRelease.NotesMarkdown.trim().is_empty() {
+                            info.TargetFullRelease.NotesMarkdown.as_str()
+                        } else {
+                            info.TargetFullRelease.NotesHtml.as_str()
+                        }
+                    })
+                    .filter(|s| !s.trim().is_empty());
+                let important =
+                    is_update_important(current_version, &pending.Version, pending_notes);
                 return Some(update_state(app, |st| {
                     st.phase = UpdatePhase::Ready;
                     st.latest_version = Some(pending.Version.clone());
                     st.channel = channel.to_string();
+                    st.important = important;
                 }));
             }
             if !auto_download {
@@ -1389,6 +1404,9 @@ fn check_velopack_sync(
             Some(download_with_velopack(app, &um, *info, channel, dismissed))
         }
         Some(Ok(_)) => {
+            *RATE_LIMITED_AT
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = None;
             if let Some(pending) = pending_asset {
                 let important = is_update_important(current_version, &pending.Version, None);
                 Some(update_state(app, |st| {
