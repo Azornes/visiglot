@@ -298,6 +298,63 @@ fn decode_pdf_text_with_cmap(raw: &[u8], cmap: &HashMap<(usize, u32), String>) -
     }
 }
 
+fn find_pdf_et_outside_strings(stream: &[u8], from: usize) -> Option<usize> {
+    let mut i = from;
+    let mut paren_depth = 0usize;
+    let mut in_hex = false;
+    while i < stream.len() {
+        let b = stream[i];
+        if paren_depth > 0 {
+            if b == b'\\' && i + 1 < stream.len() {
+                i += 2;
+                continue;
+            }
+            if b == b'(' {
+                paren_depth += 1;
+            } else if b == b')' {
+                paren_depth -= 1;
+            }
+            i += 1;
+            continue;
+        }
+        if in_hex {
+            if b == b'>' {
+                in_hex = false;
+            }
+            i += 1;
+            continue;
+        }
+        match b {
+            b'%' => {
+                while i < stream.len() && stream[i] != b'\n' && stream[i] != b'\r' {
+                    i += 1;
+                }
+            }
+            b'(' => {
+                paren_depth = 1;
+                i += 1;
+            }
+            b'<' if i + 1 < stream.len() && stream[i + 1] == b'<' => {
+                i += 2;
+            }
+            b'<' => {
+                in_hex = true;
+                i += 1;
+            }
+            b'E' if i + 1 < stream.len() && stream[i + 1] == b'T' => {
+                let prev_ok = i == 0 || !stream[i - 1].is_ascii_alphanumeric();
+                let next_ok = i + 2 >= stream.len() || !stream[i + 2].is_ascii_alphanumeric();
+                if prev_ok && next_ok {
+                    return Some(i);
+                }
+                i += 2;
+            }
+            _ => i += 1,
+        }
+    }
+    None
+}
+
 fn extract_text_from_pdf_stream(stream: &[u8], cmap: &HashMap<(usize, u32), String>) -> String {
     let mut out = String::new();
     let mut pos = 0usize;
@@ -310,7 +367,7 @@ fn extract_text_from_pdf_stream(stream: &[u8], cmap: &HashMap<(usize, u32), Stri
             pos = bt_rel + 2;
             continue;
         }
-        let Some(et_pos) = find_subslice(stream, b"ET", bt_rel + 2) else {
+        let Some(et_pos) = find_pdf_et_outside_strings(stream, bt_rel + 2) else {
             break;
         };
         let block = &stream[bt_rel + 2..et_pos];
@@ -438,6 +495,12 @@ pub(crate) fn extract_pdf_text_pure_rust(bytes: &[u8]) -> Result<String, String>
     let mut cursor = 0usize;
 
     while let Some(stream_kw) = find_subslice(bytes, b"stream", cursor) {
+        if stream_kw > 0
+            && (bytes[stream_kw - 1].is_ascii_alphanumeric() || bytes[stream_kw - 1] == b'/')
+        {
+            cursor = stream_kw + 6;
+            continue;
+        }
         let dict_window_start = stream_kw.saturating_sub(512);
         let raw_window = &bytes[dict_window_start..stream_kw];
         let dict_start = find_subslice(raw_window, b"<<", 0)
@@ -588,6 +651,26 @@ mod tests {
                 std::path::PathBuf::from("page-2.png"),
                 std::path::PathBuf::from("page-10.png"),
             ]
+        );
+    }
+
+    #[test]
+    fn extract_pdf_preserves_et_inside_literal_strings() {
+        let pdf = b"%PDF-1.4\n1 0 obj\n<< /Length 74 >>\nstream\nBT /F1 12 Tf (GET) Tj ( Hello) Tj (BET\\)ET) Tj ( Final Line) Tj ET\nendstream\nendobj\n%%EOF";
+        let text = extract_pdf_text_pure_rust(pdf).expect("valid minimal PDF");
+        assert!(text.contains("GET"), "missing GET: {text:?}");
+        assert!(text.contains("Hello"), "missing Hello: {text:?}");
+        assert!(text.contains("BET)ET"), "missing BET)ET: {text:?}");
+        assert!(text.contains("Final Line"), "missing Final Line: {text:?}");
+    }
+
+    #[test]
+    fn extract_pdf_ignores_bitstream_and_endstream_false_matches() {
+        let pdf = b"%PDF-1.4\n/Bitstream\n1 0 obj\n<< /Length 36 >>\nstream\nBT /F1 12 Tf (downstream text) Tj ET\nendstream\nendobj\n%%EOF";
+        let text = extract_pdf_text_pure_rust(pdf).expect("valid PDF with /Bitstream");
+        assert!(
+            text.contains("downstream text"),
+            "unexpected text: {text:?}"
         );
     }
 }

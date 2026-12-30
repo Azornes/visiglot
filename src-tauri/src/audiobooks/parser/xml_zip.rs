@@ -35,11 +35,9 @@ pub(super) static RE_ATTR_SQ: LazyLock<Regex> = LazyLock::new(|| {
 pub(super) static RE_HTML_LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<a\b([^>]*)>(.*?)</a>").expect("valid html link regex"));
 
-pub(super) static RE_HTML_BLOCK_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?is)<(h[1-6]|p|div|li|blockquote|pre)[^>]*>(.*?)</(h[1-6]|p|div|li|blockquote|pre)>",
-    )
-    .expect("valid html block regex")
+pub(super) static RE_HTML_BLOCK_BOUNDARY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?is)<(/?)(h[1-6]|p|div|li|blockquote|pre)(?:\s[^>]*)?>")
+        .expect("valid html block boundary regex")
 });
 
 pub(super) static RE_DOCX_PARA: LazyLock<Regex> =
@@ -254,22 +252,41 @@ pub(super) fn extract_html_paragraphs_and_heading(html: &str) -> (Option<String>
     let cleaned = RE_DROP_BLOCK.replace_all(&no_comments, "");
     let mut heading: Option<String> = None;
     let mut paragraphs = Vec::new();
+    // Walk matching open/close block tags so wrapper <div> elements never steal
+    // child closing tags like </h1> or </p> and drop headings.
+    let mut stack: Vec<(String, usize, bool)> = Vec::new(); // (tag, content_start, has_child_block)
 
-    for caps in RE_HTML_BLOCK_TOKEN.captures_iter(&cleaned) {
-        let tag = caps[1].to_ascii_lowercase();
-        let inner = &caps[2];
-        // Skip wrapper divs that contain nested block elements to avoid duplicating child text
-        if tag == "div" && RE_HTML_BLOCK_TOKEN.is_match(inner) {
+    for caps in RE_HTML_BLOCK_BOUNDARY.captures_iter(&cleaned) {
+        let Some(full_match) = caps.get(0) else {
+            continue;
+        };
+        let is_close = !caps[1].is_empty();
+        let tag = caps[2].to_ascii_lowercase();
+        let is_self_closing = !is_close && full_match.as_str().trim_end().ends_with("/>");
+        if is_self_closing {
             continue;
         }
-        let text = strip_html_tags(inner);
-        if text.is_empty() {
-            continue;
+        if !is_close {
+            if let Some(parent) = stack.last_mut() {
+                parent.2 = true;
+            }
+            stack.push((tag, full_match.end(), false));
+        } else if let Some(pos) = stack.iter().rposition(|(open_tag, _, _)| *open_tag == tag) {
+            let (_, content_start, has_child_block) = stack.remove(pos);
+            stack.truncate(pos);
+            if tag == "div" && has_child_block {
+                continue;
+            }
+            let inner = &cleaned[content_start..full_match.start()];
+            let text = strip_html_tags(inner);
+            if text.is_empty() {
+                continue;
+            }
+            if tag.starts_with('h') && heading.is_none() && text.chars().count() <= 140 {
+                heading = Some(text.clone());
+            }
+            paragraphs.push(text);
         }
-        if tag.starts_with('h') && heading.is_none() && text.chars().count() <= 140 {
-            heading = Some(text.clone());
-        }
-        paragraphs.push(text);
     }
 
     if paragraphs.is_empty() {
@@ -305,5 +322,24 @@ mod tests {
         assert!(err.contains("exceeds size limit"), "unexpected err: {err}");
         let ok = read_zip_entry_bytes_limited(&mut archive, "big.txt", 64).unwrap();
         assert_eq!(ok.len(), 64);
+    }
+
+    #[test]
+    fn extract_html_preserves_heading_inside_wrapper_div() {
+        let html = r#"<div class="chapter"><h1>Rozdział 1: Początek</h1><p>Pierwszy akapit.</p><p>Drugi akapit.</p></div>"#;
+        let (heading, paras) = extract_html_paragraphs_and_heading(html);
+        assert_eq!(heading.as_deref(), Some("Rozdział 1: Początek"));
+        assert_eq!(
+            paras,
+            vec!["Rozdział 1: Początek", "Pierwszy akapit.", "Drugi akapit."]
+        );
+    }
+
+    #[test]
+    fn extract_html_keeps_leaf_div_text_without_duplicates() {
+        let html = r#"<div class="outer"><div class="inner"><p>Deep paragraph</p></div></div><div class="leaf">Standalone note</div>"#;
+        let (heading, paras) = extract_html_paragraphs_and_heading(html);
+        assert_eq!(heading, None);
+        assert_eq!(paras, vec!["Deep paragraph", "Standalone note"]);
     }
 }

@@ -829,6 +829,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 30. Real audio DSP edges (silent/clipped/stereo/10ms/bucket clamp), Polish-path dubbing export, audiobook duration summary fix & plugin URL scheme guards
   await runAudioDspEdgesAudiobookDurationAndPluginGuardsE2e(cdp);
+
+  // 31. Real valid EPUB/DOCX/PDF imports (nested div heading & PDF ET-in-string fixes), corrupt/empty PDF guards, .m4b export & idle cancel
+  await runAudiobookBinaryFormatsAndM4bE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -5169,6 +5172,245 @@ async function runAudioDspEdgesAudiobookDurationAndPluginGuardsE2e(cdp) {
       await cdp
         .evalValue(
           `window.__TAURI_INTERNALS__.invoke('delete_audiobook_project', { projectId: ${JSON.stringify(createdBookId)}, deleteAudioCache: true })`,
+          { awaitPromise: true }
+        )
+        .catch(() => {});
+    }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runAudiobookBinaryFormatsAndM4bE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-sec31-'));
+  const createdIds = [];
+  try {
+    // 1. Valid minimal EPUB3 with percent-encoded chapter path & nested <div><h1>...</h1><p>...</p></div>
+    const epubPath = path.join(tempDir, 'valid_e2e.epub');
+    writeStoredZip(epubPath, [
+      ['mimetype', 'application/epub+zip'],
+      [
+        'META-INF/container.xml',
+        `<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>`,
+      ],
+      [
+        'OEBPS/content.opf',
+        `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="uid">urn:uuid:e2e-epub-31</dc:identifier>
+    <dc:title>Zażółć EPUB Test</dc:title>
+    <dc:creator>Anna Gęślą</dc:creator>
+    <dc:language>pl</dc:language>
+    <dc:publisher>Visiglot Press</dc:publisher>
+  </metadata>
+  <manifest>
+    <item id="ch1" href="chapter%201.xhtml" media-type="application/xhtml+xml"/>
+    <item id="ch2" href="chapter2.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine>
+    <itemref idref="ch1"/>
+    <itemref idref="ch2"/>
+  </spine>
+</package>`,
+      ],
+      [
+        'OEBPS/chapter 1.xhtml',
+        `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Ignored</title></head><body>
+  <div class="chapter"><h1>Rozdział 1: Zażółć</h1><p>Pierwszy akapit EPUB z polskimi znakami.</p><p>Drugi akapit.</p></div>
+</body></html>`,
+      ],
+      [
+        'OEBPS/chapter2.xhtml',
+        `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><body>
+  <div class="outer"><div class="inner"><h1>Chapter 2: مرحبا</h1><p>Arabic &amp; Polish text preserved.</p></div></div>
+</body></html>`,
+      ],
+    ]);
+
+    // 2. Valid minimal DOCX with Polish heading style & XML entities
+    const docxPath = path.join(tempDir, 'valid_e2e.docx');
+    writeStoredZip(docxPath, [
+      [
+        'docProps/core.xml',
+        `<?xml version="1.0" encoding="UTF-8"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <dc:title>DOCX Książka &amp; Test</dc:title>
+  <dc:creator>Jan Jaźń</dc:creator>
+</cp:coreProperties>`,
+      ],
+      [
+        'word/document.xml',
+        `<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+  <w:p><w:pPr><w:pStyle w:val="Naglowek1"/></w:pPr><w:r><w:t>Rozdział 1: Wstęp</w:t></w:r></w:p>
+  <w:p><w:r><w:t>Pierwszy akapit &amp; &quot;cytat&quot; &mdash; ok.</w:t></w:r></w:p>
+  <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Chapter 2: Finale</w:t></w:r></w:p>
+  <w:p><w:r><w:t>Second DOCX chapter text.</w:t></w:r></w:p>
+</w:body></w:document>`,
+      ],
+    ]);
+
+    // 3. Valid minimal PDF containing ET inside literal strings + corrupt/empty PDFs
+    const validPdfPath = path.join(tempDir, 'valid_et_strings.pdf');
+    const streamBody = 'BT /F1 12 Tf (GET) Tj ( Hello Zazolc ) Tj (BET\\)ET) Tj ( Final Line) Tj ET';
+    fs.writeFileSync(
+      validPdfPath,
+      `%PDF-1.4\n/Bitstream\n1 0 obj\n<< /Length ${streamBody.length} >>\nstream\n${streamBody}\nendstream\nendobj\n%%EOF\n`,
+      'latin1'
+    );
+    const badPdfPath = path.join(tempDir, 'not_a_pdf.pdf');
+    fs.writeFileSync(badPdfPath, 'definitely not a pdf file', 'utf8');
+    const emptyPdfPath = path.join(tempDir, 'empty_layer.pdf');
+    fs.writeFileSync(emptyPdfPath, '%PDF-1.4\n1 0 obj\n<< >>\nendobj\n%%EOF\n', 'latin1');
+
+    // 4. Real WAV files for M4B audiobook export
+    const wav1 = path.join(tempDir, 'seg1.wav');
+    const wav2 = path.join(tempDir, 'seg2.wav');
+    writeTestWavFile(wav1, 440, 0.7, 24000);
+    writeTestWavFile(wav2, 554, 0.7, 24000);
+    const m4bOut = path.join(tempDir, 'książka_zażółć_e2e.m4b');
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const inv = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+        const mustThrow = async (label, fn) => {
+          try {
+            await fn();
+            return { label, threw: false, msg: '' };
+          } catch (err) {
+            return { label, threw: true, msg: String(err) };
+          }
+        };
+
+        const epubBook = await inv('import_audiobook_source', { path: ${JSON.stringify(epubPath)}, options: null });
+        const docxBook = await inv('import_audiobook_source', { path: ${JSON.stringify(docxPath)}, options: null });
+        const pdfBook = await inv('import_audiobook_source', { path: ${JSON.stringify(validPdfPath)}, options: null });
+
+        const badPdfErr = await mustThrow('bad_pdf', () =>
+          inv('import_audiobook_source', { path: ${JSON.stringify(badPdfPath)}, options: null })
+        );
+        const emptyPdfErr = await mustThrow('empty_pdf', () =>
+          inv('import_audiobook_source', { path: ${JSON.stringify(emptyPdfPath)}, options: null })
+        );
+
+        // Attach generated WAVs & export real M4B with chapters + AI disclosure + mastering preset
+        const m4bProj = structuredClone(epubBook);
+        m4bProj.chapters[0].segments[0].audioFile = ${JSON.stringify(wav1)};
+        m4bProj.chapters[0].segments[0].audioDuration = 0.7;
+        m4bProj.chapters[0].segments[0].status = 'completed';
+        m4bProj.chapters[0].pauseAfterMs = 200;
+        m4bProj.chapters[1].segments[0].audioFile = ${JSON.stringify(wav2)};
+        m4bProj.chapters[1].segments[0].audioDuration = 0.7;
+        m4bProj.chapters[1].segments[0].status = 'completed';
+        m4bProj.chapters[1].pauseAfterMs = 200;
+
+        const m4bRes = await inv('export_audiobook', {
+          request: {
+            project: m4bProj,
+            outputPath: ${JSON.stringify(m4bOut)},
+            format: 'm4b',
+            bitrateKbps: 64,
+            sampleRate: 24000,
+            mono: true,
+            normalizeLoudness: true,
+            targetLufs: -16,
+            includeChapters: true,
+            includeCover: false,
+            backgroundMusicPath: null,
+            musicVolume: 0.18,
+            musicDuckPct: 60,
+            sfxCues: [],
+            includeAiDisclosure: true,
+            masteringPreset: 'voice-warm',
+          },
+        });
+        const probe = await inv('probe_media_streams', { path: ${JSON.stringify(m4bOut)} });
+        await inv('cancel_audiobook_export');
+
+        return {
+          epubId: epubBook?.id,
+          epubFormat: epubBook?.sourceFormat,
+          epubTitle: epubBook?.metadata?.title,
+          epubAuthor: epubBook?.metadata?.author,
+          epubChTitles: (epubBook?.chapters || []).map((c) => c.title),
+          docxId: docxBook?.id,
+          docxFormat: docxBook?.sourceFormat,
+          docxTitle: docxBook?.metadata?.title,
+          docxChTitles: (docxBook?.chapters || []).map((c) => c.title),
+          docxFirstText: docxBook?.chapters?.[0]?.segments?.[0]?.text || '',
+          pdfId: pdfBook?.id,
+          pdfFormat: pdfBook?.sourceFormat,
+          pdfText: (pdfBook?.chapters || []).flatMap((c) => (c.segments || []).map((s) => s.text)).join(' '),
+          badPdfErr,
+          emptyPdfErr,
+          m4bRes,
+          probe,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    if (res?.epubId) createdIds.push(res.epubId);
+    if (res?.docxId) createdIds.push(res.docxId);
+    if (res?.pdfId) createdIds.push(res.pdfId);
+
+    if (
+      res?.epubFormat !== 'epub' ||
+      res.epubTitle !== 'Zażółć EPUB Test' ||
+      res.epubAuthor !== 'Anna Gęślą' ||
+      res.epubChTitles?.length !== 2 ||
+      res.epubChTitles[0] !== 'Rozdział 1: Zażółć' ||
+      res.epubChTitles[1] !== 'Chapter 2: مرحبا'
+    ) {
+      throw new Error(`Section 31 EPUB3 import failed: ${JSON.stringify(res)}`);
+    }
+    if (
+      res.docxFormat !== 'docx' ||
+      res.docxTitle !== 'DOCX Książka & Test' ||
+      res.docxChTitles?.length !== 2 ||
+      !res.docxFirstText.includes('"cytat"') ||
+      !res.docxFirstText.includes('—')
+    ) {
+      throw new Error(`Section 31 DOCX import failed: ${JSON.stringify(res)}`);
+    }
+    if (
+      res.pdfFormat !== 'pdf' ||
+      !res.pdfText.includes('GET') ||
+      !res.pdfText.includes('BET)ET') ||
+      !res.pdfText.includes('Final Line') ||
+      !res.badPdfErr?.threw ||
+      !res.emptyPdfErr?.threw
+    ) {
+      throw new Error(`Section 31 PDF import/guards failed: ${JSON.stringify({ pdfText: res.pdfText, badPdfErr: res.badPdfErr, emptyPdfErr: res.emptyPdfErr })}`);
+    }
+    const m4bSize = fs.existsSync(m4bOut) ? fs.statSync(m4bOut).size : 0;
+    const m4bAudioStream = Array.isArray(res.probe?.streams)
+      ? res.probe.streams.find((s) => s.codecType === 'audio')
+      : null;
+    const m4bDuration = Number(res.probe?.durationSeconds ?? res.probe?.duration_seconds ?? 0);
+    if (
+      res.m4bRes?.format !== 'm4b' ||
+      res.m4bRes?.chapterCount !== 2 ||
+      res.m4bRes?.segmentCount !== 2 ||
+      m4bSize <= 2000 ||
+      !m4bAudioStream ||
+      m4bDuration < 1.0
+    ) {
+      throw new Error(`Section 31 M4B export/probe failed: size=${m4bSize}, m4bRes=${JSON.stringify(res.m4bRes)}, probe=${JSON.stringify(res.probe)}`);
+    }
+    console.log(
+      `PASS: Section 31 valid EPUB3 (percent-encoded & nested heading), DOCX (Polish heading & entities), PDF (ET-in-string fix & bad/empty guards), M4B export (${m4bSize}B, ${res.m4bRes.chapterCount} chapters) & idle cancel verified`
+    );
+  } finally {
+    for (const id of createdIds) {
+      await cdp
+        .evalValue(
+          `window.__TAURI_INTERNALS__.invoke('delete_audiobook_project', { projectId: ${JSON.stringify(id)}, deleteAudioCache: true })`,
           { awaitPromise: true }
         )
         .catch(() => {});
