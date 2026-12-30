@@ -102,6 +102,7 @@ export const DubbingQualityReviewModal: React.FC<DubbingQualityReviewModalProps>
         <div className="flex flex-wrap items-center gap-1.5">
           <select
             value={filter}
+            aria-label={t('subtitles.dubbingReviewFilterAria')}
             onChange={(e) => {
               setFilter(e.target.value as DubbingReviewFilter);
               setCursor(0);
@@ -131,6 +132,7 @@ export const DubbingQualityReviewModal: React.FC<DubbingQualityReviewModalProps>
 
           <select
             value={sort}
+            aria-label={t('subtitles.dubbingReviewSortAria')}
             onChange={(e) => setSort(e.target.value as DubbingReviewSort)}
             className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
           >
@@ -180,6 +182,7 @@ export const DubbingQualityReviewModal: React.FC<DubbingQualityReviewModalProps>
           <button
             type="button"
             disabled={visibleItems.length === 0}
+            aria-label={t('subtitles.dubbingReviewPrevIssueAria')}
             onClick={() => setCursor((c) => (c > 0 ? c - 1 : visibleItems.length - 1))}
             className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
           >
@@ -191,6 +194,7 @@ export const DubbingQualityReviewModal: React.FC<DubbingQualityReviewModalProps>
           <button
             type="button"
             disabled={visibleItems.length === 0}
+            aria-label={t('subtitles.dubbingReviewNextIssueAria')}
             onClick={() => setCursor((c) => (c + 1 < visibleItems.length ? c + 1 : 0))}
             className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
           >
@@ -201,6 +205,11 @@ export const DubbingQualityReviewModal: React.FC<DubbingQualityReviewModalProps>
               <button
                 type="button"
                 disabled={!activeItem.hasAudio}
+                aria-label={
+                  playingRowIndex === activeItem.index
+                    ? t('subtitles.stopBtn')
+                    : t('subtitles.dubbingPlayAudioBtn')
+                }
                 onClick={() =>
                   playingRowIndex === activeItem.index
                     ? onStopAudio()

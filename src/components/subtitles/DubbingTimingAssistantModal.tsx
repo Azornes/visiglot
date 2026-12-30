@@ -42,11 +42,13 @@ export const DubbingTimingAssistantModal: React.FC<DubbingTimingAssistantModalPr
     start: string;
     end: string;
     status: string;
+    isError: boolean;
   }>({
     index: selectedEntry?.index ?? 0,
     start: selectedEntry?.start_time ?? '',
     end: selectedEntry?.end_time ?? '',
     status: '',
+    isError: false,
   });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -60,6 +62,8 @@ export const DubbingTimingAssistantModal: React.FC<DubbingTimingAssistantModalPr
       : selectedEntry?.end_time ?? '';
   const statusText =
     selectedEntry && timingDraft.index === selectedEntry.index ? timingDraft.status : '';
+  const statusIsError =
+    selectedEntry && timingDraft.index === selectedEntry.index ? timingDraft.isError : false;
 
   const selectRow = (entry: SubtitleEntry) => {
     setSelectedIndex(entry.index);
@@ -68,6 +72,7 @@ export const DubbingTimingAssistantModal: React.FC<DubbingTimingAssistantModalPr
       start: entry.start_time,
       end: entry.end_time,
       status: '',
+      isError: false,
     });
   };
 
@@ -151,6 +156,7 @@ export const DubbingTimingAssistantModal: React.FC<DubbingTimingAssistantModalPr
         start: startInput,
         end: endInput,
         status: t('subtitles.dubbingTimingInvalidRange'),
+        isError: true,
       });
       return;
     }
@@ -162,6 +168,7 @@ export const DubbingTimingAssistantModal: React.FC<DubbingTimingAssistantModalPr
       start: startTime,
       end: endTime,
       status: t('subtitles.dubbingTimingApplied'),
+      isError: false,
     });
   };
 
@@ -175,6 +182,7 @@ export const DubbingTimingAssistantModal: React.FC<DubbingTimingAssistantModalPr
           start: startInput,
           end: endInput,
           status: t('subtitles.dubbingTimingInvalidRange'),
+          isError: true,
         });
       }
       return;
@@ -277,6 +285,7 @@ export const DubbingTimingAssistantModal: React.FC<DubbingTimingAssistantModalPr
                       start: e.target.value,
                       end: endInput,
                       status: statusText,
+                      isError: statusIsError,
                     })
                   }
                   className="form-input text-xs w-full font-mono"
@@ -295,6 +304,7 @@ export const DubbingTimingAssistantModal: React.FC<DubbingTimingAssistantModalPr
                       start: startInput,
                       end: e.target.value,
                       status: statusText,
+                      isError: statusIsError,
                     })
                   }
                   className="form-input text-xs w-full font-mono"
@@ -337,7 +347,14 @@ export const DubbingTimingAssistantModal: React.FC<DubbingTimingAssistantModalPr
             </div>
 
             {statusText && (
-              <div className="text-[11px] text-[var(--c-working)] font-medium">{statusText}</div>
+              <div
+                role={statusIsError ? 'alert' : 'status'}
+                className={`text-[11px] font-medium ${
+                  statusIsError ? 'text-[var(--c-errored)]' : 'text-[var(--c-working)]'
+                }`}
+              >
+                {statusText}
+              </div>
             )}
           </div>
         )}

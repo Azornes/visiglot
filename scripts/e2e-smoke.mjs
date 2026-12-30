@@ -61,6 +61,7 @@
  *   - language-presets-and-rtl-new-modals
  *   - model-center-folders-checks-and-audiobook-import
  *   - subtitles-dual-export-manual-and-tm-crud
+ *   - dubbing-timing-qa-and-video-extract
  *
  * Usage:
  *   npm run test:e2e
@@ -128,6 +129,7 @@ import { spec as overlayInspectorAndSnapshotUploadSpec } from './e2e/specs/overl
 import { spec as languagePresetsAndRtlNewModalsSpec } from './e2e/specs/language-presets-and-rtl-new-modals.mjs';
 import { spec as modelCenterFoldersChecksAndAudiobookImportSpec } from './e2e/specs/model-center-folders-checks-and-audiobook-import.mjs';
 import { spec as subtitlesDualExportManualAndTmCrudSpec } from './e2e/specs/subtitles-dual-export-manual-and-tm-crud.mjs';
+import { spec as dubbingTimingQaAndVideoExtractSpec } from './e2e/specs/dubbing-timing-qa-and-video-extract.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -218,6 +220,7 @@ async function main() {
     languagePresetsAndRtlNewModalsSpec,
     modelCenterFoldersChecksAndAudiobookImportSpec,
     subtitlesDualExportManualAndTmCrudSpec,
+    dubbingTimingQaAndVideoExtractSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

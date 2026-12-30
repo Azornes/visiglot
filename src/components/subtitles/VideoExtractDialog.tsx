@@ -439,7 +439,7 @@ export const VideoExtractDialog = ({
 
                       {/* Line count info if available */}
                       {cached && (
-                        <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)] pl-6">
+                        <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)] ps-6">
                           <span>
                             {cached.isGraphic
                               ? t('subtitles.graphicSubtitlesBitmap', { defaultValue: 'Graphic subtitles (bitmap)' })
@@ -506,7 +506,7 @@ export const VideoExtractDialog = ({
                           idx % 2 === 0 ? 'bg-transparent' : 'bg-[var(--control-bg)]/35'
                         }`}
                       >
-                        <span className="text-[var(--fg-dim)] select-none w-7 text-right shrink-0 text-[11px] pt-0.5">
+                        <span className="text-[var(--fg-dim)] select-none w-7 text-end shrink-0 text-[11px] pt-0.5">
                           {idx + 1}.
                         </span>
                         <span className="text-[10px] font-mono text-[var(--accent)] select-none px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] shrink-0">
