@@ -37,6 +37,8 @@ pub fn target_encoder_sample_rate(target_model: &str) -> u32 {
     let lower = target_model.to_ascii_lowercase();
     if lower.contains("qwen3") {
         24_000
+    } else if lower.contains("zonos3") {
+        44_100
     } else {
         16_000
     }
@@ -443,6 +445,7 @@ pub fn delete_dataset_clip(
 pub fn prepare_dataset_with_progress<F>(
     cfg: &DatasetPrepConfig,
     audiocpp: &AudioCppState,
+    settings_manager: Option<&std::sync::Arc<crate::config::SettingsManager>>,
     commercial_safe_mode: bool,
     cancel_flag: &AtomicBool,
     on_progress: F,
@@ -689,11 +692,15 @@ where
                 .as_deref()
                 .map(str::trim)
                 .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("auto"));
-            let raw_text = match audiocpp
-                .lock()
-                .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-                .transcribe(&clip_path, &cfg.asr_model, lang_opt, None, None, None)
-            {
+            let effective_asr =
+                super::resolve_effective_asr_model(&cfg.asr_model, lang_opt, settings_manager);
+            let raw_text = match super::transcribe_clip_with_asr(
+                &clip_path,
+                &effective_asr,
+                lang_opt,
+                audiocpp,
+                settings_manager,
+            ) {
                 Ok(t) => t,
                 Err(err) => {
                     let _ = fs::remove_file(&clip_path);
@@ -777,10 +784,12 @@ mod tests {
     }
 
     #[test]
-    fn enforces_16khz_for_voxcpm2_and_24khz_for_qwen3() {
+    fn enforces_sample_rates_per_engine() {
         assert_eq!(target_encoder_sample_rate("voxcpm2"), 16_000);
         assert_eq!(target_encoder_sample_rate("openbmb/VoxCPM2"), 16_000);
+        assert_eq!(target_encoder_sample_rate("chatterbox"), 16_000);
         assert_eq!(target_encoder_sample_rate("qwen3-tts-1.7b-base"), 24_000);
+        assert_eq!(target_encoder_sample_rate("zonos3-mini"), 44_100);
     }
 
     #[test]

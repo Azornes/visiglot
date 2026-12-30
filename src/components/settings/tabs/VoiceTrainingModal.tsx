@@ -25,6 +25,7 @@ import type {
   VoiceTrainingConfig,
   VoiceTrainingDatasetProgressEvent,
   VoiceTrainingDatasetReport,
+  VoiceTrainingEngineDescriptor,
   VoiceTrainingEnvStatus,
   VoiceTrainingPreset,
   VoiceTrainingProgressEvent,
@@ -85,6 +86,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   const [datasetDir, setDatasetDir] = useState('');
   const [referenceAudioPath, setReferenceAudioPath] = useState('');
   const [language, setLanguage] = useState(defaultLanguage || 'pl');
+  const [asrModel, setAsrModel] = useState('auto');
   const [runMeSeparation, setRunMeSeparation] = useState(true);
   const [runDenoiseLowSnr, setRunDenoiseLowSnr] = useState(false);
   const [runSpeakerFilter, setRunSpeakerFilter] = useState(true);
@@ -98,6 +100,8 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   const [showClips, setShowClips] = useState(false);
 
   // Step 2: Training state
+  const [engines, setEngines] = useState<VoiceTrainingEngineDescriptor[]>([]);
+  const [selectedEngineId, setSelectedEngineId] = useState('voxcpm2');
   const [runName, setRunName] = useState('character_voice');
   const [outputDir, setOutputDir] = useState('');
   const [preset, setPreset] = useState<VoiceTrainingPreset>('balanced');
@@ -136,9 +140,9 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
 
   useEffect(() => {
     void api
-      .voiceTrainingGetEnvStatus()
-      .then(setEnvStatus)
-      .catch((err) => logger.warn('VoiceTraining', 'Failed checking env status', err));
+      .voiceTrainingListEngines()
+      .then(setEngines)
+      .catch((err) => logger.warn('VoiceTraining', 'Failed listing training engines', err));
     void api
       .voiceTrainingGetStatus()
       .then(setTrainStatus)
@@ -172,7 +176,17 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     };
   }, [stopClipPreview]);
 
+  useEffect(() => {
+    void api
+      .voiceTrainingGetEnvStatus(selectedEngineId)
+      .then(setEnvStatus)
+      .catch((err) => logger.warn('VoiceTraining', 'Failed checking env status', err));
+  }, [selectedEngineId]);
+
+  const activeEngine = engines.find((e) => e.id === selectedEngineId);
+
   const buildTrainingConfig = (): VoiceTrainingConfig => ({
+    engineId: selectedEngineId,
     runName: runName.trim() || 'character_voice',
     datasetDir: datasetDir.trim(),
     outputDir: outputDir.trim(),
@@ -230,7 +244,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         inputDir: inputDir.trim(),
         outputDir: datasetDir.trim(),
         referenceAudioPath: referenceAudioPath.trim() || null,
-        targetModel: 'voxcpm2',
+        targetModel: selectedEngineId,
         runMeSeparation,
         runDenoiseLowSnr,
         runSpeakerFilter,
@@ -240,7 +254,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         paddingMs: 250,
         valRatio: 0.05,
         language,
-        asrModel: 'qwen3-asr',
+        asrModel,
         speakerModel: 'redimnet2-plus-lmft',
         stripBracketTags: false,
         commercialSafeMode,
@@ -280,8 +294,8 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     setErrorMsg(null);
     setInfoMsg(null);
     try {
-      const probe = await api.voiceTrainingInstallEnv();
-      const updated = await api.voiceTrainingGetEnvStatus();
+      const probe = await api.voiceTrainingInstallEnv(selectedEngineId);
+      const updated = await api.voiceTrainingGetEnvStatus(selectedEngineId);
       setEnvStatus({
         ...updated,
         cudaAvailable: probe.cudaAvailable,
@@ -317,7 +331,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     setSetupBusy(true);
     setErrorMsg(null);
     try {
-      const probe = await api.voiceTrainingProbeCuda();
+      const probe = await api.voiceTrainingProbeCuda(selectedEngineId);
       setEnvStatus((prev) =>
         prev
           ? {
@@ -394,7 +408,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         language,
         referenceAudioPath: referenceAudioPath.trim() || null,
         loraScales: [0.5, 0.75, 1.0],
-        asrModel: 'qwen3-asr',
+        asrModel,
         speakerModel: 'redimnet2-plus-lmft',
         maxAdapters: 3,
       });
@@ -574,6 +588,26 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                 ))}
               </select>
             </label>
+            <label className="space-y-1">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('voiceTraining.asrModelLabel', { defaultValue: 'ASR Model' })}
+              </span>
+              <select
+                value={asrModel}
+                onChange={(e) => setAsrModel(e.target.value)}
+                className="form-input text-xs w-full"
+              >
+                <option value="auto">
+                  {t('voiceTraining.asrAutoOption', {
+                    defaultValue: 'Auto (Whisper for PL)',
+                  })}
+                </option>
+                <option value="whisper">Whisper (GGUF)</option>
+                <option value="parakeet">Parakeet TDT v3</option>
+                <option value="qwen3-asr">Qwen3-ASR</option>
+                <option value="crisperwhisper">CrisperWhisper</option>
+              </select>
+            </label>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40">
@@ -748,6 +782,61 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
 
       {tab === 'train' && (
         <div className="space-y-3">
+          {engines.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--fg-heading)]">
+                  {t('voiceTraining.engineLabel')}
+                </span>
+                {envStatus?.engineDir && (
+                  <span className="text-[10px] font-mono text-[var(--fg-dim)] truncate max-w-[60%]">
+                    {t('voiceTraining.isolatedVenvHint', { engine: selectedEngineId })}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {engines.map((eng) => {
+                  const selected = eng.id === selectedEngineId;
+                  return (
+                    <button
+                      key={eng.id}
+                      type="button"
+                      onClick={() => setSelectedEngineId(eng.id)}
+                      className={`text-left p-2 rounded-lg border transition-colors ${
+                        selected
+                          ? 'border-[var(--accent)] bg-[var(--accent)]/10'
+                          : 'border-[var(--border)] bg-[var(--control-bg)]/40 hover:bg-[var(--panel-hover)]'
+                      }`}
+                    >
+                      <div className="text-[11px] font-semibold text-[var(--fg-heading)] truncate">
+                        {eng.id}
+                      </div>
+                      <div className="text-[10px] text-[var(--fg-dim)] truncate">
+                        {eng.license} · {eng.sampleRate} Hz · ≥{eng.minVramGb} GB
+                      </div>
+                      <div className="flex items-center gap-1 mt-1 text-[9px] font-mono">
+                        <span
+                          className={`px-1 rounded ${
+                            eng.status === 'ready'
+                              ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                              : 'bg-[var(--c-processing)]/15 text-[var(--c-processing)]'
+                          }`}
+                        >
+                          {eng.status}
+                        </span>
+                        {eng.runtimeLoraSupported && (
+                          <span className="px-1 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
+                            GGUF LoRA
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
             <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)]">
               {envStatus?.uvAvailable ? t('voiceTraining.uvReady') : t('voiceTraining.uvMissing')}
@@ -765,7 +854,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
               </span>
             )}
             <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)] font-mono">
-              AudioVAE: 16000 Hz
+              {activeEngine ? `${activeEngine.sampleRate} Hz` : '16000 Hz'}
             </span>
             <button
               type="button"

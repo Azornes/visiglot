@@ -960,7 +960,7 @@
     "dubbingNoRowSelected": "Untertitelzeile auswählen",
     "dubbingFitSlotBtn": "In Zeitfenster einpassen",
     "dubbingVerifyAsrBtn": "ASR prüfen",
-    "dubbingAlignWordsBtn": "Wort-Alignment",
+    "dubbingAlignWordsBtn": "Wörter ausrichten",
     "dubbingAsrWordDiffLabel": "ASR-Wortvergleich",
     "dubbingTakesLabel": "Takes",
     "dubbingSmartPlacement": "Lückenanpassung",
@@ -1195,7 +1195,10 @@
     "dubbingMaxSpeedWarningTooltip": "Beschleunigung über {{limit}}× kann im Dubbing unnatürlich klingen",
     "overtoneRestoreBtn": "48 kHz wiederherstellen",
     "compareSpeakersBtn": "Klangfarbe prüfen",
-    "useStemInMixerBtn": "Im Mixer nutzen"
+    "useStemInMixerBtn": "Im Mixer nutzen",
+    "detectBoundariesBtn": "Stille & Szenen erkennen",
+    "boundariesSummary": "Pausen: {{silences}} · Szenenschnitte: {{scenes}}",
+    "dubbingAlignWordsHint": "Klicke ein Wort an, um ab seinem Zeitstempel vorzuhören:"
   },
   "chat": {
     "title": "KI-Übersetzungs- & Terminologieassistent",
@@ -2252,7 +2255,17 @@
     "ttsAudiocppNotInstalled": "Lokal nicht installiert",
     "ttsCopyLlamaSwapBtn": "llama-swap.yaml kopieren",
     "ttsAudiocppUpdateBtn": "Update v{{version}}",
-    "ttsAudiocppInstallBtn": "Installieren v{{version}}"
+    "ttsAudiocppInstallBtn": "Installieren v{{version}}",
+    "llmRouterTitle": "Lokaler GPU-Router (llama-swap / Ollama)",
+    "llmRouterCheck": "Status prüfen",
+    "llmRouterUnload": "VRAM freigeben",
+    "llmRouterPause": "Pause",
+    "llmRouterResume": "Fortsetzen",
+    "ttsIsolatedVcTitle": "Optionale isolierte Stimmkonvertierung (TTS → VC)",
+    "ttsIsolatedVcDesc": "Opt-in-Nachbearbeitung über ein externes CLI (z. B. Applio/RVC oder Seed-VC) in einem separaten OS-Prozess. Platzhalter: {input}, {output}, {reference}. Standardmäßig deaktiviert.",
+    "ttsIsolatedVcEnableLabel": "Externe VC-Konvertierung für Synchronisation aktivieren",
+    "ttsIsolatedVcCmdLabel": "Externes CLI-Befehlsmuster",
+    "ttsIsolatedVcLicenseAckLabel": "Ich habe die Lizenz meines externen VC-Tools geprüft (erforderlich im kommerziellen Modus)"
   },
   "tooltips": {
     "tesseractPath": "Pfad zur Datei tesseract.exe",
@@ -3675,7 +3688,19 @@
       "notInstalled": "Nicht installiert",
       "error": "Fehler",
       "verifyWhisperLabel": "Mit Whisper prüfen",
-      "exportJsonBtn": "JSON exportieren"
+      "exportJsonBtn": "JSON exportieren",
+      "blindAbBtn": "Blinder A/B-Test",
+      "blindAbTitle": "Blinder A/B-Hörtest (Polnisch)",
+      "blindRevealed": "Modelle aufgedeckt — Stimme in der Sitzung erfasst.",
+      "blindPickHint": "Höre die gemischten Proben an und wähle die natürlichste Stimme.",
+      "pickWinnerBtn": "Wählen"
+    },
+    "dialogueAttr": {
+      "title": "LLM-Dialogzuordnungs-Benchmark (Hörbuch-Besetzung)",
+      "summary": "Genauigkeit {{acc}}% · Gültiges JSON {{json}}%",
+      "runBtn": "Zuordnungstest starten",
+      "subtitle": "Bewertet dein konfiguriertes LLM anhand polnischer und englischer Dialoge mit Aliasen und implizitem Sprecherwechsel.",
+      "aliasShort": "Alias"
     }
   },
   "common": {
@@ -4751,7 +4776,22 @@
       "asr": "ASR (STT)",
       "align": "Alignment",
       "installed": "Installiert",
-      "diarize": "Diarisierung & Turn"
+      "diarize": "Diarisierung & Turn",
+      "clone": "Klonen",
+      "lora": "LoRA"
+    },
+    "capBadge": {
+      "clone": "Klon",
+      "voiceDesign": "Voice Design",
+      "presetOnly": "Nur Presets",
+      "lora": "LoRA",
+      "loraLive": "LoRA (live)",
+      "loraSessionTitle": "Unterstützt LoRA-Laden pro Sitzung in audio.cpp",
+      "loraPerRequestTitle": "Unterstützt dynamisches LoRA-Umschalten pro Anfrage in audio.cpp",
+      "trainable": "Trainierbar",
+      "trainableTitle": "Hat unterstützte Fine-Tuning-/LoRA-Trainingsskripte",
+      "trainableVramTitle": "Unterstütztes LoRA-Training (~{{vram}} GB VRAM)",
+      "polishNativeTitle": "Native Unterstützung für Polnisch"
     },
     "searchPlaceholder": "Modelle oder Backends filtern...",
     "emptyTitle": "Keine passenden Modelle",
@@ -5108,7 +5148,14 @@
       "personaNeedsDesc": "Fügen Sie eine kurze Stimmbeschreibung oder einen Stilhinweis hinzu, bevor Sie eine Persona erzeugen.",
       "personaGenerated": "VoiceDesign-Persona für {{name}} erzeugt und verknüpft.",
       "generatePersonaTooltip": "VoiceDesign-Stimmprobe erzeugen und als Stimmprofil speichern",
-      "scanCancelled": "Scan abgebrochen ({{count}} Figuren im Cast behalten)."
+      "scanCancelled": "Scan abgebrochen ({{count}} Figuren im Cast behalten).",
+      "seriesSaved": "{{count}} Figuren in Serie „{{name}}“ gespeichert.",
+      "seriesLoaded": "{{count}} Figuren aus Serie „{{name}}“ zusammengeführt.",
+      "seriesLibraryLabel": "Serie:",
+      "seriesNoneOption": "— Gespeicherte Serie wählen —",
+      "seriesDeleteBtn": "Gespeicherte Serie löschen",
+      "seriesNamePlaceholder": "Serienname...",
+      "seriesSaveBtn": "In Serie speichern"
     },
     "includeAiDisclosure": "KI-Kennzeichnung in Metadaten einbetten (ai_generated=true)",
     "dspClippingTooltip": "Hartes Clipping in {{pct}}% der Samples erkannt",
@@ -5277,6 +5324,10 @@
     "installDoneNoCuda": "Umgebung installiert (keine CUDA-GPU erkannt — Cloud-GPU empfohlen).",
     "qaSweepTitle": "Automatisches QA (Checkpoints × lora_scale)",
     "runQaSweepBtn": "QA Sweep starten",
-    "playClipBtn": "Clip abspielen"
+    "playClipBtn": "Clip abspielen",
+    "engineLabel": "Trainings-Engine (isoliertes venv)",
+    "isolatedVenvHint": "Isolierte Umgebung: engines/{{engine}}/.venv",
+    "asrModelLabel": "ASR-Modell",
+    "asrAutoOption": "Auto (Whisper für PL)"
   }
 }

@@ -8,32 +8,52 @@ use crate::{
     voice_training::{
         ActivateLoraProfileRequest, CudaProbeResult, DatasetClipMeta, DatasetPrepConfig,
         DatasetPrepReport, QaCandidateInput, QaCandidateScore, QaSweepCandidateResult,
-        QaSweepRequest, TrainingConfig, TrainingEnvStatus, TrainingStatus, VoiceTrainingState,
+        QaSweepRequest, TrainingConfig, TrainingEngineDescriptor, TrainingEnvStatus,
+        TrainingStatus, VoiceTrainingState,
         dataset::{delete_dataset_clip, list_dataset_clips, prepare_dataset_with_progress},
         qa::{run_qa_sweep, score_candidates},
-        trainer::{build_voxcpm_lora_yaml, get_env_status, install_sidecar_env, probe_cuda},
+        trainer::{
+            build_voxcpm_lora_yaml, get_env_status, install_sidecar_env, list_training_engines,
+            probe_cuda,
+        },
     },
 };
 
 #[tauri::command]
+pub fn voice_training_list_engines() -> Result<Vec<TrainingEngineDescriptor>, String> {
+    Ok(list_training_engines())
+}
+
+#[tauri::command]
 pub fn voice_training_get_env_status(
     app: AppHandle,
+    engine_id: Option<String>,
     audiocpp: State<'_, AudioCppState>,
 ) -> Result<TrainingEnvStatus, String> {
     let app_data_dir = app.path().app_data_dir().ok();
-    Ok(get_env_status(app_data_dir.as_deref(), &audiocpp))
+    Ok(get_env_status(
+        app_data_dir.as_deref(),
+        &audiocpp,
+        engine_id.as_deref(),
+    ))
 }
 
 #[tauri::command]
-pub async fn voice_training_install_env(app: AppHandle) -> Result<CudaProbeResult, String> {
+pub async fn voice_training_install_env(
+    app: AppHandle,
+    engine_id: Option<String>,
+) -> Result<CudaProbeResult, String> {
     let app_data_dir = app.path().app_data_dir().ok();
-    install_sidecar_env(app_data_dir, Some(app)).await
+    install_sidecar_env(app_data_dir, engine_id, Some(app)).await
 }
 
 #[tauri::command]
-pub async fn voice_training_probe_cuda(app: AppHandle) -> Result<CudaProbeResult, String> {
+pub async fn voice_training_probe_cuda(
+    app: AppHandle,
+    engine_id: Option<String>,
+) -> Result<CudaProbeResult, String> {
     let app_data_dir = app.path().app_data_dir().ok();
-    tokio::task::spawn_blocking(move || probe_cuda(app_data_dir.as_deref()))
+    tokio::task::spawn_blocking(move || probe_cuda(app_data_dir.as_deref(), engine_id.as_deref()))
         .await
         .map_err(|e| format!("CUDA probe task error: {e}"))
 }
@@ -54,10 +74,18 @@ pub async fn voice_training_prepare_dataset(
         .map_err(|_| "Voice training mutex poisoned".to_string())?
         .reset_dataset_cancel();
     let audiocpp_arc = audiocpp.inner().clone();
+    let sm_arc = settings_manager.inner().clone();
     tokio::task::spawn_blocking(move || {
-        prepare_dataset_with_progress(&config, &audiocpp_arc, commercial_safe, &cancel_flag, |ev| {
-            let _ = app.emit("voice-training://dataset-progress", ev);
-        })
+        prepare_dataset_with_progress(
+            &config,
+            &audiocpp_arc,
+            Some(&sm_arc),
+            commercial_safe,
+            &cancel_flag,
+            |ev| {
+                let _ = app.emit("voice-training://dataset-progress", ev);
+            },
+        )
     })
     .await
     .map_err(|e| format!("Dataset preparation task error: {e}"))?
@@ -135,9 +163,11 @@ pub fn voice_training_score_qa(
 pub async fn voice_training_run_qa_sweep(
     request: QaSweepRequest,
     audiocpp: State<'_, AudioCppState>,
+    settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<Vec<QaSweepCandidateResult>, String> {
     let audiocpp_arc = audiocpp.inner().clone();
-    tokio::task::spawn_blocking(move || run_qa_sweep(&request, &audiocpp_arc))
+    let sm_arc = settings_manager.inner().clone();
+    tokio::task::spawn_blocking(move || run_qa_sweep(&request, &audiocpp_arc, Some(&sm_arc)))
         .await
         .map_err(|e| format!("QA sweep task error: {e}"))?
 }

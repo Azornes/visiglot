@@ -380,9 +380,164 @@ pub(crate) fn parse_ffprobe_media_json(
     })
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MediaBoundaryMarker {
+    pub time_sec: f64,
+    pub kind: String,
+    pub duration_sec: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MediaBoundariesResult {
+    pub file_path: String,
+    pub silences: Vec<MediaBoundaryMarker>,
+    pub scenes: Vec<MediaBoundaryMarker>,
+}
+
+pub fn parse_silencedetect_markers(stderr: &str) -> Vec<MediaBoundaryMarker> {
+    let mut markers = Vec::new();
+    let mut pending_start: Option<f64> = None;
+    for line in stderr.lines() {
+        if let Some(pos) = line.find("silence_start:") {
+            let val = line[pos + "silence_start:".len()..]
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse::<f64>().ok());
+            pending_start = val.filter(|v| v.is_finite() && *v >= 0.0);
+        } else if let Some(pos) = line.find("silence_end:") {
+            let rest = &line[pos + "silence_end:".len()..];
+            let end_val = rest
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse::<f64>().ok());
+            let dur_val = line.find("silence_duration:").and_then(|dpos| {
+                line[dpos + "silence_duration:".len()..]
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<f64>().ok())
+            });
+            let start_val = pending_start
+                .take()
+                .or_else(|| match (end_val, dur_val) {
+                    (Some(e), Some(d)) => Some((e - d).max(0.0)),
+                    _ => end_val,
+                });
+            if let Some(t) = start_val.filter(|v| v.is_finite() && *v >= 0.0) {
+                markers.push(MediaBoundaryMarker {
+                    time_sec: (t * 100.0).round() / 100.0,
+                    kind: "silence".to_string(),
+                    duration_sec: dur_val.map(|d| (d * 100.0).round() / 100.0),
+                });
+            }
+        }
+    }
+    markers
+}
+
+pub fn parse_scene_change_markers(stderr: &str) -> Vec<MediaBoundaryMarker> {
+    let mut markers = Vec::new();
+    for line in stderr.lines() {
+        if let Some(pos) = line.find("pts_time:") {
+            let rest = &line[pos + "pts_time:".len()..];
+            if let Some(t) = rest
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|v| v.is_finite() && *v >= 0.0)
+            {
+                markers.push(MediaBoundaryMarker {
+                    time_sec: (t * 100.0).round() / 100.0,
+                    kind: "scene".to_string(),
+                    duration_sec: None,
+                });
+            }
+        }
+    }
+    markers
+}
+
+impl FfmpegExtractor {
+    pub fn detect_media_boundaries(
+        video_path: &str,
+        noise_db: f32,
+        min_silence_sec: f32,
+        scene_threshold: f32,
+    ) -> Result<MediaBoundariesResult, String> {
+        if !Self::is_available() {
+            return Err("FFmpeg is not available in PATH".to_string());
+        }
+        let noise = noise_db.clamp(-70.0, -10.0);
+        let min_sil = min_silence_sec.clamp(0.15, 10.0);
+        let scene = scene_threshold.clamp(0.05, 0.95);
+
+        let sil_out = background_command("ffmpeg")
+            .args([
+                "-hide_banner",
+                "-i",
+                video_path,
+                "-vn",
+                "-af",
+                &format!("silencedetect=noise={noise}dB:d={min_sil}"),
+                "-f",
+                "null",
+                "-",
+            ])
+            .output()
+            .map_err(|e| format!("FFmpeg silencedetect failed: {e}"))?;
+        let silences = parse_silencedetect_markers(&String::from_utf8_lossy(&sil_out.stderr));
+
+        let scene_out = background_command("ffmpeg")
+            .args([
+                "-hide_banner",
+                "-i",
+                video_path,
+                "-an",
+                "-vf",
+                &format!("select='gt(scene,{scene})',showinfo"),
+                "-f",
+                "null",
+                "-",
+            ])
+            .output()
+            .map_err(|e| format!("FFmpeg scene detection failed: {e}"))?;
+        let scenes = parse_scene_change_markers(&String::from_utf8_lossy(&scene_out.stderr));
+
+        Ok(MediaBoundariesResult {
+            file_path: video_path.to_string(),
+            silences,
+            scenes,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::parse_ffprobe_media_json;
+    use super::{
+        parse_ffprobe_media_json, parse_scene_change_markers, parse_silencedetect_markers,
+    };
+
+    #[test]
+    fn parses_silence_and_scene_boundary_logs() {
+        let sil_log = "\
+[silencedetect @ 00] silence_start: 1.245
+[silencedetect @ 00] silence_end: 2.855 | silence_duration: 1.610
+[silencedetect @ 00] silence_start: 14.2
+[silencedetect @ 00] silence_end: 15.0 | silence_duration: 0.8
+";
+        let sil = parse_silencedetect_markers(sil_log);
+        assert_eq!(sil.len(), 2);
+        assert!((sil[0].time_sec - 1.25).abs() < 0.01);
+        assert_eq!(sil[0].duration_sec, Some(1.61));
+
+        let scene_log = "\
+[Parsed_showinfo_1 @ 00] n:0 pts:120 pts_time:4.000 pos:1234
+[Parsed_showinfo_1 @ 00] n:1 pts:450 pts_time:15.520 pos:5678
+";
+        let sc = parse_scene_change_markers(scene_log);
+        assert_eq!(sc.len(), 2);
+        assert!((sc[0].time_sec - 4.0).abs() < 0.01);
+        assert!((sc[1].time_sec - 15.52).abs() < 0.01);
+    }
 
     #[test]
     fn parses_ffprobe_video_audio_and_subtitle_streams() {

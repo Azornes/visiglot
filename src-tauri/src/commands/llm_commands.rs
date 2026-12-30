@@ -303,6 +303,18 @@ pub async fn unload_local_llm(
         }
     }
 
+    // Official llama-swap unload endpoint (POST /api/models/unload), with legacy GET /unload fallback.
+    let llama_swap_api_unload = format!("{origin}/api/models/unload");
+    if let Ok(resp) = client.post(&llama_swap_api_unload).send().await
+        && resp.status().is_success()
+    {
+        return Ok(LocalLlmUnloadResult {
+            unloaded: true,
+            provider: "llama-swap".to_string(),
+            message: "Requested llama-swap POST /api/models/unload to release VRAM.".to_string(),
+        });
+    }
+
     let llama_swap_url = format!("{origin}/unload");
     if let Ok(resp) = client.get(&llama_swap_url).send().await
         && resp.status().is_success()
@@ -318,9 +330,171 @@ pub async fn unload_local_llm(
         unloaded: false,
         provider: "local".to_string(),
         message:
-            "No supported unload endpoint responded (Ollama /api/generate or llama-swap /unload)."
+            "No supported unload endpoint responded (Ollama /api/generate or llama-swap /api/models/unload)."
                 .to_string(),
     })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalLlmRouterStatus {
+    pub reachable: bool,
+    pub provider: String,
+    pub running_models: Vec<String>,
+    pub message: String,
+}
+
+fn parse_running_model_names(json: &serde_json::Value) -> Vec<String> {
+    let mut names = Vec::new();
+    if let Some(arr) = json.get("running").and_then(|v| v.as_array()) {
+        for item in arr {
+            if let Some(name) = item
+                .get("model")
+                .or_else(|| item.get("id"))
+                .and_then(|v| v.as_str())
+            {
+                names.push(name.to_string());
+            } else if let Some(s) = item.as_str() {
+                names.push(s.to_string());
+            }
+        }
+    } else if let Some(arr) = json.as_array() {
+        for item in arr {
+            if let Some(name) = item
+                .get("model")
+                .or_else(|| item.get("id"))
+                .and_then(|v| v.as_str())
+            {
+                names.push(name.to_string());
+            }
+        }
+    } else if let Some(arr) = json.get("models").and_then(|v| v.as_array()) {
+        for item in arr {
+            if let Some(name) = item
+                .get("name")
+                .or_else(|| item.get("model"))
+                .and_then(|v| v.as_str())
+            {
+                names.push(name.to_string());
+            }
+        }
+    }
+    names
+}
+
+/// Queries running models on a loopback `llama-swap` (`GET /running`) or Ollama (`GET /api/ps`) router.
+#[tauri::command]
+pub async fn get_local_llm_router_status(api_url: String) -> Result<LocalLlmRouterStatus, String> {
+    let trimmed = api_url.trim();
+    if trimmed.is_empty() || !is_loopback_http_url(trimmed) {
+        return Ok(LocalLlmRouterStatus {
+            reachable: false,
+            provider: "remote".to_string(),
+            running_models: Vec::new(),
+            message: "Skipped: endpoint is not local/loopback.".to_string(),
+        });
+    }
+    let Some(origin) = extract_origin_url(trimmed) else {
+        return Ok(LocalLlmRouterStatus {
+            reachable: false,
+            provider: "unknown".to_string(),
+            running_models: Vec::new(),
+            message: "Invalid local URL.".to_string(),
+        });
+    };
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+
+    if let Ok(resp) = client.get(format!("{origin}/running")).send().await
+        && resp.status().is_success()
+    {
+        let body = resp.json::<serde_json::Value>().await.unwrap_or_default();
+        let running_models = parse_running_model_names(&body);
+        return Ok(LocalLlmRouterStatus {
+            reachable: true,
+            provider: "llama-swap".to_string(),
+            message: format!("llama-swap online ({} active).", running_models.len()),
+            running_models,
+        });
+    }
+
+    if let Ok(resp) = client.get(format!("{origin}/api/ps")).send().await
+        && resp.status().is_success()
+    {
+        let body = resp.json::<serde_json::Value>().await.unwrap_or_default();
+        let running_models = parse_running_model_names(&body);
+        return Ok(LocalLlmRouterStatus {
+            reachable: true,
+            provider: "ollama".to_string(),
+            message: format!("Ollama online ({} active).", running_models.len()),
+            running_models,
+        });
+    }
+
+    Ok(LocalLlmRouterStatus {
+        reachable: false,
+        provider: "local".to_string(),
+        running_models: Vec::new(),
+        message: "No llama-swap (/running) or Ollama (/api/ps) router responded.".to_string(),
+    })
+}
+
+/// Sends a loopback-only control action (`unload_all`, `pause`, `resume`, or `unload_model`) to `llama-swap`.
+#[tauri::command]
+pub async fn control_local_llm_router(
+    api_url: String,
+    action: String,
+    model: Option<String>,
+) -> Result<LocalLlmUnloadResult, String> {
+    let trimmed = api_url.trim();
+    if trimmed.is_empty() || !is_loopback_http_url(trimmed) {
+        return Ok(LocalLlmUnloadResult {
+            unloaded: false,
+            provider: "remote".to_string(),
+            message: "Refused: router control only targets loopback URLs.".to_string(),
+        });
+    }
+    let Some(origin) = extract_origin_url(trimmed) else {
+        return Err("Invalid loopback URL.".to_string());
+    };
+    let act = action.trim().to_ascii_lowercase();
+    let route = match act.as_str() {
+        "unload_all" => format!("{origin}/api/models/unload"),
+        "pause" => format!("{origin}/api/models/pause"),
+        "resume" => format!("{origin}/api/models/resume"),
+        "unload_model" => {
+            let m = model.unwrap_or_default().trim().to_string();
+            if m.is_empty() || m.contains('/') || m.contains("..") {
+                return Err("Invalid model identifier.".to_string());
+            }
+            format!("{origin}/api/models/unload/{m}")
+        }
+        _ => return Err("Unsupported router action.".to_string()),
+    };
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+    let resp = client
+        .post(&route)
+        .send()
+        .await
+        .map_err(|e| format!("llama-swap request failed: {e}"))?;
+    if resp.status().is_success() {
+        Ok(LocalLlmUnloadResult {
+            unloaded: act != "resume",
+            provider: "llama-swap".to_string(),
+            message: format!("llama-swap action '{act}' succeeded."),
+        })
+    } else {
+        Ok(LocalLlmUnloadResult {
+            unloaded: false,
+            provider: "llama-swap".to_string(),
+            message: format!("llama-swap responded HTTP {} for '{act}'.", resp.status()),
+        })
+    }
 }
 
 #[tauri::command]

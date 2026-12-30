@@ -21,6 +21,7 @@ import {
   formatFileSize,
   formatTtsModelLabel,
   getAudiobookValidationIssues,
+  groupAudiobookTargetsByEngine,
   isRateLimitError,
   mergeSegmentWithNext,
   moveArrayItem,
@@ -411,4 +412,61 @@ test('countAudiobookSegmentsByFilter, formatAudiobookProgressDuration, and forma
   assert.equal(formatTtsModelLabel('piper_tts', ''), 'piper_tts');
   assert.equal(formatAudiobookChapterTitle('1', 'Rozdział'), 'Rozdział 1');
   assert.equal(formatAudiobookChapterTitle('Prolog', 'Rozdział'), 'Prolog');
+});
+
+test('groupAudiobookTargetsByEngine clusters segments by backend and model to cut VRAM swaps', () => {
+  const proj = sampleProject();
+  const s = createDefaultAppSettings();
+  s.tts.voice_profiles = [
+    {
+      id: 'vp-a',
+      name: 'A',
+      provider: 'audiocpp',
+      model: 'openbmb/VoxCPM2',
+      voice_name: '',
+      reference_audio_path: '',
+      reference_text: '',
+      style_prompt: '',
+      accent: '',
+      notes: '',
+      consent_holder: '',
+      consent_granted_at: '',
+      consent_notes: '',
+      is_ai_generated: true,
+      lora_path: '',
+    },
+    {
+      id: 'vp-b',
+      name: 'B',
+      provider: 'audiocpp',
+      model: 'zonos3-mini',
+      voice_name: '',
+      reference_audio_path: '',
+      reference_text: '',
+      style_prompt: '',
+      accent: '',
+      notes: '',
+      consent_holder: '',
+      consent_granted_at: '',
+      consent_notes: '',
+      is_ai_generated: true,
+      lora_path: '',
+    },
+  ];
+  proj.chapters[0].segments[0].voiceProfileId = 'vp-a';
+  proj.chapters[0].segments[1].voiceProfileId = 'vp-b';
+  proj.chapters[0].segments[2].voiceProfileId = 'vp-a';
+  const ordered = groupAudiobookTargetsByEngine(
+    [
+      { chapterId: proj.chapters[0].id, segmentId: 'seg-1' },
+      { chapterId: proj.chapters[0].id, segmentId: 'seg-2' },
+      { chapterId: proj.chapters[0].id, segmentId: 'seg-3' },
+    ],
+    proj,
+    s
+  );
+  assert.deepEqual(
+    ordered.map((t) => t.segmentId),
+    ['seg-1', 'seg-3', 'seg-2']
+  );
 });

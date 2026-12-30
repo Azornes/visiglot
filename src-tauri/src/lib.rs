@@ -1099,6 +1099,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::voice_training_list_engines,
             commands::voice_training_get_env_status,
             commands::voice_training_install_env,
             commands::voice_training_probe_cuda,
@@ -1263,6 +1264,7 @@ pub fn run() {
             commands::split_dub_batch_audio_by_timestamps,
             commands::export_dubbed_audio,
             commands::probe_media_streams,
+            commands::detect_media_boundaries,
             commands::export_dubbed_video,
             commands::fit_dub_row_audio_to_slot,
             commands::cleanup_orphaned_dub_audio,
@@ -1284,6 +1286,8 @@ pub fn run() {
             commands::get_audio_spectrum_frames,
             commands::restart_audiocpp_server,
             commands::unload_local_llm,
+            commands::get_local_llm_router_status,
+            commands::control_local_llm_router,
             commands::get_live_mcp_bridge_status,
             commands::start_live_mcp_bridge,
             commands::stop_live_mcp_bridge,
@@ -1307,6 +1311,9 @@ pub fn run() {
             commands::cancel_audiobook_export,
             commands::cleanup_audiobook_cache,
             commands::preview_audiobook_speech_text,
+            commands::list_audiobook_series,
+            commands::save_audiobook_series,
+            commands::delete_audiobook_series,
         ])
         .on_window_event(|window, event| {
             match event {

@@ -1195,7 +1195,10 @@
     "dubbingMaxSpeedWarningTooltip": "التسريع فوق {{limit}}× قد يبدو غير طبيعي في الدبلجة",
     "overtoneRestoreBtn": "استعادة 48 kHz",
     "compareSpeakersBtn": "فحص النبرة",
-    "useStemInMixerBtn": "استخدام في المازج"
+    "useStemInMixerBtn": "استخدام في المازج",
+    "detectBoundariesBtn": "كشف الصمت والمشاهد",
+    "boundariesSummary": "فترات الصمت: {{silences}} · تقطيع المشاهد: {{scenes}}",
+    "dubbingAlignWordsHint": "انقر على أي كلمة للاستماع من طابعها الزمني:"
   },
   "chat": {
     "title": "مساعد الذكاء الاصطناعي للمصطلحات والترجمة",
@@ -2252,7 +2255,17 @@
     "ttsAudiocppNotInstalled": "غير مثبّت محلياً",
     "ttsCopyLlamaSwapBtn": "نسخ llama-swap.yaml",
     "ttsAudiocppUpdateBtn": "تحديث v{{version}}",
-    "ttsAudiocppInstallBtn": "تثبيت v{{version}}"
+    "ttsAudiocppInstallBtn": "تثبيت v{{version}}",
+    "llmRouterTitle": "موجّه GPU المحلي (llama-swap / Ollama)",
+    "llmRouterCheck": "فحص الحالة",
+    "llmRouterUnload": "تفريغ VRAM",
+    "llmRouterPause": "إيقاف مؤقت",
+    "llmRouterResume": "استئناف",
+    "ttsIsolatedVcTitle": "تحويل صوت معزول اختياري (TTS → VC)",
+    "ttsIsolatedVcDesc": "معالجة لاحقة اختيارية عبر أداة CLI خارجية (مثل Applio/RVC أو Seed-VC) في عملية منفصلة. العناصر النائبة: {input}، {output}، {reference}. معطّلة افتراضيًا.",
+    "ttsIsolatedVcEnableLabel": "تفعيل تحويل VC الخارجي للدبلجة",
+    "ttsIsolatedVcCmdLabel": "قالب أمر CLI الخارجي",
+    "ttsIsolatedVcLicenseAckLabel": "تحققت من ترخيص أداة VC الخارجية (مطلوب في الوضع التجاري)"
   },
   "tooltips": {
     "tesseractPath": "مسار الملف التنفيذي tesseract.exe",
@@ -3675,7 +3688,19 @@
       "notInstalled": "غير مثبّت",
       "error": "خطأ",
       "verifyWhisperLabel": "تحقق عبر Whisper",
-      "exportJsonBtn": "تصدير JSON"
+      "exportJsonBtn": "تصدير JSON",
+      "blindAbBtn": "اختبار أعمى A/B",
+      "blindAbTitle": "استماع أعمى A/B للأصوات البولندية",
+      "blindRevealed": "تم كشف النماذج — حُفظ التصويت في هذه الجلسة.",
+      "blindPickHint": "استمع إلى العينات المخلوطة واختر الصوت الأكثر طبيعية.",
+      "pickWinnerBtn": "اختيار"
+    },
+    "dialogueAttr": {
+      "title": "معيار نسب الحوار للنموذج اللغوي (توزيع أصوات الكتاب الصوتي)",
+      "summary": "الدقة {{acc}}% · JSON صالح {{json}}%",
+      "runBtn": "تشغيل اختبار النسب",
+      "subtitle": "يقيّم النموذج اللغوي المهيأ على حوارات بولندية وإنجليزية متعددة المتحدثين مع أسماء مستعارة وتبادل ضمني للأدوار.",
+      "aliasShort": "أسماء مستعارة"
     }
   },
   "common": {
@@ -4751,7 +4776,22 @@
       "asr": "ASR (STT)",
       "align": "المحاذاة",
       "installed": "المثبتة",
-      "diarize": "تمييز المتحدثين والأدوار"
+      "diarize": "تمييز المتحدثين والأدوار",
+      "clone": "الاستنساخ",
+      "lora": "LoRA"
+    },
+    "capBadge": {
+      "clone": "استنساخ",
+      "voiceDesign": "تصميم الصوت",
+      "presetOnly": "إعدادات مسبقة فقط",
+      "lora": "LoRA",
+      "loraLive": "LoRA (مباشر)",
+      "loraSessionTitle": "يدعم تحميل LoRA في الجلسة داخل audio.cpp",
+      "loraPerRequestTitle": "يدعم تبديل LoRA ديناميكياً لكل طلب داخل audio.cpp",
+      "trainable": "قابل للتدريب",
+      "trainableTitle": "يتوفر له دعم رسمي لتدريب LoRA / الضبط الدقيق",
+      "trainableVramTitle": "تدريب LoRA مدعوم (~{{vram}} جيجابايت VRAM)",
+      "polishNativeTitle": "دعم أصلي للغة البولندية"
     },
     "searchPlaceholder": "تصفية النماذج أو المحركات...",
     "emptyTitle": "لا توجد نماذج مطابقة",
@@ -5108,7 +5148,14 @@
       "personaNeedsDesc": "أضف وصفاً قصيراً للصوت أو أسلوب الإلقاء قبل إنشاء الشخصية.",
       "personaGenerated": "تم إنشاء وربط شخصية VoiceDesign لـ {{name}}.",
       "generatePersonaTooltip": "توليد عينة VoiceDesign وحفظها كملف صوتي",
-      "scanCancelled": "تم إلغاء الفحص (تم الاحتفاظ بـ {{count}} شخصية)."
+      "scanCancelled": "تم إلغاء الفحص (تم الاحتفاظ بـ {{count}} شخصية).",
+      "seriesSaved": "تم حفظ {{count}} شخصية في السلسلة «{{name}}».",
+      "seriesLoaded": "تم دمج {{count}} شخصية من السلسلة «{{name}}».",
+      "seriesLibraryLabel": "السلسلة:",
+      "seriesNoneOption": "— اختر سلسلة محفوظة —",
+      "seriesDeleteBtn": "حذف السلسلة المحفوظة",
+      "seriesNamePlaceholder": "اسم السلسلة...",
+      "seriesSaveBtn": "حفظ في السلسلة"
     },
     "includeAiDisclosure": "تضمين وسم المحتوى المولّد بالذكاء الاصطناعي (ai_generated=true)",
     "dspClippingTooltip": "تم رصد تشوّه قصّي حاد في {{pct}}% من العينات",
@@ -5277,6 +5324,10 @@
     "installDoneNoCuda": "تم تثبيت البيئة (لم يُكتشف CUDA — يُنصح باستخدام GPU سحابي).",
     "qaSweepTitle": "فحص الجودة التلقائي (checkpoints × lora_scale)",
     "runQaSweepBtn": "تشغيل فحص QA",
-    "playClipBtn": "تشغيل المقطع"
+    "playClipBtn": "تشغيل المقطع",
+    "engineLabel": "محرك التدريب (بيئة معزولة)",
+    "isolatedVenvHint": "بيئة معزولة: engines/{{engine}}/.venv",
+    "asrModelLabel": "نموذج التعرف على الكلام (ASR)",
+    "asrAutoOption": "تلقائي (Whisper للبولندية)"
   }
 }

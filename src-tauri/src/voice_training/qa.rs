@@ -243,6 +243,7 @@ pub fn default_qa_sentences(language: Option<&str>) -> Vec<String> {
 pub fn run_qa_sweep(
     req: &QaSweepRequest,
     audiocpp: &AudioCppState,
+    settings_manager: Option<&std::sync::Arc<crate::config::SettingsManager>>,
 ) -> Result<Vec<QaSweepCandidateResult>, String> {
     let out_dir = PathBuf::from(req.output_dir.trim());
     if !out_dir.is_dir() {
@@ -374,11 +375,16 @@ pub fn run_qa_sweep(
                     preview_b64 = Some(STANDARD.encode(&wav_bytes));
                 }
 
-                let transcribed = audiocpp
-                    .lock()
-                    .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-                    .transcribe(&wav_path, &req.asr_model, lang_opt, None, None, None)
-                    .unwrap_or_default();
+                let effective_asr =
+                    super::resolve_effective_asr_model(&req.asr_model, lang_opt, settings_manager);
+                let transcribed = super::transcribe_clip_with_asr(
+                    &wav_path,
+                    &effective_asr,
+                    lang_opt,
+                    audiocpp,
+                    settings_manager,
+                )
+                .unwrap_or_default();
 
                 let spk_sim = if let Some(ref ref_emb) = ref_embedding {
                     audiocpp

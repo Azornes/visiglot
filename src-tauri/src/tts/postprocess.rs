@@ -185,6 +185,7 @@ fn annotate_audio_quality_metrics(entry: &mut SubtitleEntry, metrics: AudioQuali
     entry.audio_crest_db = metrics.crest_factor_db;
     entry.audio_clipping_ratio = metrics.clipping_ratio;
     entry.audio_hf_rolloff_ratio = metrics.hf_rolloff_ratio;
+    entry.audio_acoustic_score = metrics.acoustic_quality_score;
 }
 
 pub(crate) fn clear_audio_quality(entry: &mut SubtitleEntry) {
@@ -199,6 +200,7 @@ pub(crate) fn clear_audio_quality(entry: &mut SubtitleEntry) {
     entry.audio_crest_db = None;
     entry.audio_clipping_ratio = None;
     entry.audio_hf_rolloff_ratio = None;
+    entry.audio_acoustic_score = None;
     entry.speaker_similarity = None;
 }
 
@@ -206,6 +208,100 @@ pub(crate) fn clear_audio_metadata(entry: &mut SubtitleEntry) {
     entry.audio_duration = None;
     entry.timing_quality = None;
     clear_audio_quality(entry);
+}
+
+/// Splits a command template into executable + argv tokens supporting single/double quotes,
+/// without invoking a shell (prevents shell injection).
+pub(crate) fn parse_isolated_vc_command(
+    template: &str,
+    input_path: &Path,
+    output_path: &Path,
+    reference_path: Option<&Path>,
+) -> Result<(String, Vec<String>), String> {
+    let trimmed = template.trim();
+    if trimmed.is_empty() {
+        return Err("VC post-conversion command template is empty.".to_string());
+    }
+    if !trimmed.contains("{input}") || !trimmed.contains("{output}") {
+        return Err("VC command template must contain both {input} and {output} placeholders.".to_string());
+    }
+    let mut tokens: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    for ch in trimmed.chars() {
+        match quote {
+            Some(q) if ch == q => quote = None,
+            Some(_) => cur.push(ch),
+            None if ch == '"' || ch == '\'' => quote = Some(ch),
+            None if ch.is_whitespace() => {
+                if !cur.is_empty() {
+                    tokens.push(std::mem::take(&mut cur));
+                }
+            }
+            None => cur.push(ch),
+        }
+    }
+    if quote.is_some() {
+        return Err("Unclosed quote in VC command template.".to_string());
+    }
+    if !cur.is_empty() {
+        tokens.push(cur);
+    }
+    if tokens.is_empty() {
+        return Err("VC command template has no executable.".to_string());
+    }
+    let in_str = input_path.to_string_lossy();
+    let out_str = output_path.to_string_lossy();
+    let ref_str = reference_path
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let replaced: Vec<String> = tokens
+        .into_iter()
+        .map(|t| {
+            t.replace("{input}", &in_str)
+                .replace("{output}", &out_str)
+                .replace("{reference}", &ref_str)
+        })
+        .collect();
+    Ok((replaced[0].clone(), replaced[1..].to_vec()))
+}
+
+/// Runs an optional, strictly isolated external Voice Conversion CLI (e.g. Applio/RVC or Seed-VC)
+/// as a separate OS process — never linked into Visiglot's MIT binary.
+pub(crate) fn run_isolated_vc_postprocess(
+    cmd_template: &str,
+    audio_path: &Path,
+    reference_path: Option<&Path>,
+    commercial_safe_mode: bool,
+    license_ack: bool,
+) -> Result<(), String> {
+    if commercial_safe_mode && !license_ack {
+        return Err(
+            "External VC post-conversion is blocked in Commercial-Safe Mode until its license is acknowledged."
+                .to_string(),
+        );
+    }
+    let tmp_out = audio_path.with_extension("vc_tmp.wav");
+    let (exe, args) = parse_isolated_vc_command(cmd_template, audio_path, &tmp_out, reference_path)?;
+    let status = crate::runtime_utils::background_command(&exe)
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Failed launching isolated VC process '{exe}': {e}"))?;
+    if !status.status.success() {
+        let _ = std::fs::remove_file(&tmp_out);
+        let stderr = String::from_utf8_lossy(&status.stderr);
+        return Err(format!("Isolated VC exited with {}: {}", status.status, stderr.trim()));
+    }
+    let valid = std::fs::metadata(&tmp_out)
+        .map(|m| m.len() > 44)
+        .unwrap_or(false);
+    if !valid {
+        let _ = std::fs::remove_file(&tmp_out);
+        return Err("Isolated VC produced no valid output audio.".to_string());
+    }
+    std::fs::rename(&tmp_out, audio_path)
+        .map_err(|e| format!("Failed replacing output with VC audio: {e}"))?;
+    Ok(())
 }
 
 pub(crate) fn subtitle_slot_duration(entry: &SubtitleEntry) -> Option<f32> {
@@ -252,6 +348,30 @@ mod tests {
         assert_eq!(
             timing_quality_for_duration(4.0, 2.0, rules),
             Some("too-long")
+        );
+    }
+
+    #[test]
+    fn parses_isolated_vc_command_and_enforces_commercial_safe_guard() {
+        let (exe, args) = parse_isolated_vc_command(
+            "\"C:/Tools/rvc cli.exe\" --in {input} --out {output} --ref {reference}",
+            Path::new("C:/tmp/in.wav"),
+            Path::new("C:/tmp/out.wav"),
+            Some(Path::new("C:/tmp/ref.wav")),
+        )
+        .expect("parse vc cmd");
+        assert_eq!(exe, "C:/Tools/rvc cli.exe");
+        assert_eq!(
+            args,
+            vec!["--in", "C:/tmp/in.wav", "--out", "C:/tmp/out.wav", "--ref", "C:/tmp/ref.wav"]
+        );
+        assert!(
+            parse_isolated_vc_command("rvc --in {input}", Path::new("a"), Path::new("b"), None)
+                .is_err()
+        );
+        assert!(
+            run_isolated_vc_postprocess("rvc {input} {output}", Path::new("a.wav"), None, true, false)
+                .is_err()
         );
     }
 

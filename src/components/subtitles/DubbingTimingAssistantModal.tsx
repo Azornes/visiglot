@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Clock, Play, Square, Wand2 } from 'lucide-react';
+import { Check, Clock, Loader2, Play, Square, Wand2 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
 import { Modal } from '../../shared-ui';
@@ -7,7 +7,7 @@ import {
   formatSubtitleTimestampMs,
   parseSubtitleTimestampMs,
 } from '../../services/dubbingQualityReview';
-import type { SubtitleEntry } from '../../types';
+import type { ForcedAlignItem, SubtitleEntry } from '../../types';
 
 interface DubbingTimingAssistantModalProps {
   entries: SubtitleEntry[];
@@ -51,6 +51,58 @@ export const DubbingTimingAssistantModal: React.FC<DubbingTimingAssistantModalPr
     isError: false,
   });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const wordAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [alignBusy, setAlignBusy] = useState(false);
+  const [alignedWords, setAlignedWords] = useState<ForcedAlignItem[]>([]);
+  const [alignError, setAlignError] = useState<string | null>(null);
+
+  const handleRunWordAlign = async () => {
+    const audioPath = selectedEntry?.audio_file?.trim();
+    const text = (selectedEntry?.translated_text || selectedEntry?.original_text || '').trim();
+    if (!audioPath || !text) return;
+    setAlignBusy(true);
+    setAlignError(null);
+    setAlignedWords([]);
+    try {
+      const res = await api.alignAudio({
+        backend: 'qwen3-forced-aligner',
+        audioPath,
+        text,
+        modelPath: '',
+        useGpu: true,
+        autoReleaseModels: true,
+      });
+      setAlignedWords(res.items ?? []);
+    } catch (err) {
+      setAlignError(String(err));
+    } finally {
+      setAlignBusy(false);
+    }
+  };
+
+  const handlePlayWordSlice = async (word: ForcedAlignItem) => {
+    const audioPath = selectedEntry?.audio_file?.trim();
+    if (!audioPath) return;
+    try {
+      if (wordAudioRef.current) {
+        wordAudioRef.current.pause();
+        wordAudioRef.current = null;
+      }
+      const dataUrl = await api.readDubbingAudioDataUrl(audioPath);
+      const audio = new Audio(dataUrl);
+      wordAudioRef.current = audio;
+      audio.currentTime = Math.max(0, word.startTime);
+      const stopAt = word.endTime + 0.08;
+      audio.ontimeupdate = () => {
+        if (audio.currentTime >= stopAt) {
+          audio.pause();
+        }
+      };
+      await audio.play();
+    } catch {
+      // ignore preview playback errors in non-audio environments
+    }
+  };
 
   const startInput =
     selectedEntry && timingDraft.index === selectedEntry.index
@@ -67,6 +119,8 @@ export const DubbingTimingAssistantModal: React.FC<DubbingTimingAssistantModalPr
 
   const selectRow = (entry: SubtitleEntry) => {
     setSelectedIndex(entry.index);
+    setAlignedWords([]);
+    setAlignError(null);
     setTimingDraft({
       index: entry.index,
       start: entry.start_time,
@@ -344,7 +398,54 @@ export const DubbingTimingAssistantModal: React.FC<DubbingTimingAssistantModalPr
                 <Wand2 size={12} className="text-[var(--accent)]" />
                 <span>{t('subtitles.dubbingFitSlotToAudioBtn')}</span>
               </button>
+              <button
+                type="button"
+                disabled={alignBusy || !selectedEntry.audio_file}
+                onClick={() => void handleRunWordAlign()}
+                data-testid="timing-word-align-btn"
+                className="btn-secondary !py-1 !px-2.5 text-[11px] inline-flex items-center gap-1 disabled:opacity-45"
+              >
+                {alignBusy && <Loader2 size={11} className="animate-spin" />}
+                <span>
+                  {t('subtitles.dubbingAlignWordsBtn', {
+                    defaultValue: 'Align words',
+                  })}
+                </span>
+              </button>
             </div>
+
+            {alignError && (
+              <div className="text-[10.5px] font-mono text-[var(--c-errored)]">{alignError}</div>
+            )}
+
+            {alignedWords.length > 0 && (
+              <div
+                data-testid="timing-aligned-words-strip"
+                className="p-2 rounded-lg border border-[var(--border)] bg-[var(--panel)] space-y-1.5"
+              >
+                <div className="text-[10px] text-[var(--fg-dim)]">
+                  {t('subtitles.dubbingAlignWordsHint', {
+                    defaultValue: 'Click any word to audition from its aligned timestamp:',
+                  })}
+                </div>
+                <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                  {alignedWords.map((w, idx) => (
+                    <button
+                      key={`${w.text}-${idx}`}
+                      type="button"
+                      onClick={() => void handlePlayWordSlice(w)}
+                      title={`${w.startTime.toFixed(2)}s – ${w.endTime.toFixed(2)}s`}
+                      className="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[10.5px] font-mono cursor-pointer transition-colors"
+                    >
+                      {w.text}{' '}
+                      <span className="text-[9.5px] text-[var(--fg-dim)]">
+                        {w.startTime.toFixed(2)}s
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {statusText && (
               <div

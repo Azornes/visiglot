@@ -109,6 +109,8 @@ pub struct SubtitleEntry {
     pub audio_clipping_ratio: Option<f32>,
     #[serde(default)]
     pub audio_hf_rolloff_ratio: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_acoustic_score: Option<f32>,
     #[serde(default)]
     pub dub_status: Option<String>,
     #[serde(default)]
@@ -201,6 +203,7 @@ impl SubtitleEntry {
             audio_crest_db: None,
             audio_clipping_ratio: None,
             audio_hf_rolloff_ratio: None,
+            audio_acoustic_score: None,
             dub_status: None,
             dub_error: None,
             verification_score: None,

@@ -674,6 +674,10 @@ export interface TtsSettings {
   remote_generation_concurrency?: number;
   lora_path?: string;
   lora_scale?: number | null;
+  agent_voice_bindings?: Record<string, string>;
+  vc_post_enabled?: boolean;
+  vc_post_command?: string;
+  vc_post_license_ack?: boolean;
 }
 
 export interface TtsAudioResult {
@@ -929,6 +933,7 @@ export interface SubtitleEntry {
   audio_crest_db?: number | null;
   audio_clipping_ratio?: number | null;
   audio_hf_rolloff_ratio?: number | null;
+  audio_acoustic_score?: number | null;
   dub_status?: string | null;
   dub_error?: string | null;
   verification_score?: number | null;
@@ -1384,6 +1389,30 @@ export interface RuntimeBackendJobStatus {
   error?: string | null;
 }
 
+export type ModelLoraRuntime = 'session' | 'per_request' | 'none';
+export type ModelLoraTraining = 'supported' | 'experimental' | 'external_only' | 'none';
+export type ModelStyleControl = 'parentheses' | 'tags' | 'instruction' | 'none';
+export type ModelCommercialSafe = boolean | 'conditional';
+
+export interface ModelCapabilities {
+  voiceCloning?: boolean;
+  voiceDesign?: boolean;
+  presetOnly?: boolean;
+  loraRuntime?: ModelLoraRuntime;
+  loraTraining?: ModelLoraTraining;
+  loraTrainingUrl?: string | null;
+  styleControl?: ModelStyleControl;
+  styleControlExample?: string | null;
+  polishNative?: boolean;
+  task?: string;
+  sampleRateHz?: number | null;
+  trainingSampleRateHz?: number | null;
+  trainingVramGb?: number | null;
+  license?: string;
+  commercialSafe?: ModelCommercialSafe;
+  notes?: string;
+}
+
 export interface RuntimeModelCatalogItem {
   backend: string;
   value: string;
@@ -1408,6 +1437,7 @@ export interface RuntimeModelCatalogItem {
   accuracy?: Record<string, number>;
   defaultQuant?: string | null;
   quants?: ModelQuantOption[];
+  modelCapabilities?: ModelCapabilities | null;
 }
 
 export type SpeechJobKind = 'file' | 'retranscribe';
@@ -1546,6 +1576,18 @@ export interface MediaStreamInfo {
   height?: number | null;
   isDefault: boolean;
   isForced: boolean;
+}
+
+export interface MediaBoundaryMarker {
+  time_sec: number;
+  kind: 'silence' | 'scene' | string;
+  duration_sec?: number | null;
+}
+
+export interface MediaBoundariesResult {
+  file_path: string;
+  silences: MediaBoundaryMarker[];
+  scenes: MediaBoundaryMarker[];
 }
 
 export interface MediaFileProbeResult {
@@ -1746,6 +1788,7 @@ export interface AudiobookSegment {
   audioCrestDb?: number | null;
   audioClippingRatio?: number | null;
   audioHfRolloffRatio?: number | null;
+  audioAcousticScore?: number | null;
   asrVerificationScore?: number | null;
   speakerSimilarity?: number | null;
   asrTranscribedText?: string | null;
@@ -1796,6 +1839,14 @@ export interface AudiobookGenerateAssetResult {
   modelId: string;
 }
 
+export interface AudiobookSeriesRoster {
+  id: string;
+  name: string;
+  description?: string;
+  updatedAt?: string;
+  characters: AudiobookCharacterEntry[];
+}
+
 export interface AudiobookProject {
   schemaVersion: number;
   id: string;
@@ -1812,6 +1863,7 @@ export interface AudiobookProject {
   trimAudioSilence: boolean;
   remoteConcurrency?: number;
   defaultVoiceProfileId?: string | null;
+  seriesId?: string | null;
   characterRoster?: AudiobookCharacterEntry[];
   pronunciationRules?: PronunciationRule[];
   exportPrefs?: AudiobookExportPrefs | null;
@@ -1868,6 +1920,13 @@ export interface MossFormerEnhanceResult {
 export interface LocalLlmUnloadResult {
   unloaded: boolean;
   provider: string;
+  message: string;
+}
+
+export interface LocalLlmRouterStatus {
+  reachable: boolean;
+  provider: string;
+  runningModels: string[];
   message: string;
 }
 
@@ -2119,7 +2178,21 @@ export interface VoiceTrainingDatasetReport {
 
 export type VoiceTrainingPreset = 'balanced' | 'expressive' | 'low_vram';
 
+export interface VoiceTrainingEngineDescriptor {
+  id: string;
+  label: string;
+  license: string;
+  sampleRate: number;
+  scriptFilename: string;
+  runtimeLoraSupported: boolean;
+  commercialSafe: boolean;
+  status: string;
+  minVramGb: number;
+  repoUrl: string;
+}
+
 export interface VoiceTrainingConfig {
+  engineId?: string;
   runName: string;
   datasetDir: string;
   outputDir: string;
@@ -2139,9 +2212,12 @@ export interface VoiceTrainingConfig {
 }
 
 export interface VoiceTrainingEnvStatus {
+  engineId?: string;
   uvAvailable: boolean;
   uvPath?: string | null;
   sidecarDir: string;
+  engineDir?: string;
+  sharedCacheDir?: string;
   pyprojectExists: boolean;
   scriptExists: boolean;
   scriptPath: string;

@@ -960,7 +960,7 @@
     "dubbingNoRowSelected": "Zaznacz wiersz napisów",
     "dubbingFitSlotBtn": "Dopasuj do okna",
     "dubbingVerifyAsrBtn": "Weryfikuj ASR",
-    "dubbingAlignWordsBtn": "Dopasuj słowa",
+    "dubbingAlignWordsBtn": "Wyrównaj słowa",
     "dubbingAsrWordDiffLabel": "Różnice słów ASR",
     "dubbingTakesLabel": "Ujęcia",
     "dubbingSmartPlacement": "Dopasowanie w lukach",
@@ -1195,7 +1195,10 @@
     "dubbingMaxSpeedWarningTooltip": "Przyspieszenie powyżej {{limit}}× może brzmieć nienaturalnie w dubbingu",
     "overtoneRestoreBtn": "Odbuduj 48 kHz",
     "compareSpeakersBtn": "Sprawdź barwę",
-    "useStemInMixerBtn": "Użyj w mikserze"
+    "useStemInMixerBtn": "Użyj w mikserze",
+    "detectBoundariesBtn": "Wykryj ciszę i sceny",
+    "boundariesSummary": "Cisza: {{silences}} · Cięcia scen: {{scenes}}",
+    "dubbingAlignWordsHint": "Kliknij słowo, aby odsłuchać od jego znacznika czasu:"
   },
   "chat": {
     "title": "Asystent tłumaczeń i terminologii",
@@ -2252,7 +2255,17 @@
     "ttsAudiocppNotInstalled": "Brak lokalnej instalacji",
     "ttsCopyLlamaSwapBtn": "Kopiuj llama-swap.yaml",
     "ttsAudiocppUpdateBtn": "Aktualizuj v{{version}}",
-    "ttsAudiocppInstallBtn": "Zainstaluj v{{version}}"
+    "ttsAudiocppInstallBtn": "Zainstaluj v{{version}}",
+    "llmRouterTitle": "Lokalny router GPU (llama-swap / Ollama)",
+    "llmRouterCheck": "Sprawdź status",
+    "llmRouterUnload": "Zwolnij VRAM",
+    "llmRouterPause": "Pauza",
+    "llmRouterResume": "Wznów",
+    "ttsIsolatedVcTitle": "Opcjonalna izolowana konwersja głosu (TTS → VC)",
+    "ttsIsolatedVcDesc": "Opcjonalna obróbka przez zewnętrzne CLI (np. Applio/RVC lub Seed-VC) w osobnym procesie OS. Znaczniki: {input}, {output}, {reference}. Domyślnie wyłączona.",
+    "ttsIsolatedVcEnableLabel": "Włącz zewnętrzną konwersję VC dla dubbingu",
+    "ttsIsolatedVcCmdLabel": "Szablon polecenia zewnętrznego CLI",
+    "ttsIsolatedVcLicenseAckLabel": "Zweryfikowałem licencję zewnętrznego narzędzia VC (wymagane w trybie komercyjnym)"
   },
   "tooltips": {
     "tesseractPath": "Ścieżka do pliku tesseract.exe",
@@ -3675,7 +3688,19 @@
       "notInstalled": "Nie zainstalowano",
       "error": "Błąd",
       "verifyWhisperLabel": "Weryfikuj przez Whisper",
-      "exportJsonBtn": "Eksportuj JSON"
+      "exportJsonBtn": "Eksportuj JSON",
+      "blindAbBtn": "Ślepy test A/B",
+      "blindAbTitle": "Ślepy odsłuch A/B polskich głosów",
+      "blindRevealed": "Nazwy ujawnione — głos zapisany w tej sesji.",
+      "blindPickHint": "Odsłuchaj przetasowane próbki i wybierz najbardziej naturalny głos.",
+      "pickWinnerBtn": "Wybierz"
+    },
+    "dialogueAttr": {
+      "title": "Benchmark atrybucji dialogów LLM (Obsada audiobooka)",
+      "summary": "Trafność {{acc}}% · Poprawny JSON {{json}}%",
+      "runBtn": "Uruchom test atrybucji",
+      "subtitle": "Ocenia skonfigurowany model LLM na polskich i angielskich dialogach z aliasami oraz naprzemiennymi kwestiami bez didaskaliów.",
+      "aliasShort": "aliasy"
     }
   },
   "common": {
@@ -4751,7 +4776,22 @@
       "asr": "ASR (STT)",
       "align": "Alignment",
       "installed": "Zainstalowane",
-      "diarize": "Diaryzacja i tury"
+      "diarize": "Diaryzacja i tury",
+      "clone": "Klonowanie",
+      "lora": "LoRA"
+    },
+    "capBadge": {
+      "clone": "Klon",
+      "voiceDesign": "Voice Design",
+      "presetOnly": "Tylko presety",
+      "lora": "LoRA",
+      "loraLive": "LoRA (na żywo)",
+      "loraSessionTitle": "Wspiera ładowanie adaptera LoRA w sesji audio.cpp",
+      "loraPerRequestTitle": "Wspiera dynamiczne przełączanie LoRA per zapytanie w audio.cpp",
+      "trainable": "Trening",
+      "trainableTitle": "Ma oficjalne/wspierane skrypty fine-tuningu / LoRA",
+      "trainableVramTitle": "Wspierany trening LoRA (~{{vram}} GB VRAM)",
+      "polishNativeTitle": "Natywne wsparcie języka polskiego"
     },
     "searchPlaceholder": "Filtruj modele lub backendy...",
     "emptyTitle": "Brak pasujących modeli",
@@ -5108,7 +5148,14 @@
       "personaNeedsDesc": "Dodaj krótki opis głosu lub wskazówkę stylu przed wygenerowaniem persony.",
       "personaGenerated": "Wygenerowano i przypięto personę VoiceDesign dla {{name}}.",
       "generatePersonaTooltip": "Wygeneruj próbkę VoiceDesign i zapisz jako profil głosu",
-      "scanCancelled": "Skanowanie anulowane ({{count}} postaci zachowano w obsadzie)."
+      "scanCancelled": "Skanowanie anulowane ({{count}} postaci zachowano w obsadzie).",
+      "seriesSaved": "Zapisano {{count}} postaci do serii „{{name}}”.",
+      "seriesLoaded": "Połączono {{count}} postaci z serii „{{name}}”.",
+      "seriesLibraryLabel": "Seria:",
+      "seriesNoneOption": "— Wybierz zapisaną serię —",
+      "seriesDeleteBtn": "Usuń zapisaną serię",
+      "seriesNamePlaceholder": "Nazwa serii...",
+      "seriesSaveBtn": "Zapisz do serii"
     },
     "includeAiDisclosure": "Osadź znacznik treści syntetycznych AI (ai_generated=true)",
     "dspClippingTooltip": "Wykryto twarde przesterowanie w {{pct}}% próbek",
@@ -5277,6 +5324,10 @@
     "installDoneNoCuda": "Środowisko zainstalowane (nie wykryto CUDA — rozważ GPU w chmurze).",
     "qaSweepTitle": "Automatyczne QA (checkpointy × lora_scale)",
     "runQaSweepBtn": "Uruchom QA Sweep",
-    "playClipBtn": "Odtwórz klip"
+    "playClipBtn": "Odtwórz klip",
+    "engineLabel": "Silnik treningowy (izolowane venv)",
+    "isolatedVenvHint": "Izolowane środowisko: engines/{{engine}}/.venv",
+    "asrModelLabel": "Model ASR",
+    "asrAutoOption": "Auto (Whisper dla PL)"
   }
 }

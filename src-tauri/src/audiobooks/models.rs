@@ -72,6 +72,19 @@ pub struct AudiobookCharacterEntry {
     pub default_style_prompt: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookSeriesRoster {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub updated_at: String,
+    #[serde(default)]
+    pub characters: Vec<AudiobookCharacterEntry>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudiobookSegment {
@@ -124,6 +137,8 @@ pub struct AudiobookSegment {
     pub audio_clipping_ratio: Option<f32>,
     #[serde(default)]
     pub audio_hf_rolloff_ratio: Option<f32>,
+    #[serde(default)]
+    pub audio_acoustic_score: Option<f32>,
     #[serde(default)]
     pub asr_verification_score: Option<f32>,
     #[serde(default)]
@@ -213,6 +228,8 @@ pub struct AudiobookProject {
     pub remote_concurrency: u32,
     #[serde(default)]
     pub default_voice_profile_id: Option<String>,
+    #[serde(default)]
+    pub series_id: Option<String>,
     #[serde(default)]
     pub character_roster: Vec<AudiobookCharacterEntry>,
     #[serde(default)]

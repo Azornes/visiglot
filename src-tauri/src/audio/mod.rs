@@ -26,6 +26,8 @@ pub(crate) struct AudioQualityMetrics {
     pub crest_factor_db: Option<f32>,
     pub clipping_ratio: Option<f32>,
     pub hf_rolloff_ratio: Option<f32>,
+    /// Deterministic 1.0..=5.0 DSP acoustic quality proxy (NOT neural NISQA/DNSMOS).
+    pub acoustic_quality_score: Option<f32>,
     pub quality: String,
     pub issues: Vec<String>,
 }

@@ -45,6 +45,8 @@ export interface AudiobookAiModalProps {
   language: string;
   settings: AppSettings;
   characterRoster?: AudiobookCharacterEntry[];
+  seriesId?: string | null;
+  onChangeSeriesId?: (seriesId: string | null) => void;
   onUpdateCharacterRoster?: (nextRoster: AudiobookCharacterEntry[]) => void;
   onSaveVoiceProfile?: (profile: VoiceProfile) => Promise<void>;
   onBatchCastRosterAllChapters?: () => number;
@@ -59,6 +61,8 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
   language,
   settings,
   characterRoster = [],
+  seriesId = null,
+  onChangeSeriesId,
   onUpdateCharacterRoster,
   onSaveVoiceProfile,
   onBatchCastRosterAllChapters,
@@ -80,6 +84,72 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
   const [passiveJson, setPassiveJson] = useState('');
   const [rosterImportJson, setRosterImportJson] = useState('');
   const [castNote, setCastNote] = useState<string | null>(null);
+  const [savedSeries, setSavedSeries] = useState<import('../../types').AudiobookSeriesRoster[]>([]);
+  const [seriesNameDraft, setSeriesNameDraft] = useState('');
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    void api
+      .listAudiobookSeries()
+      .then((list) => {
+        if (!cancelled) setSavedSeries(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
+  const handleSaveToSeries = async () => {
+    const cleanName = seriesNameDraft.trim() || savedSeries.find((s) => s.id === seriesId)?.name || '';
+    if (!cleanName) return;
+    setError(null);
+    try {
+      const saved = await api.saveAudiobookSeries({
+        id: savedSeries.find((s) => s.id === seriesId && s.name === cleanName)?.id ?? '',
+        name: cleanName,
+        characters: characterRoster,
+      });
+      setSavedSeries((prev) => [saved, ...prev.filter((s) => s.id !== saved.id)]);
+      onChangeSeriesId?.(saved.id);
+      setSeriesNameDraft('');
+      setCastNote(
+        t('audiobooks.ai.seriesSaved', {
+          name: saved.name,
+          count: saved.characters.length,
+          defaultValue: 'Saved {{count}} characters to series "{{name}}".',
+        })
+      );
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  const handleLoadSeries = (targetId: string) => {
+    const found = savedSeries.find((s) => s.id === targetId);
+    if (!found || !onUpdateCharacterRoster) return;
+    const merged = mergeCharacterRoster(characterRoster, found.characters);
+    onUpdateCharacterRoster(merged);
+    onChangeSeriesId?.(found.id);
+    setCastNote(
+      t('audiobooks.ai.seriesLoaded', {
+        name: found.name,
+        count: found.characters.length,
+        defaultValue: 'Merged {{count}} characters from series "{{name}}".',
+      })
+    );
+  };
+
+  const handleDeleteSeries = async (targetId: string) => {
+    try {
+      await api.deleteAudiobookSeries(targetId);
+      setSavedSeries((prev) => prev.filter((s) => s.id !== targetId));
+      if (seriesId === targetId) onChangeSeriesId?.(null);
+    } catch (err) {
+      setError(String(err));
+    }
+  };
 
   const voiceProfiles = settings.tts.voice_profiles ?? [];
 
@@ -634,6 +704,60 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
                 ))}
               </div>
             )}
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--border)]/60">
+              <span className="text-[10px] font-medium text-[var(--fg-dim)]">
+                {t('audiobooks.ai.seriesLibraryLabel', { defaultValue: 'Series:' })}
+              </span>
+              <select
+                value={seriesId ?? ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val) handleLoadSeries(val);
+                  else onChangeSeriesId?.(null);
+                }}
+                data-testid="audiobook-series-select"
+                className="h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--bg)] text-[10.5px] text-[var(--fg)]"
+              >
+                <option value="">
+                  {t('audiobooks.ai.seriesNoneOption', { defaultValue: '— Select saved series —' })}
+                </option>
+                {savedSeries.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.characters.length})
+                  </option>
+                ))}
+              </select>
+              {seriesId && (
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteSeries(seriesId)}
+                  title={t('audiobooks.ai.seriesDeleteBtn', { defaultValue: 'Delete saved series' })}
+                  className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--c-errored)] flex items-center justify-center cursor-pointer"
+                >
+                  <Trash2 size={10} />
+                </button>
+              )}
+              <input
+                type="text"
+                value={seriesNameDraft}
+                onChange={(e) => setSeriesNameDraft(e.target.value)}
+                placeholder={t('audiobooks.ai.seriesNamePlaceholder', {
+                  defaultValue: 'Series name...',
+                })}
+                data-testid="audiobook-series-name-input"
+                className="flex-1 min-w-[120px] h-6 px-2 rounded border border-[var(--border)] bg-[var(--bg)] text-[10.5px] text-[var(--fg)]"
+              />
+              <button
+                type="button"
+                disabled={!seriesNameDraft.trim() && !seriesId}
+                onClick={() => void handleSaveToSeries()}
+                data-testid="audiobook-series-save-btn"
+                className="h-6 px-2.5 rounded border border-[var(--border-strong)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[10.5px] text-[var(--fg)] disabled:opacity-45 cursor-pointer"
+              >
+                {t('audiobooks.ai.seriesSaveBtn', { defaultValue: 'Save to series' })}
+              </button>
+            </div>
 
             <details className="text-[10.5px]">
               <summary className="cursor-pointer text-[var(--fg-dim)] hover:text-[var(--fg)]">

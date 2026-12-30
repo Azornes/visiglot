@@ -20,6 +20,7 @@ import type {
   AudiobookProject,
   AudiobookProjectSummary,
   AudiobookSegment,
+  AudiobookSeriesRoster,
   CenterChannelExtractResult,
   ChunkTranslationResponse,
   CleanupOrphanedAudioResult,
@@ -43,8 +44,10 @@ import type {
   KeyboardDiagnosticReport,
   LiveMcpBridgeStatus,
   LlmTestResult,
+  LocalLlmRouterStatus,
   LocalLlmUnloadResult,
   MarketplaceIndexResponse,
+  MediaBoundariesResult,
   MediaFileProbeResult,
   ModelInventoryRequest,
   ModelListResult,
@@ -93,12 +96,13 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 208 as const;
+export const IPC_COMMAND_COUNT = 215 as const;
 
 export interface IpcCommandMap {
-  voice_training_get_env_status: { args: Record<string, never>; return: unknown };
-  voice_training_install_env: { args: Record<string, never>; return: unknown };
-  voice_training_probe_cuda: { args: Record<string, never>; return: unknown };
+  voice_training_list_engines: { args: Record<string, never>; return: unknown[] };
+  voice_training_get_env_status: { args: { engineId?: string | null }; return: unknown };
+  voice_training_install_env: { args: { engineId?: string | null }; return: unknown };
+  voice_training_probe_cuda: { args: { engineId?: string | null }; return: unknown };
   voice_training_prepare_dataset: { args: { config: unknown }; return: unknown };
   voice_training_cancel_dataset: { args: Record<string, never>; return: void };
   voice_training_list_dataset_clips: { args: { datasetDir: string }; return: unknown[] };
@@ -260,6 +264,7 @@ export interface IpcCommandMap {
   split_dub_batch_audio_by_timestamps: { args: { path: string; segments: unknown[] }; return: string[] };
   export_dubbed_audio: { args: { request: ExportDubbedAudioRequest }; return: void };
   probe_media_streams: { args: { path: string }; return: MediaFileProbeResult };
+  detect_media_boundaries: { args: { path: string; noiseDb?: number | null; minSilenceSec?: number | null; sceneThreshold?: number | null }; return: MediaBoundariesResult };
   export_dubbed_video: { args: { request: ExportDubbedVideoRequest }; return: void };
   fit_dub_row_audio_to_slot: { args: { entry: SubtitleEntry; maxSpeedup?: number | null }; return: SubtitleEntry };
   cleanup_orphaned_dub_audio: { args: { referencedPaths: string[] }; return: CleanupOrphanedAudioResult };
@@ -281,6 +286,8 @@ export interface IpcCommandMap {
   get_audio_spectrum_frames: { args: { path: string; frames?: number | null; bins?: number | null }; return: AudioSpectrumResult };
   restart_audiocpp_server: { args: Record<string, never>; return: boolean };
   unload_local_llm: { args: { apiUrl: string; model: string }; return: LocalLlmUnloadResult };
+  get_local_llm_router_status: { args: { apiUrl: string }; return: LocalLlmRouterStatus };
+  control_local_llm_router: { args: { apiUrl: string; action: string; model?: string | null }; return: LocalLlmUnloadResult };
   get_live_mcp_bridge_status: { args: Record<string, never>; return: LiveMcpBridgeStatus };
   start_live_mcp_bridge: { args: Record<string, never>; return: LiveMcpBridgeStatus };
   stop_live_mcp_bridge: { args: Record<string, never>; return: LiveMcpBridgeStatus };
@@ -304,6 +311,9 @@ export interface IpcCommandMap {
   cancel_audiobook_export: { args: Record<string, never>; return: void };
   cleanup_audiobook_cache: { args: { project: AudiobookProject }; return: AudiobookCacheCleanupResult };
   preview_audiobook_speech_text: { args: { text: string; cleanTextForSpeech: boolean; normalizePolishText: boolean; language?: string | null; pronunciationRules?: PronunciationRule[] | null }; return: string };
+  list_audiobook_series: { args: Record<string, never>; return: AudiobookSeriesRoster[] };
+  save_audiobook_series: { args: { roster: AudiobookSeriesRoster }; return: AudiobookSeriesRoster };
+  delete_audiobook_series: { args: { seriesId: string }; return: void };
 }
 
 export type IpcCommandName = keyof IpcCommandMap;
@@ -311,6 +321,7 @@ export type IpcCommandArgs<K extends IpcCommandName> = IpcCommandMap[K]['args'];
 export type IpcCommandReturn<K extends IpcCommandName> = IpcCommandMap[K]['return'];
 
 export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
+  'voice_training_list_engines',
   'voice_training_get_env_status',
   'voice_training_install_env',
   'voice_training_probe_cuda',
@@ -475,6 +486,7 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'split_dub_batch_audio_by_timestamps',
   'export_dubbed_audio',
   'probe_media_streams',
+  'detect_media_boundaries',
   'export_dubbed_video',
   'fit_dub_row_audio_to_slot',
   'cleanup_orphaned_dub_audio',
@@ -496,6 +508,8 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'get_audio_spectrum_frames',
   'restart_audiocpp_server',
   'unload_local_llm',
+  'get_local_llm_router_status',
+  'control_local_llm_router',
   'get_live_mcp_bridge_status',
   'start_live_mcp_bridge',
   'stop_live_mcp_bridge',
@@ -519,6 +533,9 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'cancel_audiobook_export',
   'cleanup_audiobook_cache',
   'preview_audiobook_speech_text',
+  'list_audiobook_series',
+  'save_audiobook_series',
+  'delete_audiobook_series',
 ];
 
 export async function invokeTyped<K extends IpcCommandName>(

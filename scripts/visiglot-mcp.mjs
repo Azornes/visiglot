@@ -323,6 +323,63 @@ const TOOLS = [
     },
   },
   {
+    name: 'live_list_voices',
+    description: 'List voice profiles (with AI/consent metadata) and per-agent voice bindings from the running Visiglot app.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'live_bind_agent_voice',
+    description: 'Bind (or unbind with empty voiceProfileId) a specific MCP agentId to a Visiglot voice profile.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agentId: { type: 'string' },
+        voiceProfileId: { type: 'string' },
+      },
+      required: ['agentId'],
+    },
+  },
+  {
+    name: 'live_list_series',
+    description: 'List persistent cross-book series character rosters in the running Visiglot app.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'live_save_series',
+    description: 'Save or update a persistent cross-book series character roster.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        roster: { type: 'object' },
+      },
+      required: ['roster'],
+    },
+  },
+  {
+    name: 'live_update_audiobook_roster',
+    description: 'Atomically update the character roster (and optional seriesId) on an audiobook project via the Live MCP bridge.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string' },
+        seriesId: { type: 'string' },
+        characters: { type: 'array', items: { type: 'object' } },
+      },
+      required: ['projectId', 'characters'],
+    },
+  },
+  {
+    name: 'live_queue_control',
+    description: 'Broadcast pause, resume, or cancel control events to the running Visiglot audiobook queue over SSE.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['pause', 'resume', 'cancel'] },
+      },
+      required: ['action'],
+    },
+  },
+  {
     name: 'live_regenerate_dub_row',
     description: 'Regenerate a single dubbing subtitle row inside the running Visiglot app.',
     inputSchema: {
@@ -651,7 +708,19 @@ async function handleMessage(msg) {
                       ? await callLiveBridge('POST', '/audiobook/export', args?.request)
                       : name === 'live_regenerate_dub_row'
                         ? await callLiveBridge('POST', '/dubbing/regenerate-row', args)
-                        : callTool(name, args);
+                        : name === 'live_list_voices'
+                          ? await callLiveBridge('GET', '/voices')
+                          : name === 'live_bind_agent_voice'
+                            ? await callLiveBridge('POST', '/voices/bind-agent', args)
+                            : name === 'live_list_series'
+                              ? await callLiveBridge('GET', '/audiobook/series')
+                              : name === 'live_save_series'
+                                ? await callLiveBridge('POST', '/audiobook/series', args?.roster)
+                                : name === 'live_update_audiobook_roster'
+                                  ? await callLiveBridge('POST', '/audiobook/roster', args)
+                                  : name === 'live_queue_control'
+                                    ? await callLiveBridge('POST', '/audiobook/queue/control', args)
+                                    : callTool(name, args);
       sendResponse({
         jsonrpc: '2.0',
         id,

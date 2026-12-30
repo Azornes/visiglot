@@ -39,6 +39,26 @@ export const VideoExtractDialog = ({
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [previewCache, setPreviewCache] = useState<Record<number, TrackPreviewData>>({});
+  const [detectingBoundaries, setDetectingBoundaries] = useState(false);
+  const [boundaries, setBoundaries] = useState<import('../../types').MediaBoundariesResult | null>(null);
+
+  const handleDetectBoundaries = async () => {
+    if (!videoPath) return;
+    setDetectingBoundaries(true);
+    try {
+      const res = await api.detectMediaBoundaries(videoPath, {
+        noiseDb: -35,
+        minSilenceSec: 0.6,
+        sceneThreshold: 0.35,
+      });
+      setBoundaries(res);
+    } catch (err) {
+      logger.warn('VideoExtract', 'Boundary detection failed', err);
+      setErrorMessage(String(err));
+    } finally {
+      setDetectingBoundaries(false);
+    }
+  };
 
   const previewCacheRef = useRef<Record<number, TrackPreviewData>>({});
   useEffect(() => {
@@ -297,15 +317,56 @@ export const VideoExtractDialog = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={handlePickVideo}
-          className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
-        >
-          <FolderOpen size={13} />
-          <span>{t('subtitles.changeVideo', { defaultValue: 'Change file...' })}</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {videoPath && (
+            <button
+              type="button"
+              disabled={detectingBoundaries}
+              onClick={() => void handleDetectBoundaries()}
+              data-testid="video-detect-boundaries-btn"
+              className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-45"
+            >
+              {detectingBoundaries && <Loader2 size={12} className="animate-spin" />}
+              <span>
+                {t('subtitles.detectBoundariesBtn', {
+                  defaultValue: 'Detect silence & scenes',
+                })}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handlePickVideo}
+            className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
+          >
+            <FolderOpen size={13} />
+            <span>{t('subtitles.changeVideo', { defaultValue: 'Change file...' })}</span>
+          </button>
+        </div>
       </div>
+
+      {boundaries && (
+        <div
+          data-testid="video-boundaries-summary"
+          className="px-5 py-1.5 bg-[var(--panel)] border-b border-[var(--border)] flex flex-wrap items-center gap-2 text-[11px] text-[var(--fg-dim)] shrink-0"
+        >
+          <span className="font-mono text-[var(--fg)]">
+            {t('subtitles.boundariesSummary', {
+              silences: boundaries.silences.length,
+              scenes: boundaries.scenes.length,
+              defaultValue: 'Silences: {{silences}} · Scene cuts: {{scenes}}',
+            })}
+          </span>
+          {boundaries.scenes.slice(0, 8).map((m, idx) => (
+            <span
+              key={`sc-${idx}`}
+              className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[10px]"
+            >
+              {m.time_sec.toFixed(1)}s
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* Main Workspace Area */}
       <div className="flex-1 flex flex-col min-h-0 p-3 sm:p-4 overflow-hidden relative">

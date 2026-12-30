@@ -78,7 +78,154 @@ fn default_val_ratio() -> f32 {
 }
 
 fn default_asr_model() -> String {
+    "auto".to_string()
+}
+
+/// Returns `true` if a language code/label denotes Polish.
+pub fn is_polish_language(language: Option<&str>) -> bool {
+    let Some(raw) = language.map(str::trim).filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    let lower = raw.to_ascii_lowercase();
+    lower == "pl" || lower == "pol" || lower == "polish" || lower.starts_with("pl-") || lower.starts_with("pl_")
+}
+
+/// Resolves the best dataset/QA ASR backend. For Polish (`pl`), prefers `whisper` (lower WER on
+/// Central/Eastern European languages than `qwen3-asr`) or `parakeet` when installed locally,
+/// falling back cleanly to `qwen3-asr` when neither native GGUF model is present.
+pub fn resolve_dataset_asr_model(
+    requested: &str,
+    language: Option<&str>,
+    whisper_available: bool,
+    parakeet_available: bool,
+) -> String {
+    let norm = requested.trim().to_ascii_lowercase();
+    if !norm.is_empty() && norm != "auto" {
+        return requested.trim().to_string();
+    }
+    if is_polish_language(language) {
+        if whisper_available {
+            return "whisper".to_string();
+        }
+        if parakeet_available {
+            return "parakeet".to_string();
+        }
+    }
     "qwen3-asr".to_string()
+}
+
+pub(crate) fn resolve_effective_asr_model(
+    requested: &str,
+    language: Option<&str>,
+    settings_manager: Option<&Arc<crate::config::SettingsManager>>,
+) -> String {
+    let (whisper_ok, parakeet_ok) = settings_manager
+        .map(|sm| {
+            let s = sm.get();
+            let w_ref = s.speech.whisper_model_tier.as_str();
+            let w = crate::speech::SpeechManager::resolve_runtime_gguf_for_asr(
+                sm,
+                crate::runtime_models::AsrBackend::Whisper,
+                w_ref,
+            )
+            .is_ok();
+            let p = crate::speech::SpeechManager::resolve_runtime_gguf_for_asr(
+                sm,
+                crate::runtime_models::AsrBackend::Parakeet,
+                "",
+            )
+            .is_ok();
+            (w, p)
+        })
+        .unwrap_or((false, false));
+    resolve_dataset_asr_model(requested, language, whisper_ok, parakeet_ok)
+}
+
+pub(crate) fn transcribe_clip_with_asr(
+    clip_path: &std::path::Path,
+    asr_model: &str,
+    language: Option<&str>,
+    audiocpp: &crate::audiocpp::AudioCppState,
+    settings_manager: Option<&Arc<crate::config::SettingsManager>>,
+) -> Result<String, String> {
+    let norm = asr_model.trim().to_ascii_lowercase();
+    if matches!(norm.as_str(), "whisper" | "parakeet")
+        && let Some(sm) = settings_manager
+    {
+        let backend = if norm == "parakeet" {
+            crate::runtime_models::AsrBackend::Parakeet
+        } else {
+            crate::runtime_models::AsrBackend::Whisper
+        };
+        let settings = sm.get();
+        let model_path = if norm == "whisper" {
+            settings.speech.whisper_model_tier.clone()
+        } else {
+            String::new()
+        };
+        let req = crate::runtime_models::WhisperVerifyRequest {
+            audio_path: clip_path.to_string_lossy().into_owned(),
+            expected_text: String::new(),
+            neighbor_texts: Vec::new(),
+            asr_backend: backend,
+            model_path,
+            qwen_model_path: None,
+            language: language.map(ToOwned::to_owned),
+            use_gpu: settings.tts.use_gpu,
+            gpu_device: settings.tts.gpu_device,
+            transcription_mode: None,
+            whisper_compute_type: None,
+            whisper_vad_filter: Some(false),
+            whisper_initial_prompt: None,
+            auto_release_models: false,
+            preferred_stt_provider: None,
+        };
+        let handle = tokio::runtime::Handle::current();
+        let res = handle.block_on(crate::speech::SpeechManager::verify_with_runtime_asr(
+            sm,
+            Some(audiocpp),
+            req,
+        ))?;
+        return Ok(res.transcribed_text);
+    }
+    let ac_model = if norm == "auto" || norm.is_empty() {
+        "qwen3-asr"
+    } else {
+        asr_model
+    };
+    audiocpp
+        .lock()
+        .map_err(|_| "audio.cpp mutex poisoned".to_string())?
+        .transcribe(clip_path, ac_model, language, None, None, None)
+}
+
+#[cfg(test)]
+mod asr_routing_tests {
+    use super::*;
+
+    #[test]
+    fn resolves_polish_asr_preference_with_clean_fallback() {
+        assert_eq!(
+            resolve_dataset_asr_model("auto", Some("pl"), true, true),
+            "whisper"
+        );
+        assert_eq!(
+            resolve_dataset_asr_model("auto", Some("pl-PL"), false, true),
+            "parakeet"
+        );
+        assert_eq!(
+            resolve_dataset_asr_model("auto", Some("pl"), false, false),
+            "qwen3-asr"
+        );
+        assert_eq!(
+            resolve_dataset_asr_model("auto", Some("en"), true, true),
+            "qwen3-asr"
+        );
+        assert_eq!(
+            resolve_dataset_asr_model("crisperwhisper", Some("pl"), true, true),
+            "crisperwhisper"
+        );
+    }
 }
 
 fn default_speaker_model() -> String {
@@ -146,6 +293,8 @@ pub enum VoxCpmPreset {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrainingConfig {
+    #[serde(default = "default_engine_id")]
+    pub engine_id: String,
     pub run_name: String,
     pub dataset_dir: String,
     pub output_dir: String,
@@ -175,6 +324,10 @@ pub struct TrainingConfig {
     pub voice_rights_confirmed: bool,
     #[serde(default)]
     pub train_script_path: Option<String>,
+}
+
+fn default_engine_id() -> String {
+    "voxcpm2".to_string()
 }
 
 fn default_epochs() -> u32 {
@@ -213,12 +366,30 @@ fn default_lora_scale() -> f32 {
     1.0
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingEngineDescriptor {
+    pub id: String,
+    pub label: String,
+    pub license: String,
+    pub sample_rate: u32,
+    pub script_filename: String,
+    pub runtime_lora_supported: bool,
+    pub commercial_safe: bool,
+    pub status: String,
+    pub min_vram_gb: u32,
+    pub repo_url: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct TrainingEnvStatus {
+    pub engine_id: String,
     pub uv_available: bool,
     pub uv_path: Option<String>,
     pub sidecar_dir: String,
+    pub engine_dir: String,
+    pub shared_cache_dir: String,
     pub pyproject_exists: bool,
     pub script_exists: bool,
     pub script_path: String,

@@ -7,16 +7,17 @@ use crate::audiobooks::{
         AudiobookCacheCleanupResult, AudiobookExportRequest, AudiobookExportResult,
         AudiobookGenerateAssetRequest, AudiobookGenerateAssetResult,
         AudiobookGenerateSegmentRequest, AudiobookImportOptions, AudiobookProject,
-        AudiobookProjectSummary, AudiobookSegment,
+        AudiobookProjectSummary, AudiobookSegment, AudiobookSeriesRoster,
     },
     parser::{
         build_project_from_ocr_pdf, import_audiobook_file, parse_pasted_audiobook_text,
         render_pdf_pages_for_ocr,
     },
     persistence::{
-        audiobooks_audio_dir, cleanup_project_cache, delete_library_project, import_cover_file,
-        list_library_projects, load_project_from_library, load_project_from_path,
-        read_cover_data_url, save_cover_bytes, save_project_to_library, save_project_to_path,
+        audiobooks_audio_dir, cleanup_project_cache, delete_library_project, delete_series_roster,
+        import_cover_file, list_library_projects, list_series_rosters, load_project_from_library,
+        load_project_from_path, read_cover_data_url, save_cover_bytes, save_project_to_library,
+        save_project_to_path, save_series_roster,
     },
     synthesis::{annotate_segment_audio, generate_segment_audio},
 };
@@ -348,4 +349,27 @@ pub(crate) fn preview_audiobook_speech_text(
         language.as_deref(),
         &rules,
     ))
+}
+
+#[tauri::command]
+pub(crate) fn list_audiobook_series(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+) -> Result<Vec<AudiobookSeriesRoster>, String> {
+    list_series_rosters(settings_manager.inner())
+}
+
+#[tauri::command]
+pub(crate) fn save_audiobook_series(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    roster: AudiobookSeriesRoster,
+) -> Result<AudiobookSeriesRoster, String> {
+    save_series_roster(settings_manager.inner(), roster)
+}
+
+#[tauri::command]
+pub(crate) fn delete_audiobook_series(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    series_id: String,
+) -> Result<(), String> {
+    delete_series_roster(settings_manager.inner(), &series_id)
 }

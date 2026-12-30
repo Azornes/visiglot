@@ -727,6 +727,10 @@ fn default_audiocpp_idle_unload_sec() -> u32 {
     300
 }
 
+fn default_audiocpp_restart_every_n() -> u32 {
+    75
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct FishReferenceSample {
     #[serde(default)]
@@ -881,7 +885,7 @@ pub struct TtsSettings {
     pub audiocpp_max_loaded_models: u32,
     #[serde(default = "default_audiocpp_idle_unload_sec")]
     pub audiocpp_idle_unload_sec: u32,
-    #[serde(default)]
+    #[serde(default = "default_audiocpp_restart_every_n")]
     pub audiocpp_restart_every_n: u32,
     #[serde(default = "default_true")]
     pub prefer_audiocpp: bool,
@@ -983,6 +987,17 @@ pub struct TtsSettings {
     pub lora_path: String,
     #[serde(default)]
     pub lora_scale: Option<f32>,
+    /// Per-agent MCP voice bindings (`agentId` -> `VoiceProfile.id`).
+    #[serde(default)]
+    pub agent_voice_bindings: std::collections::BTreeMap<String, String>,
+    /// Optional strictly isolated external VC post-conversion CLI (e.g. RVC/Applio/Seed-VC).
+    /// Runs in a separate process without linking copyleft code into Visiglot.
+    #[serde(default)]
+    pub vc_post_enabled: bool,
+    #[serde(default)]
+    pub vc_post_command: String,
+    #[serde(default)]
+    pub vc_post_license_ack: bool,
 }
 
 impl Default for TtsSettings {
@@ -1015,7 +1030,7 @@ impl Default for TtsSettings {
             audiocpp_backend: default_audiocpp_backend(),
             audiocpp_max_loaded_models: default_audiocpp_max_loaded_models(),
             audiocpp_idle_unload_sec: default_audiocpp_idle_unload_sec(),
-            audiocpp_restart_every_n: 0,
+            audiocpp_restart_every_n: default_audiocpp_restart_every_n(),
             prefer_audiocpp: true,
             cpu_expert_layers: 0,
             auto_release_models: true,
@@ -1066,6 +1081,10 @@ impl Default for TtsSettings {
             remote_generation_concurrency: default_remote_generation_concurrency(),
             lora_path: String::new(),
             lora_scale: None,
+            agent_voice_bindings: std::collections::BTreeMap::new(),
+            vc_post_enabled: false,
+            vc_post_command: String::new(),
+            vc_post_license_ack: false,
         }
     }
 }

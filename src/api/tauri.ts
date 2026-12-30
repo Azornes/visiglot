@@ -10,6 +10,7 @@ import type {
   VoiceTrainingCudaProbeResult,
   VoiceTrainingDatasetConfig,
   VoiceTrainingDatasetReport,
+  VoiceTrainingEngineDescriptor,
   VoiceTrainingEnvStatus,
   VoiceTrainingQaCandidateInput,
   VoiceTrainingQaCandidateScore,
@@ -862,6 +863,18 @@ export const api = {
     return await invokeTyped('probe_media_streams', { path });
   },
 
+  async detectMediaBoundaries(
+    path: string,
+    opts?: { noiseDb?: number; minSilenceSec?: number; sceneThreshold?: number }
+  ): Promise<import('../types').MediaBoundariesResult> {
+    return await invokeTyped('detect_media_boundaries', {
+      path,
+      noiseDb: opts?.noiseDb ?? null,
+      minSilenceSec: opts?.minSilenceSec ?? null,
+      sceneThreshold: opts?.sceneThreshold ?? null,
+    });
+  },
+
   async exportDubbedVideo(request: ExportDubbedVideoRequest): Promise<void> {
     return await invokeTyped('export_dubbed_video', { request });
   },
@@ -1033,6 +1046,20 @@ export const api = {
     });
   },
 
+  async listAudiobookSeries(): Promise<import('../types').AudiobookSeriesRoster[]> {
+    return await invokeTyped('list_audiobook_series');
+  },
+
+  async saveAudiobookSeries(
+    roster: import('../types').AudiobookSeriesRoster
+  ): Promise<import('../types').AudiobookSeriesRoster> {
+    return await invokeTyped('save_audiobook_series', { roster });
+  },
+
+  async deleteAudiobookSeries(seriesId: string): Promise<void> {
+    await invokeTyped('delete_audiobook_series', { seriesId });
+  },
+
   async enhanceAudioWithMossformer2(
     audioPath: string,
     mode: 'denoise' | 'superres'
@@ -1202,6 +1229,24 @@ export const api = {
     model: string
   ): Promise<import('../types').LocalLlmUnloadResult> {
     return await invokeTyped('unload_local_llm', { apiUrl, model });
+  },
+
+  async getLocalLlmRouterStatus(
+    apiUrl: string
+  ): Promise<import('../types').LocalLlmRouterStatus> {
+    return await invokeTyped('get_local_llm_router_status', { apiUrl });
+  },
+
+  async controlLocalLlmRouter(
+    apiUrl: string,
+    action: 'unload_all' | 'pause' | 'resume' | 'unload_model',
+    model?: string | null
+  ): Promise<import('../types').LocalLlmUnloadResult> {
+    return await invokeTyped('control_local_llm_router', {
+      apiUrl,
+      action,
+      model: model ?? null,
+    });
   },
 
   async getLiveMcpBridgeStatus(): Promise<import('../types').LiveMcpBridgeStatus> {
@@ -1497,16 +1542,26 @@ export const api = {
     return await invokeTyped('dismiss_app_update', { version });
   },
 
-  async voiceTrainingGetEnvStatus(): Promise<VoiceTrainingEnvStatus> {
-    return (await invokeTyped('voice_training_get_env_status')) as VoiceTrainingEnvStatus;
+  async voiceTrainingListEngines(): Promise<VoiceTrainingEngineDescriptor[]> {
+    return (await invokeTyped('voice_training_list_engines')) as VoiceTrainingEngineDescriptor[];
   },
 
-  async voiceTrainingInstallEnv(): Promise<VoiceTrainingCudaProbeResult> {
-    return (await invokeTyped('voice_training_install_env')) as VoiceTrainingCudaProbeResult;
+  async voiceTrainingGetEnvStatus(engineId?: string): Promise<VoiceTrainingEnvStatus> {
+    return (await invokeTyped('voice_training_get_env_status', {
+      engineId: engineId ?? null,
+    })) as VoiceTrainingEnvStatus;
   },
 
-  async voiceTrainingProbeCuda(): Promise<VoiceTrainingCudaProbeResult> {
-    return (await invokeTyped('voice_training_probe_cuda')) as VoiceTrainingCudaProbeResult;
+  async voiceTrainingInstallEnv(engineId?: string): Promise<VoiceTrainingCudaProbeResult> {
+    return (await invokeTyped('voice_training_install_env', {
+      engineId: engineId ?? null,
+    })) as VoiceTrainingCudaProbeResult;
+  },
+
+  async voiceTrainingProbeCuda(engineId?: string): Promise<VoiceTrainingCudaProbeResult> {
+    return (await invokeTyped('voice_training_probe_cuda', {
+      engineId: engineId ?? null,
+    })) as VoiceTrainingCudaProbeResult;
   },
 
   async voiceTrainingPrepareDataset(

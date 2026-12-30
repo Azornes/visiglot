@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Download, Loader2, Play, ShieldAlert, ShieldCheck, Volume2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Download, EyeOff, Loader2, Play, ShieldAlert, ShieldCheck, Square, Trophy, Volume2 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
 import { downloadTextFile } from '../../shared-ui';
@@ -24,9 +24,23 @@ interface LocalRunResult {
   rtf?: number;
   snrDb?: number | null;
   lufs?: number | null;
+  acousticScore?: number | null;
+  audioFile?: string | null;
   asrSimilarity?: number | null;
   asrError?: string | null;
   message?: string;
+}
+
+interface BlindCandidate {
+  label: string;
+  modelId: string;
+  audioFile: string;
+}
+
+interface BlindVoteRecord {
+  timestamp: string;
+  winnerModelId: string;
+  candidates: string[];
 }
 
 const TARGET_PL_TTS_IDS = [
@@ -44,6 +58,84 @@ export const PolishTtsCatalogCard: React.FC = () => {
   const [running, setRunning] = useState(false);
   const [verifyWithWhisper, setVerifyWithWhisper] = useState(false);
   const [results, setResults] = useState<Record<string, LocalRunResult>>({});
+  const [blindRound, setBlindRound] = useState<BlindCandidate[] | null>(null);
+  const [blindRevealed, setBlindRevealed] = useState(false);
+  const [blindWinner, setBlindWinner] = useState<string | null>(null);
+  const [blindVotes, setBlindVotes] = useState<BlindVoteRecord[]>([]);
+  const [playingLabel, setPlayingLabel] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const stopPreview = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    setPlayingLabel(null);
+  };
+
+  const playableIds = useMemo(
+    () =>
+      Object.entries(results)
+        .filter(([, r]) => r.status === 'ok' && Boolean(r.audioFile))
+        .map(([id]) => id),
+    [results]
+  );
+
+  const handleStartBlindRound = () => {
+    stopPreview();
+    const pool = playableIds.map((modelId) => ({
+      modelId,
+      audioFile: results[modelId].audioFile as string,
+    }));
+    // Fisher-Yates shuffle so listener cannot guess engine order.
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    setBlindRound(
+      pool.map((item, idx) => ({
+        label: `Sample ${letters[idx] ?? idx + 1}`,
+        modelId: item.modelId,
+        audioFile: item.audioFile,
+      }))
+    );
+    setBlindRevealed(false);
+    setBlindWinner(null);
+  };
+
+  const handlePlayBlindSample = async (cand: BlindCandidate) => {
+    if (playingLabel === cand.label) {
+      stopPreview();
+      return;
+    }
+    stopPreview();
+    try {
+      const dataUrl = await api.readDubbingAudioDataUrl(cand.audioFile);
+      const audio = new Audio(dataUrl);
+      audioRef.current = audio;
+      setPlayingLabel(cand.label);
+      audio.onended = () => setPlayingLabel(null);
+      audio.onerror = () => setPlayingLabel(null);
+      await audio.play();
+    } catch {
+      setPlayingLabel(null);
+    }
+  };
+
+  const handleVoteBlind = (cand: BlindCandidate) => {
+    if (!blindRound || blindRevealed) return;
+    setBlindWinner(cand.modelId);
+    setBlindRevealed(true);
+    setBlindVotes((prev) => [
+      {
+        timestamp: new Date().toISOString(),
+        winnerModelId: cand.modelId,
+        candidates: blindRound.map((c) => c.modelId),
+      },
+      ...prev,
+    ]);
+  };
 
   const entries = useMemo(() => {
     const models = (sharedCatalog as unknown as { models?: Record<string, CatalogTtsEntry[]> }).models ?? {};
@@ -145,6 +237,8 @@ export const PolishTtsCatalogCard: React.FC = () => {
             rtf: dur ? Number(((wallMs / 1000) / dur).toFixed(2)) : undefined,
             snrDb: res.audioSnrDb ?? null,
             lufs: res.audioLufs ?? null,
+            acousticScore: res.audioAcousticScore ?? null,
+            audioFile: res.audioFile ?? null,
             asrSimilarity,
             asrError,
           },
@@ -187,11 +281,13 @@ export const PolishTtsCatalogCard: React.FC = () => {
           rtf: r?.rtf ?? null,
           snrDb: r?.snrDb ?? null,
           lufs: r?.lufs ?? null,
+          dspQualityScore: r?.acousticScore ?? null,
           asrSimilarity: r?.asrSimilarity ?? null,
           asrError: r?.asrError ?? null,
           message: r?.message ?? null,
         };
       }),
+      blindVotes,
     };
     downloadTextFile(
       JSON.stringify(payload, null, 2),
@@ -237,6 +333,18 @@ export const PolishTtsCatalogCard: React.FC = () => {
               })}
             </span>
           </label>
+          <button
+            type="button"
+            data-testid="polish-tts-blind-ab-btn"
+            disabled={running || playableIds.length < 2}
+            onClick={handleStartBlindRound}
+            className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+          >
+            <EyeOff size={12} />
+            <span>
+              {t('benchmarks.polishTts.blindAbBtn', { defaultValue: 'Blind A/B test' })}
+            </span>
+          </button>
           <button
             type="button"
             data-testid="polish-tts-export-json-btn"
@@ -312,6 +420,7 @@ export const PolishTtsCatalogCard: React.FC = () => {
                       <span className="text-[var(--c-working)] tabular-nums">
                         {r.wallMs}ms{r.rtf !== undefined ? ` · RTF ${r.rtf}` : ''}
                         {typeof r.snrDb === 'number' ? ` · SNR ${Math.round(r.snrDb)}dB` : ''}
+                        {typeof r.acousticScore === 'number' ? ` · DSP ${r.acousticScore.toFixed(1)}/5` : ''}
                         {typeof r.asrSimilarity === 'number'
                           ? ` · ASR ${Math.round(r.asrSimilarity * 100)}% (WER ${Math.round((1 - r.asrSimilarity) * 100)}%)`
                           : ''}
@@ -333,6 +442,69 @@ export const PolishTtsCatalogCard: React.FC = () => {
           </tbody>
         </table>
       </div>
+
+      {blindRound && blindRound.length >= 2 && (
+        <div
+          data-testid="polish-tts-blind-ab-panel"
+          className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/50 p-3 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11.5px] font-semibold text-[var(--fg-heading)]">
+              {t('benchmarks.polishTts.blindAbTitle', {
+                defaultValue: 'Blind A/B Polish Audition',
+              })}
+            </span>
+            <span className="text-[10.5px] text-[var(--fg-dim)]">
+              {blindRevealed
+                ? t('benchmarks.polishTts.blindRevealed', {
+                    defaultValue: 'Identities revealed — vote recorded in session.',
+                  })
+                : t('benchmarks.polishTts.blindPickHint', {
+                    defaultValue: 'Listen to each shuffled sample and pick the most natural voice.',
+                  })}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {blindRound.map((cand) => {
+              const isWinner = blindRevealed && blindWinner === cand.modelId;
+              const entryLabel = entries.find((e) => e.id === cand.modelId)?.label ?? cand.modelId;
+              return (
+                <div
+                  key={cand.label}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] ${
+                    isWinner
+                      ? 'border-[var(--c-working)] bg-[var(--c-working)]/10'
+                      : 'border-[var(--border)] bg-[var(--panel)]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => void handlePlayBlindSample(cand)}
+                    className="inline-flex items-center gap-1 text-[var(--accent)] cursor-pointer"
+                  >
+                    {playingLabel === cand.label ? <Square size={11} /> : <Play size={11} />}
+                    <span className="font-medium">{cand.label}</span>
+                  </button>
+                  {blindRevealed ? (
+                    <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-[var(--fg)]">
+                      {isWinner && <Trophy size={11} className="text-[var(--c-working)]" />}
+                      {entryLabel}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleVoteBlind(cand)}
+                      className="px-1.5 py-0.5 rounded border border-[var(--border-strong)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[10px] text-[var(--fg)] cursor-pointer"
+                    >
+                      {t('benchmarks.polishTts.pickWinnerBtn', { defaultValue: 'Pick' })}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </section>
   );
 };

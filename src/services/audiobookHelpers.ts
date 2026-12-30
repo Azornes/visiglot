@@ -1110,3 +1110,39 @@ export function applyCharacterRosterAcrossChapters(
   }));
   return { chapters: nextChapters, updatedCount };
 }
+
+/**
+ * Groups generation targets by resolved `(backend, model)` while preserving first-seen engine
+ * order and relative segment order within each engine bucket. Minimizes VRAM model swaps when
+ * different characters use different local engines (e.g. VoxCPM2 vs ZONOS3-Mini).
+ */
+export function groupAudiobookTargetsByEngine(
+  targets: readonly AudiobookQueueTarget[],
+  project: AudiobookProject,
+  settings: AppSettings
+): AudiobookQueueTarget[] {
+  if (targets.length <= 1) return [...targets];
+  const buckets = new Map<string, AudiobookQueueTarget[]>();
+  const chapterById = new Map(project.chapters.map((c) => [c.id, c]));
+  for (const target of targets) {
+    const ch = chapterById.get(target.chapterId);
+    const seg = ch?.segments.find((s) => s.id === target.segmentId);
+    if (!ch || !seg) {
+      const fallback = buckets.get('__default__') ?? [];
+      fallback.push(target);
+      buckets.set('__default__', fallback);
+      continue;
+    }
+    const resolved = resolveAudiobookVoice(project, ch, seg, settings);
+    const key = `${resolved.backend.trim().toLowerCase()}::${resolved.model.trim().toLowerCase()}`;
+    const list = buckets.get(key) ?? [];
+    list.push(target);
+    buckets.set(key, list);
+  }
+  if (buckets.size <= 1) return [...targets];
+  const ordered: AudiobookQueueTarget[] = [];
+  for (const group of buckets.values()) {
+    ordered.push(...group);
+  }
+  return ordered;
+}

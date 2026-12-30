@@ -1346,7 +1346,7 @@
         "group": "Standard multilingual",
         "description": "First large multilingual checkpoint.",
         "recommended": false,
-        "license": null,
+        "license": "mit",
         "estimatedSizeBytes": 3250585600,
         "estimatedVramGb": 10,
         "cudaRecommended": true
@@ -1361,7 +1361,7 @@
         "group": "Standard multilingual",
         "description": "Improved large multilingual GGUF checkpoint for transcribe.cpp.",
         "recommended": false,
-        "license": null,
+        "license": "mit",
         "estimatedSizeBytes": 1667964224,
         "estimatedVramGb": 4.5,
         "cudaRecommended": true,
@@ -1733,7 +1733,7 @@
         "group": "Standard multilingual",
         "description": "Compatibility alias for large-v3 Q8_0 GGUF.",
         "recommended": false,
-        "license": null,
+        "license": "mit",
         "estimatedSizeBytes": 1668741440,
         "estimatedVramGb": 4.5,
         "cudaRecommended": true,
@@ -2101,7 +2101,7 @@
         "group": "Standard multilingual",
         "description": "Compatibility alias for large-v3-turbo Q8_0 GGUF.",
         "recommended": false,
-        "license": null,
+        "license": "mit",
         "estimatedSizeBytes": 886381728,
         "estimatedVramGb": 3,
         "cudaRecommended": true,
@@ -2233,7 +2233,7 @@
         "group": "English and distilled",
         "description": "Smallest English-only GGUF checkpoint for transcribe.cpp.",
         "recommended": false,
-        "license": null,
+        "license": "mit",
         "estimatedSizeBytes": 45904544,
         "estimatedVramGb": 0.5,
         "cudaRecommended": false,
@@ -2288,7 +2288,7 @@
         "group": "English and distilled",
         "description": "English-only GGUF checkpoint with a good speed balance.",
         "recommended": false,
-        "license": null,
+        "license": "mit",
         "estimatedSizeBytes": 84886208,
         "estimatedVramGb": 0.8,
         "cudaRecommended": false,
@@ -2343,7 +2343,7 @@
         "group": "English and distilled",
         "description": "Higher-quality English-only GGUF checkpoint.",
         "recommended": false,
-        "license": null,
+        "license": "mit",
         "estimatedSizeBytes": 269674144,
         "estimatedVramGb": 1.5,
         "cudaRecommended": false,
@@ -2398,7 +2398,7 @@
         "group": "English and distilled",
         "description": "High-quality English-only GGUF checkpoint.",
         "recommended": false,
-        "license": null,
+        "license": "mit",
         "estimatedSizeBytes": 831460928,
         "estimatedVramGb": 3,
         "cudaRecommended": true,
@@ -2450,7 +2450,7 @@
         "group": "English and distilled",
         "description": "Distilled compact English checkpoint.",
         "recommended": false,
-        "license": null,
+        "license": "mit",
         "estimatedSizeBytes": 503316480,
         "estimatedVramGb": 2.5,
         "cudaRecommended": false
@@ -2462,7 +2462,7 @@
         "group": "English and distilled",
         "description": "Distilled medium English checkpoint.",
         "recommended": false,
-        "license": null,
+        "license": "mit",
         "estimatedSizeBytes": 1572864000,
         "estimatedVramGb": 5,
         "cudaRecommended": true
@@ -2474,7 +2474,7 @@
         "group": "English and distilled",
         "description": "Distilled large-v2 checkpoint.",
         "recommended": false,
-        "license": null,
+        "license": "mit",
         "estimatedSizeBytes": 3250585600,
         "estimatedVramGb": 10,
         "cudaRecommended": true
@@ -2486,7 +2486,7 @@
         "group": "English and distilled",
         "description": "Distilled large-v3 checkpoint.",
         "recommended": false,
-        "license": null,
+        "license": "mit",
         "estimatedSizeBytes": 3250585600,
         "estimatedVramGb": 10,
         "cudaRecommended": true
@@ -2498,7 +2498,7 @@
         "group": "English and distilled",
         "description": "Distilled large-v3.5 CTranslate2 checkpoint.",
         "recommended": false,
-        "license": null,
+        "license": "mit",
         "estimatedSizeBytes": 3250585600,
         "estimatedVramGb": 10,
         "cudaRecommended": true
@@ -2577,7 +2577,7 @@
         "group": "Official models",
         "description": "Efficient multilingual ASR GGUF checkpoint from audio-cpp/audio.cpp-gguf.",
         "recommended": true,
-        "license": null,
+        "license": "Apache-2.0",
         "estimatedSizeBytes": 1151279968,
         "estimatedVramGb": 3,
         "cudaRecommended": true
@@ -2592,7 +2592,7 @@
         "group": "Official models",
         "description": "Higher-quality multilingual ASR GGUF checkpoint from audio-cpp/audio.cpp-gguf.",
         "recommended": false,
-        "license": null,
+        "license": "Apache-2.0",
         "estimatedSizeBytes": 2473017600,
         "estimatedVramGb": 5,
         "cudaRecommended": true
@@ -2604,7 +2604,7 @@
         "group": "Local project models",
         "description": "Use a model downloaded into the project's models folder.",
         "recommended": false,
-        "license": null,
+        "license": "Apache-2.0",
         "estimatedSizeBytes": 2621440000,
         "estimatedVramGb": 6,
         "cudaRecommended": true
@@ -2616,7 +2616,7 @@
         "group": "Local project models",
         "description": "Use a model downloaded into the project's models folder.",
         "recommended": false,
-        "license": null,
+        "license": "Apache-2.0",
         "estimatedSizeBytes": 6815744000,
         "estimatedVramGb": 12,
         "cudaRecommended": true
@@ -2633,7 +2633,7 @@
         "group": "Official models",
         "description": "Word-level timestamp alignment GGUF checkpoint from audio-cpp/audio.cpp-gguf.",
         "recommended": true,
-        "license": null,
+        "license": "Apache-2.0",
         "estimatedSizeBytes": 1142622368,
         "estimatedVramGb": 3,
         "cudaRecommended": true
@@ -2645,7 +2645,7 @@
         "group": "Local project models",
         "description": "Use a model downloaded into the project's models folder.",
         "recommended": false,
-        "license": null,
+        "license": "Apache-2.0",
         "estimatedSizeBytes": 2621440000,
         "estimatedVramGb": 6,
         "cudaRecommended": true
@@ -2766,7 +2766,24 @@
         "license": "Apache-2.0",
         "estimatedSizeBytes": 2965377472,
         "estimatedVramGb": 6,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "none",
+          "loraTraining": "none",
+          "loraTrainingUrl": null,
+          "styleControl": "none",
+          "styleControlExample": null,
+          "polishNative": true,
+          "sampleRateHz": 48000,
+          "trainingSampleRateHz": null,
+          "trainingVramGb": null,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: dots_tts (MeanFlow-distilled student from SOAR, recommended NFE=4). 24 languages incl. Polish. Distilled model — fine-tune base/soar instead."
+        }
       },
       {
         "value": "dots-studio/dots.tts-soar",
@@ -2781,7 +2798,24 @@
         "license": "Apache-2.0",
         "estimatedSizeBytes": 2962751232,
         "estimatedVramGb": 6,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "none",
+          "loraTraining": "supported",
+          "loraTrainingUrl": "https://github.com/studio-dots-ai/dots.tts",
+          "styleControl": "none",
+          "styleControlExample": null,
+          "polishNative": true,
+          "sampleRateHz": 48000,
+          "trainingSampleRateHz": null,
+          "trainingVramGb": null,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: dots_tts (10-32 NFE, default zero-shot cloning model). 24 languages incl. Polish. No runtime LoRA in audio.cpp v0.9.9."
+        }
       },
       {
         "value": "dots-studio/dots.tts-base",
@@ -2793,7 +2827,24 @@
         "license": "Apache-2.0",
         "estimatedSizeBytes": 4294967296,
         "estimatedVramGb": 8,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "none",
+          "loraTraining": "supported",
+          "loraTrainingUrl": "https://github.com/studio-dots-ai/dots.tts",
+          "styleControl": "none",
+          "styleControlExample": null,
+          "polishNative": true,
+          "sampleRateHz": 48000,
+          "trainingSampleRateHz": null,
+          "trainingVramGb": null,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: dots_tts (2B continuous-AR + flow-matching base). No prebuilt GGUF in audio-cpp/audio.cpp-gguf; recommended base for full fine-tuning."
+        }
       }
     ],
     "fish-speech": [
@@ -2810,7 +2861,24 @@
         "license": "Fish Audio Research License",
         "estimatedSizeBytes": 6317915552,
         "estimatedVramGb": 10,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "session",
+          "loraTraining": "experimental",
+          "loraTrainingUrl": "https://github.com/fishaudio/fish-speech/releases",
+          "styleControl": "tags",
+          "styleControlExample": "[whispering] The final render is ready. [laughing] [warm and happy]",
+          "polishNative": true,
+          "sampleRateHz": 44100,
+          "trainingSampleRateHz": 44100,
+          "trainingVramGb": 24,
+          "license": "Fish Audio Research License",
+          "commercialSafe": false,
+          "notes": "audio.cpp family: fish_audio (tasks: tts, clon). Session LoRA requires tools/lora/prepare_fish_audio_adapter.py. Strictly non-commercial research license."
+        }
       }
     ],
     "voxcpm": [
@@ -2827,7 +2895,56 @@
         "license": "Apache-2.0",
         "estimatedSizeBytes": 2955007488,
         "estimatedVramGb": 6,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "languages": [
+          "ar",
+          "my",
+          "zh",
+          "da",
+          "nl",
+          "en",
+          "fi",
+          "fr",
+          "de",
+          "el",
+          "he",
+          "hi",
+          "id",
+          "it",
+          "ja",
+          "km",
+          "ko",
+          "lo",
+          "ms",
+          "no",
+          "pl",
+          "pt",
+          "ru",
+          "es",
+          "sw",
+          "sv",
+          "tl",
+          "th",
+          "tr",
+          "vi"
+        ],
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": true,
+          "presetOnly": false,
+          "loraRuntime": "session",
+          "loraTraining": "supported",
+          "loraTrainingUrl": "https://github.com/OpenBMB/VoxCPM",
+          "styleControl": "parentheses",
+          "styleControlExample": "(slightly faster, cheerful tone)This is a cloned voice with style control.",
+          "polishNative": true,
+          "sampleRateHz": 48000,
+          "trainingSampleRateHz": 16000,
+          "trainingVramGb": 20,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: voxcpm2 (tasks: tts, clon, vdes). AudioVAE V2 is asymmetric (16 kHz encoder/training -> 48 kHz decoder). Session-level LoRA loads native lora_weights.safetensors + lora_config.json without AudioVAE."
+        }
       }
     ],
     "audiocpp": [
@@ -2857,7 +2974,24 @@
           "nl",
           "tr",
           "ar"
-        ]
+        ],
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "per_request",
+          "loraTraining": "none",
+          "loraTrainingUrl": null,
+          "styleControl": "tags",
+          "styleControlExample": "[sighs] Fine. If we miss it, it's on you. [laughs] Well, maybe that's fair.",
+          "polishNative": true,
+          "sampleRateHz": 44100,
+          "trainingSampleRateHz": null,
+          "trainingVramGb": null,
+          "license": "Fish Audio Community License v1.0",
+          "commercialSafe": "conditional",
+          "notes": "audio.cpp family: fish_drama3 (tasks: tts, clon). Only model in audio.cpp v0.9.9 supporting per-request LoRA switching (fish_drama3.lora_root / lora_id). Commercial use free only under $500k/yr revenue, no hosted TTS/API, attribution 'Built with Fish Audio' required."
+        }
       },
       {
         "value": "kokoro-82m-multilingual",
@@ -2882,7 +3016,24 @@
           "ja",
           "pt",
           "zh"
-        ]
+        ],
+        "modelCapabilities": {
+          "voiceCloning": false,
+          "voiceDesign": false,
+          "presetOnly": true,
+          "loraRuntime": "none",
+          "loraTraining": "external_only",
+          "loraTrainingUrl": "https://github.com/hidude562/kokoro-finetune",
+          "styleControl": "none",
+          "styleControlExample": null,
+          "polishNative": false,
+          "sampleRateHz": 24000,
+          "trainingSampleRateHz": null,
+          "trainingVramGb": null,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: kokoro_tts. 54 built-in preset voices across 9 language prefixes (no Polish). Weights are Apache-2.0; Western languages require external eSpeak-ng runtime."
+        }
       },
       {
         "value": "qwen3-tts-0.6b-base",
@@ -2909,7 +3060,24 @@
           "pt",
           "es",
           "it"
-        ]
+        ],
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "session",
+          "loraTraining": "external_only",
+          "loraTrainingUrl": "https://github.com/instavar/qwen3-tts-lora-finetuning",
+          "styleControl": "none",
+          "styleControlExample": null,
+          "polishNative": false,
+          "sampleRateHz": 24000,
+          "trainingSampleRateHz": 24000,
+          "trainingVramGb": null,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: qwen3_tts (tasks: tts, clon). 10 languages (no native Polish). Official repo provides full SFT only; PEFT LoRA via external instavar/qwen3-tts-lora-finetuning."
+        }
       },
       {
         "value": "qwen3-tts-1.7b-base",
@@ -2936,7 +3104,24 @@
           "pt",
           "es",
           "it"
-        ]
+        ],
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "session",
+          "loraTraining": "external_only",
+          "loraTrainingUrl": "https://github.com/instavar/qwen3-tts-lora-finetuning",
+          "styleControl": "none",
+          "styleControlExample": null,
+          "polishNative": false,
+          "sampleRateHz": 24000,
+          "trainingSampleRateHz": 24000,
+          "trainingVramGb": 24,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: qwen3_tts (tasks: tts, clon). 10 languages (no native Polish). Session LoRA compatible with instavar/qwen3-tts-lora-finetuning (validated on 24 GB VRAM)."
+        }
       },
       {
         "value": "qwen3-tts-1.7b-voicedesign",
@@ -2963,7 +3148,24 @@
           "pt",
           "es",
           "it"
-        ]
+        ],
+        "modelCapabilities": {
+          "voiceCloning": false,
+          "voiceDesign": true,
+          "presetOnly": false,
+          "loraRuntime": "session",
+          "loraTraining": "experimental",
+          "loraTrainingUrl": "https://github.com/ARahim3/mlx-tune/blob/main/examples/20_qwen3_tts_finetuning.py",
+          "styleControl": "instruction",
+          "styleControlExample": "A warm adult narrator",
+          "polishNative": false,
+          "sampleRateHz": 24000,
+          "trainingSampleRateHz": 24000,
+          "trainingVramGb": null,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: qwen3_tts (tasks: tts, vdes). Text-prompted voice design only (no reference audio cloning). 10 languages (no native Polish)."
+        }
       },
       {
         "value": "chatterbox",
@@ -3004,7 +3206,24 @@
           "zh",
           "ms",
           "sw"
-        ]
+        ],
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "none",
+          "loraTraining": "external_only",
+          "loraTrainingUrl": "https://github.com/gokhaneraslan/chatterbox-finetuning",
+          "styleControl": "none",
+          "styleControlExample": null,
+          "polishNative": true,
+          "sampleRateHz": 24000,
+          "trainingSampleRateHz": 16000,
+          "trainingVramGb": 24,
+          "license": "MIT",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: chatterbox (tasks: tts, clon, vc). Defaults to V2; pass chatterbox.multilingual_t3=v3 for V3. No runtime LoRA or paralinguistic tags in audio.cpp v0.9.9. Upstream archived August 2026."
+        }
       },
       {
         "value": "omnivoice",
@@ -3035,7 +3254,24 @@
           "zh",
           "ko",
           "ar"
-        ]
+        ],
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": true,
+          "presetOnly": false,
+          "loraRuntime": "none",
+          "loraTraining": "supported",
+          "loraTrainingUrl": "https://github.com/k2-fsa/OmniVoice/blob/master/docs/lora_finetuning.md",
+          "styleControl": "tags",
+          "styleControlExample": "[laughter] You really got me.",
+          "polishNative": true,
+          "sampleRateHz": 24000,
+          "trainingSampleRateHz": 24000,
+          "trainingVramGb": null,
+          "license": "CC-BY-NC (weights); Apache-2.0 (code); Higgs Audio v2 Tokenizer License",
+          "commercialSafe": false,
+          "notes": "audio.cpp family: omnivoice (tasks: tts, clon, vdes). 600+ languages incl. Polish, no runtime LoRA in audio.cpp v0.9.9. Strictly non-commercial weights (CC-BY-NC from Emilia)."
+        }
       },
       {
         "value": "kugelaudio-0-open",
@@ -3076,7 +3312,24 @@
           "et",
           "lv",
           "lt"
-        ]
+        ],
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "none",
+          "loraTraining": "experimental",
+          "loraTrainingUrl": "https://github.com/voicepowered-ai/VibeVoice-finetuning",
+          "styleControl": "none",
+          "styleControlExample": null,
+          "polishNative": true,
+          "sampleRateHz": 24000,
+          "trainingSampleRateHz": 24000,
+          "trainingVramGb": 48,
+          "license": "MIT",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: kugelaudio (24 EU languages incl. Polish). Prebuilt GGUF ships preset-only (4 voices); cloning requires local reconversion with --include-reference-encoder. AudioSeal watermark not applied in audio.cpp."
+        }
       },
       {
         "value": "moss-tts-local-v1.5",
@@ -3109,7 +3362,24 @@
           "zh",
           "ko",
           "ar"
-        ]
+        ],
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "none",
+          "loraTraining": "experimental",
+          "loraTrainingUrl": "https://github.com/OpenMOSS/MOSS-TTS",
+          "styleControl": "tags",
+          "styleControlExample": "[pause 3.2s]",
+          "polishNative": true,
+          "sampleRateHz": 48000,
+          "trainingSampleRateHz": 48000,
+          "trainingVramGb": null,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: moss_tts_local (31 languages incl. Polish). No runtime LoRA in audio.cpp v0.9.9; official sft.py is full SFT only. 16-bit GGUF recommended (Q8 shows ASR-match drift)."
+        }
       },
       {
         "value": "stable-audio-3-small-sfx",
@@ -3125,7 +3395,14 @@
         "estimatedSizeBytes": 1683576512,
         "estimatedVramGb": 3,
         "cudaRecommended": true,
-        "sha256": "bfe435d2c5841868a7025433929ee250e51e491be369a279f341221539c71841"
+        "sha256": "bfe435d2c5841868a7025433929ee250e51e491be369a279f341221539c71841",
+        "modelCapabilities": {
+          "task": "sfx",
+          "sampleRateHz": 44100,
+          "license": "Stability AI Community License + Gemma Terms of Use",
+          "commercialSafe": "conditional",
+          "notes": "audio.cpp family: stable_audio (--task gen, max 120 s, English prompts). Free under $1M/yr revenue with prior registration, attribution 'Powered by Stability AI', and Gemma Terms of Use."
+        }
       },
       {
         "value": "stable-audio-3-small-music",
@@ -3141,7 +3418,14 @@
         "estimatedSizeBytes": 1683576608,
         "estimatedVramGb": 3,
         "cudaRecommended": true,
-        "sha256": "a6d9176e11b857409b28cf5a69f4fefd8f3e61907b3b10d867f1f4c0a7eb9418"
+        "sha256": "a6d9176e11b857409b28cf5a69f4fefd8f3e61907b3b10d867f1f4c0a7eb9418",
+        "modelCapabilities": {
+          "task": "music",
+          "sampleRateHz": 44100,
+          "license": "Stability AI Community License + Gemma Terms of Use",
+          "commercialSafe": "conditional",
+          "notes": "audio.cpp family: stable_audio (--task gen, instrumental only, max 120 s, English prompts). Same Stability AI Community License (<$1M/yr) + Gemma Terms of Use."
+        }
       },
       {
         "value": "mossformer2-se-48k",
@@ -3157,7 +3441,14 @@
         "estimatedSizeBytes": 221204900,
         "estimatedVramGb": 1.5,
         "cudaRecommended": false,
-        "sha256": "5bf9c8bfc1b08a0c7a655a3cbd408967f0c807ad8cab3a3365cad5b8f743246c"
+        "sha256": "5bf9c8bfc1b08a0c7a655a3cbd408967f0c807ad8cab3a3365cad5b8f743246c",
+        "modelCapabilities": {
+          "task": "denoise",
+          "sampleRateHz": 48000,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: mossformer2 (--task s2s). Downmixes stereo to 48 kHz mono."
+        }
       },
       {
         "value": "mossformer2-sr-48k",
@@ -3173,7 +3464,14 @@
         "estimatedSizeBytes": 219883232,
         "estimatedVramGb": 1.5,
         "cudaRecommended": false,
-        "sha256": "03cc96163a039b64ee048c9852731395661fd647d88ff752dc4035ff3b7ff680"
+        "sha256": "03cc96163a039b64ee048c9852731395661fd647d88ff752dc4035ff3b7ff680",
+        "modelCapabilities": {
+          "task": "super_res",
+          "sampleRateHz": 48000,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: mossformer2 (--task s2s). Bandwidth restoration to 48 kHz mono."
+        }
       },
       {
         "value": "mossformer2-ss-16k",
@@ -3189,7 +3487,14 @@
         "estimatedSizeBytes": 112087204,
         "estimatedVramGb": 1.2,
         "cudaRecommended": false,
-        "sha256": "44f36996d5d86583d13670b0d7284d069df48e432f7f2262275a6676d815feb5"
+        "sha256": "44f36996d5d86583d13670b0d7284d069df48e432f7f2262275a6676d815feb5",
+        "modelCapabilities": {
+          "task": "separation_2spk",
+          "sampleRateHz": 16000,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: mossformer2 (--task sep). Two-speaker separation at 16 kHz mono; default 2s windows may swap speakers at boundaries."
+        }
       },
       {
         "value": "zonos3-mini",
@@ -3245,7 +3550,24 @@
         "estimatedSizeBytes": 1160861792,
         "estimatedVramGb": 3.5,
         "cudaRecommended": false,
-        "sha256": "66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec"
+        "sha256": "66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec",
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "none",
+          "loraTraining": "experimental",
+          "loraTrainingUrl": "https://github.com/Zyphra/ZONOS3-Mini",
+          "styleControl": "none",
+          "styleControlExample": null,
+          "polishNative": true,
+          "sampleRateHz": 44100,
+          "trainingSampleRateHz": 44100,
+          "trainingVramGb": null,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: zonos3 (MECT-B2 speaker_mode=embedding). 43 languages incl. Polish. Emotion steering, accent LoRA, voice design, and LACI are not yet exposed in audio.cpp v0.9.9."
+        }
       },
       {
         "value": "dbs-tiger-dnr",
@@ -3261,7 +3583,14 @@
         "estimatedSizeBytes": 4150052,
         "estimatedVramGb": 1,
         "cudaRecommended": false,
-        "sha256": "e60221fd4632394fe1fe0d2bde32bfab6e3d3e31dba18494a70c031f94478182"
+        "sha256": "e60221fd4632394fe1fe0d2bde32bfab6e3d3e31dba18494a70c031f94478182",
+        "modelCapabilities": {
+          "task": "separation_dnr",
+          "sampleRateHz": 44100,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: dbs (--task sep). Offline 3-stem (music/sfx/speech) separator at 44.1 kHz mono. Weights Apache-2.0 (trained on DnR v2 — review dataset provenance)."
+        }
       },
       {
         "value": "dbs-bsrnn-dnr",
@@ -3277,7 +3606,14 @@
         "estimatedSizeBytes": 18912928,
         "estimatedVramGb": 1.2,
         "cudaRecommended": false,
-        "sha256": "71fb7e90bda319abdcccd40d25e6a1d37db9dbf30d39a328e98e1028850799d4"
+        "sha256": "71fb7e90bda319abdcccd40d25e6a1d37db9dbf30d39a328e98e1028850799d4",
+        "modelCapabilities": {
+          "task": "separation_dnr",
+          "sampleRateHz": 44100,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: dbs (--task sep --variant bsrnn). Offline 3-stem separator at 44.1 kHz mono. Weights Apache-2.0 (trained on DnR v2 — review dataset provenance)."
+        }
       },
       {
         "value": "bs-roformer-ep368",
@@ -3289,11 +3625,18 @@
         "group": "audio.cpp separation",
         "description": "Band-Split RoFormer GGUF for stereo vocal and accompaniment M&E separation via audio.cpp (sep task). Note: checkpoint license is unverified for commercial redistribution; prefer DBS-TIGER DnR for commercial-safe pipelines.",
         "recommended": false,
-        "license": "other",
+        "license": "unknown",
         "estimatedSizeBytes": 172533760,
         "estimatedVramGb": 2,
         "cudaRecommended": true,
-        "sha256": "c3d3fc0ebf20a21f6dec38df66f919c892efed680dd006de367ec462611200bc"
+        "sha256": "c3d3fc0ebf20a21f6dec38df66f919c892efed680dd006de367ec462611200bc",
+        "modelCapabilities": {
+          "task": "separation_vocal",
+          "sampleRateHz": 44100,
+          "license": "unknown",
+          "commercialSafe": false,
+          "notes": "audio.cpp family: bs_roformer (--task sep). Commercial blocker: source checkpoint ep368 has no documented commercial license (audio.cpp docs/model_licenses.md marks Unclear)."
+        }
       },
       {
         "value": "mel-band-roformer",
@@ -3309,7 +3652,14 @@
         "estimatedSizeBytes": 251748928,
         "estimatedVramGb": 2.5,
         "cudaRecommended": true,
-        "sha256": "2dd898ceb0e3812c18d6125dcd60174d35d3da22c94add76b029fbb21fc238fd"
+        "sha256": "2dd898ceb0e3812c18d6125dcd60174d35d3da22c94add76b029fbb21fc238fd",
+        "modelCapabilities": {
+          "task": "separation_vocal",
+          "sampleRateHz": 44100,
+          "license": "MIT",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: mel_band_roformer (--task sep). Declared MIT (KimberleyJSN Kim Vocal 2); verify GGUF SHA-256 provenance before commercial release."
+        }
       },
       {
         "value": "dialogue-sidon2",
@@ -3325,7 +3675,14 @@
         "estimatedSizeBytes": 625021280,
         "estimatedVramGb": 2,
         "cudaRecommended": true,
-        "sha256": "1eb1c8c54e97694a76d0b555e638510f899ab4d838bc4d790342d14d132f22a6"
+        "sha256": "1eb1c8c54e97694a76d0b555e638510f899ab4d838bc4d790342d14d132f22a6",
+        "modelCapabilities": {
+          "task": "separation_2spk",
+          "sampleRateHz": 24000,
+          "license": "CC-BY-NC-4.0",
+          "commercialSafe": false,
+          "notes": "audio.cpp family: dialogue_sidon2 (--task sep). Strictly non-commercial weights (CC-BY-NC-4.0 from Fisher corpus); model card prohibits voice cloning & speaker ID use."
+        }
       },
       {
         "value": "overtone-base",
@@ -3337,11 +3694,18 @@
         "group": "audio.cpp enhancement",
         "description": "Restores compressed or band-limited stereo audio to 48 kHz bandwidth in 2 flow-matching steps via audio.cpp v0.9.9 (s2s task).",
         "recommended": false,
-        "license": "other",
+        "license": "Apache-2.0",
         "estimatedSizeBytes": 61591904,
         "estimatedVramGb": 1.5,
         "cudaRecommended": false,
-        "sha256": "0c5d3914e0ee51690657e37e870d13d0b74a0521ac30a59e81eb93559bf80eb6"
+        "sha256": "0c5d3914e0ee51690657e37e870d13d0b74a0521ac30a59e81eb93559bf80eb6",
+        "modelCapabilities": {
+          "task": "restoration",
+          "sampleRateHz": 48000,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: overtone (--task s2s, offline, GPU recommended). Verify HF LICENSE file & training dataset provenance before commercial release."
+        }
       },
       {
         "value": "overtone-small",
@@ -3357,7 +3721,14 @@
         "estimatedSizeBytes": 37418976,
         "estimatedVramGb": 1,
         "cudaRecommended": false,
-        "sha256": "a0be3e23622b0a607193c0bcaef10d2b883c9a7c142c9a54b5892bcce60f8b3a"
+        "sha256": "a0be3e23622b0a607193c0bcaef10d2b883c9a7c142c9a54b5892bcce60f8b3a",
+        "modelCapabilities": {
+          "task": "restoration",
+          "sampleRateHz": 48000,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: overtone (--task s2s, offline, GPU recommended). Verify HF LICENSE file & training dataset provenance before commercial release."
+        }
       },
       {
         "value": "wespeaker-resnet34-lm",
@@ -3369,11 +3740,18 @@
         "group": "audio.cpp analysis",
         "description": "256-dimensional speaker embedding encoder for voice-cloning timbre similarity QA via audio.cpp v0.9.9 (speaker task).",
         "recommended": true,
-        "license": "Apache-2.0",
+        "license": "CC-BY-4.0",
         "estimatedSizeBytes": 26530432,
         "estimatedVramGb": 0.5,
         "cudaRecommended": false,
-        "sha256": "33d838bfaf023b980e93ad898b51f98c4dc51e59dc1a40b11c23449310a693b3"
+        "sha256": "33d838bfaf023b980e93ad898b51f98c4dc51e59dc1a40b11c23449310a693b3",
+        "modelCapabilities": {
+          "task": "speaker_embedding",
+          "sampleRateHz": 16000,
+          "license": "CC-BY-4.0",
+          "commercialSafe": "conditional",
+          "notes": "audio.cpp family: wespeaker (--task spk, 256-d, 125 ms - 30 s mono 16 kHz). Weights inherit VoxCeleb CC-BY-4.0 (attribution required, review GDPR/biometrics)."
+        }
       },
       {
         "value": "redimnet2-plus-lmft",
@@ -3385,11 +3763,18 @@
         "group": "audio.cpp analysis",
         "description": "192-dimensional speaker embedding encoder for voice verification via audio.cpp v0.9.9 (speaker task).",
         "recommended": false,
-        "license": "other",
+        "license": "Apache-2.0 (declared; NC dataset conflict)",
         "estimatedSizeBytes": 50469632,
         "estimatedVramGb": 0.6,
         "cudaRecommended": false,
-        "sha256": "6ee5ef2cafbde0c080a035c4f3964b3ae96d678fa3ef5fac650cef36b493fcbb"
+        "sha256": "6ee5ef2cafbde0c080a035c4f3964b3ae96d678fa3ef5fac650cef36b493fcbb",
+        "modelCapabilities": {
+          "task": "speaker_embedding",
+          "sampleRateHz": 16000,
+          "license": "Apache-2.0 (declared; NC dataset conflict)",
+          "commercialSafe": "conditional",
+          "notes": "audio.cpp family: redimnet (--task spk, 192-d, 125 ms - 30 s mono 16 kHz). License conflict: declared Apache-2.0 trained on NC corpora (VoxBlink2 CC-BY-NC-SA-4.0, KeSpeech, CN-Celeb)."
+        }
       },
       {
         "value": "zonos3-mini-raw-ref",
@@ -3457,7 +3842,24 @@
         "estimatedSizeBytes": 6744208160,
         "estimatedVramGb": 6.5,
         "cudaRecommended": true,
-        "sha256": "66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec"
+        "sha256": "66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec",
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "none",
+          "loraTraining": "experimental",
+          "loraTrainingUrl": "https://github.com/Zyphra/ZONOS3-Mini",
+          "styleControl": "none",
+          "styleControlExample": null,
+          "polishNative": true,
+          "sampleRateHz": 44100,
+          "trainingSampleRateHz": 44100,
+          "trainingVramGb": null,
+          "license": "Apache-2.0 (ZONOS3-Mini & ZAC-1); MIT (w2v-bert-2.0)",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: zonos3 (speaker_mode=reference, +ZAC encoder & w2v-bert-2.0 teacher). Same audio.cpp v0.9.9 feature gaps as zonos3-mini; raw-ref encoding is very slow on CPU."
+        }
       }
     ],
     "parakeet": [

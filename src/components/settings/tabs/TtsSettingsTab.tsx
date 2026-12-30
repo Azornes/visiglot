@@ -1282,10 +1282,10 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                     min={0}
                     max={500}
                     step={10}
-                    value={formData.tts.audiocpp_restart_every_n ?? 0}
+                    value={formData.tts.audiocpp_restart_every_n ?? 75}
                     onChange={(e) => {
                       const raw = Number(e.target.value);
-                      const next = Number.isFinite(raw) ? Math.max(0, Math.min(500, Math.round(raw))) : 0;
+                      const next = Number.isFinite(raw) ? Math.max(0, Math.min(500, Math.round(raw))) : 75;
                       updateSetting('tts', 'audiocpp_restart_every_n', next);
                     }}
                     title={t('settings.ttsAudiocppRestartEveryHint', {
@@ -1299,6 +1299,61 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
           />
         ) : null}
         <AudioCppDiagnosticsRow settings={formData} />
+      </SettingSection>
+
+      <SettingSection
+        title={t('settings.ttsIsolatedVcTitle', {
+          defaultValue: 'Optional Isolated Voice Conversion (TTS → VC)',
+        })}
+        description={t('settings.ttsIsolatedVcDesc', {
+          defaultValue:
+            'Opt-in post-processing via an external CLI (e.g. Applio/RVC or Seed-VC) running in a separate OS process. Placeholders: {input}, {output}, {reference}. Disabled by default.',
+        })}
+      >
+        <div className="p-3 space-y-2.5 text-xs">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[var(--fg)]">
+              {t('settings.ttsIsolatedVcEnableLabel', {
+                defaultValue: 'Enable external VC post-conversion for dubbing',
+              })}
+            </span>
+            <Switch
+              checked={Boolean(formData.tts.vc_post_enabled)}
+              onChange={(checked) => updateSetting('tts', 'vc_post_enabled', checked)}
+            />
+          </div>
+          {formData.tts.vc_post_enabled && (
+            <>
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-[var(--fg-dim)]">
+                  {t('settings.ttsIsolatedVcCmdLabel', {
+                    defaultValue: 'External CLI command template',
+                  })}
+                </span>
+                <input
+                  type="text"
+                  data-testid="tts-vc-post-command-input"
+                  value={formData.tts.vc_post_command ?? ''}
+                  onChange={(e) => updateSetting('tts', 'vc_post_command', e.target.value)}
+                  placeholder='rvc-cli --in "{input}" --out "{output}" --ref "{reference}"'
+                  className="form-input text-xs w-full font-mono"
+                />
+              </label>
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <span className="text-[11px] text-[var(--fg-dim)]">
+                  {t('settings.ttsIsolatedVcLicenseAckLabel', {
+                    defaultValue:
+                      'I verified the license of my external VC tool (required in Commercial-Safe Mode)',
+                  })}
+                </span>
+                <Switch
+                  checked={Boolean(formData.tts.vc_post_license_ack)}
+                  onChange={(checked) => updateSetting('tts', 'vc_post_license_ack', checked)}
+                />
+              </div>
+            </>
+          )}
+        </div>
       </SettingSection>
 
       <SettingSection

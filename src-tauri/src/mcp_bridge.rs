@@ -322,6 +322,241 @@ async fn handle_connection(
             )
             .await
         }
+        ("GET", "/voices") => {
+            let s = settings_manager.get();
+            let voices: Vec<serde_json::Value> = s
+                .tts
+                .voice_profiles
+                .iter()
+                .map(|vp| {
+                    serde_json::json!({
+                        "id": vp.id,
+                        "name": vp.name,
+                        "provider": vp.provider,
+                        "model": vp.model,
+                        "isAiGenerated": vp.is_ai_generated,
+                        "consentHolder": vp.consent_holder,
+                        "consentGrantedAt": vp.consent_granted_at,
+                    })
+                })
+                .collect();
+            write_json_response(
+                &mut stream,
+                "200 OK",
+                &serde_json::json!({
+                    "ok": true,
+                    "voices": voices,
+                    "agentVoiceBindings": s.tts.agent_voice_bindings,
+                }),
+            )
+            .await
+        }
+        ("POST", "/voices/bind-agent") => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct BindReq {
+                agent_id: String,
+                #[serde(default)]
+                voice_profile_id: Option<String>,
+            }
+            let req: BindReq = match serde_json::from_slice(&body) {
+                Ok(r) => r,
+                Err(err) => {
+                    return write_json_response(
+                        &mut stream,
+                        "400 Bad Request",
+                        &serde_json::json!({ "error": format!("Invalid request JSON: {err}") }),
+                    )
+                    .await;
+                }
+            };
+            let agent_id = req.agent_id.trim().to_string();
+            if agent_id.is_empty() {
+                return write_json_response(
+                    &mut stream,
+                    "400 Bad Request",
+                    &serde_json::json!({ "error": "agentId cannot be empty" }),
+                )
+                .await;
+            }
+            let mut next = settings_manager.get();
+            match req
+                .voice_profile_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                Some(vp_id) => {
+                    if !next.tts.voice_profiles.iter().any(|vp| vp.id == vp_id) {
+                        return write_json_response(
+                            &mut stream,
+                            "404 Not Found",
+                            &serde_json::json!({ "error": format!("Voice profile '{vp_id}' not found") }),
+                        )
+                        .await;
+                    }
+                    next.tts
+                        .agent_voice_bindings
+                        .insert(agent_id.clone(), vp_id.to_string());
+                }
+                None => {
+                    next.tts.agent_voice_bindings.remove(&agent_id);
+                }
+            }
+            let bindings = next.tts.agent_voice_bindings.clone();
+            if let Err(err) = settings_manager.save(next) {
+                return write_json_response(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    &serde_json::json!({ "ok": false, "error": err.to_string() }),
+                )
+                .await;
+            }
+            write_json_response(
+                &mut stream,
+                "200 OK",
+                &serde_json::json!({ "ok": true, "agentVoiceBindings": bindings }),
+            )
+            .await
+        }
+        ("GET", "/audiobook/series") => {
+            let series = crate::audiobooks::persistence::list_series_rosters(&settings_manager)
+                .unwrap_or_default();
+            write_json_response(
+                &mut stream,
+                "200 OK",
+                &serde_json::json!({ "ok": true, "series": series }),
+            )
+            .await
+        }
+        ("POST", "/audiobook/series") => {
+            let roster: crate::audiobooks::models::AudiobookSeriesRoster =
+                match serde_json::from_slice(&body) {
+                    Ok(r) => r,
+                    Err(err) => {
+                        return write_json_response(
+                            &mut stream,
+                            "400 Bad Request",
+                            &serde_json::json!({ "error": format!("Invalid request JSON: {err}") }),
+                        )
+                        .await;
+                    }
+                };
+            match crate::audiobooks::persistence::save_series_roster(&settings_manager, roster) {
+                Ok(saved) => {
+                    write_json_response(
+                        &mut stream,
+                        "200 OK",
+                        &serde_json::json!({ "ok": true, "series": saved }),
+                    )
+                    .await
+                }
+                Err(err) => {
+                    write_json_response(
+                        &mut stream,
+                        "500 Internal Server Error",
+                        &serde_json::json!({ "ok": false, "error": err }),
+                    )
+                    .await
+                }
+            }
+        }
+        ("POST", "/audiobook/roster") => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct RosterUpdateReq {
+                project_id: String,
+                #[serde(default)]
+                series_id: Option<String>,
+                characters: Vec<crate::audiobooks::models::AudiobookCharacterEntry>,
+            }
+            let req: RosterUpdateReq = match serde_json::from_slice(&body) {
+                Ok(r) => r,
+                Err(err) => {
+                    return write_json_response(
+                        &mut stream,
+                        "400 Bad Request",
+                        &serde_json::json!({ "error": format!("Invalid request JSON: {err}") }),
+                    )
+                    .await;
+                }
+            };
+            let mut project = match crate::audiobooks::persistence::load_project_from_library(
+                &settings_manager,
+                &req.project_id,
+            ) {
+                Ok(p) => p,
+                Err(err) => {
+                    return write_json_response(
+                        &mut stream,
+                        "404 Not Found",
+                        &serde_json::json!({ "ok": false, "error": err }),
+                    )
+                    .await;
+                }
+            };
+            project.character_roster = req.characters;
+            if req.series_id.is_some() {
+                project.series_id = req.series_id;
+            }
+            match crate::audiobooks::persistence::save_project_to_library(
+                &settings_manager,
+                &mut project,
+            ) {
+                Ok(summary) => {
+                    write_json_response(
+                        &mut stream,
+                        "200 OK",
+                        &serde_json::json!({ "ok": true, "summary": summary }),
+                    )
+                    .await
+                }
+                Err(err) => {
+                    write_json_response(
+                        &mut stream,
+                        "500 Internal Server Error",
+                        &serde_json::json!({ "ok": false, "error": err }),
+                    )
+                    .await
+                }
+            }
+        }
+        ("POST", "/audiobook/queue/control") => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct QueueControlReq {
+                action: String,
+            }
+            let req: QueueControlReq = match serde_json::from_slice(&body) {
+                Ok(r) => r,
+                Err(err) => {
+                    return write_json_response(
+                        &mut stream,
+                        "400 Bad Request",
+                        &serde_json::json!({ "error": format!("Invalid request JSON: {err}") }),
+                    )
+                    .await;
+                }
+            };
+            let action = req.action.trim().to_ascii_lowercase();
+            if !matches!(action.as_str(), "pause" | "resume" | "cancel") {
+                return write_json_response(
+                    &mut stream,
+                    "400 Bad Request",
+                    &serde_json::json!({ "error": "action must be pause, resume, or cancel" }),
+                )
+                .await;
+            }
+            let _ = events_tx.send(
+                serde_json::json!({ "event": "queue_control", "action": action }).to_string(),
+            );
+            write_json_response(
+                &mut stream,
+                "200 OK",
+                &serde_json::json!({ "ok": true, "action": action }),
+            )
+            .await
+        }
         ("POST", "/audiocpp/restart") => {
             let ac = audiocpp_state.clone();
             let stopped = tokio::task::spawn_blocking(move || {

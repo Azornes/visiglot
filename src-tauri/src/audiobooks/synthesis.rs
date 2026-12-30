@@ -133,6 +133,7 @@ pub(crate) fn annotate_segment_audio(segment: &mut AudiobookSegment, path: &Path
             segment.audio_crest_db = metrics.crest_factor_db;
             segment.audio_clipping_ratio = metrics.clipping_ratio;
             segment.audio_hf_rolloff_ratio = metrics.hf_rolloff_ratio;
+            segment.audio_acoustic_score = metrics.acoustic_quality_score;
             segment.audio_quality = Some(metrics.quality);
             segment.audio_quality_issues = metrics.issues;
         }
@@ -151,6 +152,7 @@ pub(crate) fn annotate_segment_audio(segment: &mut AudiobookSegment, path: &Path
             segment.audio_crest_db = None;
             segment.audio_clipping_ratio = None;
             segment.audio_hf_rolloff_ratio = None;
+            segment.audio_acoustic_score = None;
             segment.audio_quality = Some("warning".to_string());
             segment.audio_quality_issues = vec!["Audio analysis unavailable".to_string()];
         }
@@ -190,6 +192,8 @@ fn push_take(segment: &mut AudiobookSegment, audio_file: &Path, meta: TakeProven
 }
 
 const LONG_SYNTH_SPLIT_CHARS: usize = 500;
+const SPLIT_CHUNK_FADE_MS: u32 = 40;
+const SPLIT_CHUNK_PAUSE_MS: u32 = 80;
 
 /// Splits ultra-long synthesis text on sentence boundaries (falling back to whitespace)
 /// so tokenizer-free engines like VoxCPM2 avoid truncation or drift on huge paragraphs.
@@ -250,7 +254,7 @@ pub(crate) fn split_long_synthesis_text(input: &str, max_chars: usize) -> Vec<St
     chunks
 }
 
-fn concat_pcm16_mono_with_fade(parts: Vec<AudioData>) -> AudioData {
+fn concat_pcm16_mono_with_fade(parts: Vec<AudioData>, fade_ms: u32, pause_ms: u32) -> AudioData {
     if parts.is_empty() {
         return AudioData {
             bytes: Vec::new(),
@@ -258,9 +262,12 @@ fn concat_pcm16_mono_with_fade(parts: Vec<AudioData>) -> AudioData {
         };
     }
     let sample_rate = parts[0].sample_rate;
-    let fade_samples = ((sample_rate as usize) * 15) / 1000;
+    let clamped_fade_ms = fade_ms.clamp(15, 100);
+    let fade_samples = ((sample_rate as usize) * (clamped_fade_ms as usize)) / 1000;
+    let pause_samples = ((sample_rate as usize) * (pause_ms.min(500) as usize)) / 1000;
+    let total_parts = parts.len();
     let mut out_samples: Vec<i16> = Vec::new();
-    for part in parts {
+    for (idx, part) in parts.into_iter().enumerate() {
         let mut s: Vec<i16> = part
             .bytes
             .as_chunks::<2>()
@@ -279,6 +286,9 @@ fn concat_pcm16_mono_with_fade(parts: Vec<AudioData>) -> AudioData {
             }
         }
         out_samples.extend(s);
+        if idx + 1 < total_parts && pause_samples > 0 {
+            out_samples.resize(out_samples.len() + pause_samples, 0);
+        }
     }
     let mut bytes = Vec::with_capacity(out_samples.len() * 2);
     for sample in out_samples {
@@ -728,7 +738,11 @@ pub(crate) async fn generate_segment_audio(
             }
             match chunk_err {
                 Some(err) => Err(err),
-                None => Ok(concat_pcm16_mono_with_fade(parts)),
+                None => Ok(concat_pcm16_mono_with_fade(
+                    parts,
+                    SPLIT_CHUNK_FADE_MS,
+                    SPLIT_CHUNK_PAUSE_MS,
+                )),
             }
         }
     };
@@ -844,5 +858,42 @@ mod tests {
         let chunks = split_long_synthesis_text(&combined, 80);
         assert!(chunks.len() >= 3);
         assert!(chunks.iter().all(|c| c.chars().count() <= 80));
+    }
+
+    #[test]
+    fn concat_applies_40ms_raised_cosine_fade_and_pause_gap() {
+        let sr = 10_000u32;
+        let samples = vec![20_000i16; 2_000];
+        let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+        let out = concat_pcm16_mono_with_fade(
+            vec![
+                AudioData {
+                    bytes: bytes.clone(),
+                    sample_rate: sr,
+                },
+                AudioData {
+                    bytes,
+                    sample_rate: sr,
+                },
+            ],
+            40,
+            80,
+        );
+        let out_samples: Vec<i16> = out
+            .bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| i16::from_le_bytes(*c))
+            .collect();
+        assert_eq!(out_samples.len(), 2_000 + 800 + 2_000);
+        // Smooth fade-in and fade-out keep boundaries near zero.
+        assert!(out_samples[0].abs() < 200);
+        assert!(out_samples[1_999].abs() < 200);
+        assert!(out_samples[2_000..2_800].iter().all(|&s| s == 0));
+        assert!(out_samples[2_800].abs() < 200);
+        assert!(out_samples[4_799].abs() < 200);
+        // Middle samples untouched.
+        assert_eq!(out_samples[1_000], 20_000);
     }
 }

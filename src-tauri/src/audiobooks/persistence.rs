@@ -9,7 +9,9 @@ use tempfile::NamedTempFile;
 
 use crate::config::SettingsManager;
 
-use super::models::{AudiobookCacheCleanupResult, AudiobookProject, AudiobookProjectSummary};
+use super::models::{
+    AudiobookCacheCleanupResult, AudiobookProject, AudiobookProjectSummary, AudiobookSeriesRoster,
+};
 
 const MAX_PROJECT_BYTES: u64 = 100 * 1024 * 1024;
 const MAX_COVER_BYTES: u64 = 20 * 1024 * 1024;
@@ -24,6 +26,78 @@ pub(crate) fn audiobooks_projects_dir(settings: &SettingsManager) -> Result<Path
     let dir = audiobooks_root_dir(settings)?.join("projects");
     fs::create_dir_all(&dir).map_err(|e| format!("Cannot create audiobooks projects dir: {e}"))?;
     Ok(dir)
+}
+
+pub(crate) fn audiobooks_series_dir(settings: &SettingsManager) -> Result<PathBuf, String> {
+    let dir = audiobooks_root_dir(settings)?.join("series");
+    fs::create_dir_all(&dir).map_err(|e| format!("Cannot create audiobooks series dir: {e}"))?;
+    Ok(dir)
+}
+
+fn series_file_path(settings: &SettingsManager, series_id: &str) -> Result<PathBuf, String> {
+    Ok(audiobooks_series_dir(settings)?.join(format!("{}.series.json", sanitize_id(series_id))))
+}
+
+pub(crate) fn list_series_rosters(
+    settings: &SettingsManager,
+) -> Result<Vec<AudiobookSeriesRoster>, String> {
+    let dir = audiobooks_series_dir(settings)?;
+    let mut items = Vec::new();
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Ok(items);
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !name.ends_with(".series.json") {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        if let Ok(roster) = serde_json::from_slice::<AudiobookSeriesRoster>(&bytes) {
+            items.push(roster);
+        }
+    }
+    items.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then_with(|| a.name.cmp(&b.name)));
+    Ok(items)
+}
+
+pub(crate) fn save_series_roster(
+    settings: &SettingsManager,
+    mut roster: AudiobookSeriesRoster,
+) -> Result<AudiobookSeriesRoster, String> {
+    let clean_name = roster.name.trim().to_string();
+    if clean_name.is_empty() {
+        return Err("Series name cannot be empty.".to_string());
+    }
+    let clean_id = if roster.id.trim().is_empty() {
+        sanitize_id(&clean_name.to_ascii_lowercase().replace(' ', "_"))
+    } else {
+        sanitize_id(&roster.id)
+    };
+    roster.name = clean_name;
+    roster.id = clean_id;
+    roster.updated_at = Utc::now().to_rfc3339();
+    let path = series_file_path(settings, &roster.id)?;
+    write_json_atomic(&path, &roster)?;
+    Ok(roster)
+}
+
+pub(crate) fn delete_series_roster(
+    settings: &SettingsManager,
+    series_id: &str,
+) -> Result<(), String> {
+    let path = series_file_path(settings, series_id)?;
+    if path.is_file() {
+        fs::remove_file(&path).map_err(|e| format!("Failed deleting series roster: {e}"))?;
+    }
+    Ok(())
 }
 
 pub(crate) fn audiobooks_covers_dir(settings: &SettingsManager) -> Result<PathBuf, String> {
@@ -392,6 +466,7 @@ mod tests {
             trim_audio_silence: false,
             remote_concurrency: 1,
             default_voice_profile_id: None,
+            series_id: None,
             character_roster: Vec::new(),
             pronunciation_rules: Vec::new(),
             export_prefs: None,
@@ -428,6 +503,7 @@ mod tests {
                     audio_crest_db: None,
                     audio_clipping_ratio: None,
                     audio_hf_rolloff_ratio: None,
+                audio_acoustic_score: None,
                     asr_verification_score: None,
                     speaker_similarity: None,
                     asr_transcribed_text: None,
@@ -476,6 +552,7 @@ mod tests {
                 audio_crest_db: None,
                 audio_clipping_ratio: None,
                 audio_hf_rolloff_ratio: None,
+                audio_acoustic_score: None,
                 asr_verification_score: None,
                 speaker_similarity: None,
                 asr_transcribed_text: None,
@@ -500,6 +577,7 @@ mod tests {
             trim_audio_silence: false,
             remote_concurrency: 1,
             default_voice_profile_id: None,
+            series_id: None,
             character_roster: Vec::new(),
             pronunciation_rules: Vec::new(),
             export_prefs: None,
@@ -556,5 +634,35 @@ mod tests {
         let txt_file = dir.path().join("secret.txt");
         std::fs::write(&txt_file, b"secret-text").unwrap();
         assert!(read_cover_data_url(&txt_file).is_err());
+    }
+
+    #[test]
+    fn series_roster_persists_lists_and_deletes_cleanly() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let sm = SettingsManager::new(dir.path().to_path_buf());
+        let saved = save_series_roster(
+            &sm,
+            AudiobookSeriesRoster {
+                id: String::new(),
+                name: "Chronicles Vol".to_string(),
+                description: "Shared cast".to_string(),
+                updated_at: String::new(),
+                characters: vec![crate::audiobooks::models::AudiobookCharacterEntry {
+                    id: "c1".to_string(),
+                    name: "Jan".to_string(),
+                    aliases: vec!["Kapitan".to_string()],
+                    voice_profile_id: Some("vp-jan".to_string()),
+                    description: "Protagonist".to_string(),
+                    default_style_prompt: Some("calm".to_string()),
+                }],
+            },
+        )
+        .expect("save series");
+        assert_eq!(saved.id, "chronicles_vol");
+        let list = list_series_rosters(&sm).expect("list series");
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].characters[0].name, "Jan");
+        delete_series_roster(&sm, &saved.id).expect("delete series");
+        assert!(list_series_rosters(&sm).expect("list after delete").is_empty());
     }
 }

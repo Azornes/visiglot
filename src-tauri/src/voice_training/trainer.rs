@@ -16,8 +16,8 @@ use tauri::{AppHandle, Emitter};
 use crate::audiocpp::AudioCppState;
 
 use super::{
-    CudaProbeResult, SetupProgressEvent, TrainingConfig, TrainingEnvStatus,
-    TrainingProgressEvent, TrainingStatus, VoxCpmPreset,
+    CudaProbeResult, SetupProgressEvent, TrainingConfig, TrainingEngineDescriptor,
+    TrainingEnvStatus, TrainingProgressEvent, TrainingStatus, VoxCpmPreset,
 };
 
 const MAX_LOG_TAIL: usize = 80;
@@ -25,6 +25,73 @@ const VOXCPM_TRAIN_SCRIPT_URL: &str =
     "https://raw.githubusercontent.com/OpenBMB/VoxCPM/main/scripts/train_voxcpm_finetune.py";
 const UV_WINDOWS_ZIP_URL: &str =
     "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
+
+/// Returns the catalog of supported isolated training engines.
+/// Each engine receives its own `<sidecar>/engines/<id>/.venv` to prevent
+/// `torch` / `transformers` dependency conflicts while sharing `bin/uv` and `cache/`.
+pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
+    vec![
+        TrainingEngineDescriptor {
+            id: "voxcpm2".to_string(),
+            label: "VoxCPM 2 (LoRA, 48 kHz out)".to_string(),
+            license: "Apache-2.0".to_string(),
+            sample_rate: 16_000,
+            script_filename: "train_voxcpm_finetune.py".to_string(),
+            runtime_lora_supported: true,
+            commercial_safe: true,
+            status: "ready".to_string(),
+            min_vram_gb: 12,
+            repo_url: "https://github.com/OpenBMB/VoxCPM".to_string(),
+        },
+        TrainingEngineDescriptor {
+            id: "chatterbox".to_string(),
+            label: "Chatterbox (Low-VRAM LoRA)".to_string(),
+            license: "MIT / Apache-2.0".to_string(),
+            sample_rate: 16_000,
+            script_filename: "train.py".to_string(),
+            runtime_lora_supported: false,
+            commercial_safe: true,
+            status: "experimental".to_string(),
+            min_vram_gb: 8,
+            repo_url: "https://github.com/gokhaneraslan/chatterbox-finetuning".to_string(),
+        },
+        TrainingEngineDescriptor {
+            id: "zonos3-mini".to_string(),
+            label: "ZONOS3-Mini (LoRA, 44.1 kHz)".to_string(),
+            license: "Apache-2.0".to_string(),
+            sample_rate: 44_100,
+            script_filename: "train.py".to_string(),
+            runtime_lora_supported: false,
+            commercial_safe: true,
+            status: "experimental".to_string(),
+            min_vram_gb: 12,
+            repo_url: "https://github.com/Zyphra/ZONOS3_finetuning".to_string(),
+        },
+    ]
+}
+
+/// Sanitizes an engine identifier so it can never escape `engines/`.
+pub fn sanitize_engine_id(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    if cleaned.is_empty() {
+        "voxcpm2".to_string()
+    } else {
+        cleaned
+    }
+}
+
+pub fn resolve_engine_descriptor(engine_id: &str) -> TrainingEngineDescriptor {
+    let id = sanitize_engine_id(engine_id);
+    list_training_engines()
+        .into_iter()
+        .find(|e| e.id == id)
+        .unwrap_or_else(|| list_training_engines().remove(0))
+}
 
 pub fn resolve_sidecar_dir(app_data_dir: Option<&Path>) -> PathBuf {
     let base = app_data_dir
@@ -34,11 +101,27 @@ pub fn resolve_sidecar_dir(app_data_dir: Option<&Path>) -> PathBuf {
     base.join("voice-training-sidecar")
 }
 
-fn find_uv_binary(sidecar_dir: &Path) -> Option<PathBuf> {
+/// Resolves the isolated directory for a single training engine:
+/// `<sidecar_root>/engines/<engine_id>/` (with backwards-compatible fallback for
+/// legacy flat `voxcpm2` installs).
+pub fn resolve_engine_dir(app_data_dir: Option<&Path>, engine_id: &str) -> PathBuf {
+    let root = resolve_sidecar_dir(app_data_dir);
+    let safe_id = sanitize_engine_id(engine_id);
+    let isolated = root.join("engines").join(&safe_id);
+    if safe_id == "voxcpm2"
+        && !isolated.join(".venv").is_dir()
+        && root.join(".venv").is_dir()
+    {
+        return root;
+    }
+    isolated
+}
+
+fn find_uv_binary(sidecar_root: &Path) -> Option<PathBuf> {
     let local_bin = if cfg!(windows) {
-        sidecar_dir.join("bin").join("uv.exe")
+        sidecar_root.join("bin").join("uv.exe")
     } else {
-        sidecar_dir.join("bin").join("uv")
+        sidecar_root.join("bin").join("uv")
     };
     if local_bin.is_file() {
         return Some(local_bin);
@@ -65,27 +148,37 @@ pub fn recommend_preset_for_vram(vram_mb: u64) -> &'static str {
     }
 }
 
-pub fn get_env_status(app_data_dir: Option<&Path>, audiocpp: &AudioCppState) -> TrainingEnvStatus {
-    let sidecar_dir = resolve_sidecar_dir(app_data_dir);
-    let uv_path = find_uv_binary(&sidecar_dir);
-    let script_path = sidecar_dir.join("train_voxcpm_finetune.py");
-    let pyproject_exists = sidecar_dir.join("pyproject.toml").is_file();
-    let venv_ready = sidecar_dir.join(".venv").is_dir();
+pub fn get_env_status(
+    app_data_dir: Option<&Path>,
+    audiocpp: &AudioCppState,
+    engine_id: Option<&str>,
+) -> TrainingEnvStatus {
+    let desc = resolve_engine_descriptor(engine_id.unwrap_or("voxcpm2"));
+    let sidecar_root = resolve_sidecar_dir(app_data_dir);
+    let engine_dir = resolve_engine_dir(app_data_dir, &desc.id);
+    let shared_cache_dir = sidecar_root.join("cache");
+    let uv_path = find_uv_binary(&sidecar_root);
+    let script_path = engine_dir.join(&desc.script_filename);
+    let pyproject_exists = engine_dir.join("pyproject.toml").is_file();
+    let venv_ready = engine_dir.join(".venv").is_dir();
     let audiocpp_installed = audiocpp
         .lock()
         .map(|s| s.is_installed())
         .unwrap_or(false);
 
     TrainingEnvStatus {
+        engine_id: desc.id,
         uv_available: uv_path.is_some(),
         uv_path: uv_path.map(|p| p.to_string_lossy().into_owned()),
-        sidecar_dir: sidecar_dir.to_string_lossy().into_owned(),
+        sidecar_dir: sidecar_root.to_string_lossy().into_owned(),
+        engine_dir: engine_dir.to_string_lossy().into_owned(),
+        shared_cache_dir: shared_cache_dir.to_string_lossy().into_owned(),
         pyproject_exists,
         script_exists: script_path.is_file(),
         script_path: script_path.to_string_lossy().into_owned(),
         venv_ready,
         audiocpp_installed,
-        target_sample_rate: 16_000,
+        target_sample_rate: desc.sample_rate,
         cuda_available: None,
         gpu_name: None,
         gpu_vram_mb: None,
@@ -182,10 +275,62 @@ lora:
     )
 }
 
-/// Generates the isolated `pyproject.toml` for the on-demand `uv` sidecar (Python 3.12, CUDA cu128, no Triton).
-pub fn build_uv_pyproject_toml() -> &'static str {
-    r#"[project]
-name = "visiglot-voice-trainer"
+/// Generates an isolated `pyproject.toml` tailored to a specific training engine
+/// so each engine keeps its own compatible `torch` / `transformers` dependency graph.
+pub fn build_engine_pyproject_toml(engine_id: &str) -> &'static str {
+    match sanitize_engine_id(engine_id).as_str() {
+        "chatterbox" => {
+            r#"[project]
+name = "visiglot-trainer-chatterbox"
+version = "0.1.0"
+description = "Isolated on-demand Chatterbox LoRA training sidecar for Visiglot"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.5.0",
+    "torchaudio>=2.5.0",
+    "peft>=0.12.0",
+    "safetensors>=0.4.5",
+    "transformers>=4.46.0,<4.52.0",
+    "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        "zonos3-mini" => {
+            r#"[project]
+name = "visiglot-trainer-zonos3-mini"
+version = "0.1.0"
+description = "Isolated on-demand ZONOS3-Mini LoRA training sidecar for Visiglot"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.5.0",
+    "torchaudio>=2.5.0",
+    "safetensors>=0.4.5",
+    "pyyaml>=6.0.2",
+    "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        _ => {
+            r#"[project]
+name = "visiglot-trainer-voxcpm2"
 version = "0.1.0"
 description = "Isolated on-demand VoxCPM 2 LoRA training sidecar for Visiglot"
 requires-python = ">=3.10,<3.13"
@@ -208,12 +353,15 @@ explicit = true
 torch = { index = "pytorch-cu128" }
 torchaudio = { index = "pytorch-cu128" }
 "#
+        }
+    }
 }
 
-/// Probes CUDA availability and GPU VRAM using the isolated `uv` environment.
-pub fn probe_cuda(app_data_dir: Option<&Path>) -> CudaProbeResult {
-    let sidecar_dir = resolve_sidecar_dir(app_data_dir);
-    let Some(uv_bin) = find_uv_binary(&sidecar_dir) else {
+/// Probes CUDA availability and GPU VRAM using the isolated engine's `uv` environment.
+pub fn probe_cuda(app_data_dir: Option<&Path>, engine_id: Option<&str>) -> CudaProbeResult {
+    let sidecar_root = resolve_sidecar_dir(app_data_dir);
+    let engine_dir = resolve_engine_dir(app_data_dir, engine_id.unwrap_or("voxcpm2"));
+    let Some(uv_bin) = find_uv_binary(&sidecar_root) else {
         return CudaProbeResult {
             recommended_preset: "balanced".to_string(),
             error: Some("uv binary not found".to_string()),
@@ -229,9 +377,9 @@ pub fn probe_cuda(app_data_dir: Option<&Path>) -> CudaProbeResult {
         cmd.creation_flags(0x0800_0000);
     }
     let output = cmd
-        .current_dir(&sidecar_dir)
-        .env("UV_PYTHON_INSTALL_DIR", sidecar_dir.join("python"))
-        .env("UV_CACHE_DIR", sidecar_dir.join("cache"))
+        .current_dir(&engine_dir)
+        .env("UV_PYTHON_INSTALL_DIR", sidecar_root.join("python"))
+        .env("UV_CACHE_DIR", sidecar_root.join("cache"))
         .args(["run", "--python", "3.12", "python", "-c", py_code])
         .output();
 
@@ -288,26 +436,32 @@ fn emit_setup(app: Option<&AppHandle>, stage: &str, percent: f32, message: impl 
     }
 }
 
-/// Downloads/bootstraps the isolated `uv` training sidecar (`pyproject.toml`, `uv.exe` if absent
-/// on Windows, `OpenBMB/VoxCPM/scripts/train_voxcpm_finetune.py`, `uv sync`, and CUDA probe).
+/// Downloads/bootstraps an isolated per-engine `uv` environment under
+/// `<sidecar_root>/engines/<engine_id>/` while sharing `bin/uv`, Python installs, and wheel cache.
 pub async fn install_sidecar_env(
     app_data_dir: Option<PathBuf>,
+    engine_id: Option<String>,
     app_handle: Option<AppHandle>,
 ) -> Result<CudaProbeResult, String> {
-    let sidecar_dir = resolve_sidecar_dir(app_data_dir.as_deref());
-    fs::create_dir_all(&sidecar_dir)
-        .map_err(|e| format!("Failed creating sidecar dir: {e}"))?;
+    let desc = resolve_engine_descriptor(engine_id.as_deref().unwrap_or("voxcpm2"));
+    let sidecar_root = resolve_sidecar_dir(app_data_dir.as_deref());
+    let engine_dir = resolve_engine_dir(app_data_dir.as_deref(), &desc.id);
+    fs::create_dir_all(&engine_dir)
+        .map_err(|e| format!("Failed creating engine sidecar dir: {e}"))?;
 
     emit_setup(
         app_handle.as_ref(),
         "pyproject",
         10.0,
-        "Writing isolated pyproject.toml (Python 3.12 + PyTorch CUDA cu128)...",
+        format!("Writing isolated pyproject.toml for {}...", desc.id),
     );
-    fs::write(sidecar_dir.join("pyproject.toml"), build_uv_pyproject_toml())
-        .map_err(|e| format!("Failed writing pyproject.toml: {e}"))?;
+    fs::write(
+        engine_dir.join("pyproject.toml"),
+        build_engine_pyproject_toml(&desc.id),
+    )
+    .map_err(|e| format!("Failed writing pyproject.toml: {e}"))?;
 
-    let uv_bin = if let Some(existing) = find_uv_binary(&sidecar_dir) {
+    let uv_bin = if let Some(existing) = find_uv_binary(&sidecar_root) {
         existing
     } else if cfg!(windows) {
         emit_setup(
@@ -332,7 +486,7 @@ pub async fn install_sidecar_env(
             .bytes()
             .await
             .map_err(|e| format!("Failed reading uv zip bytes: {e}"))?;
-        let bin_dir = sidecar_dir.join("bin");
+        let bin_dir = sidecar_root.join("bin");
         fs::create_dir_all(&bin_dir)
             .map_err(|e| format!("Failed creating sidecar bin dir: {e}"))?;
         let uv_out = bin_dir.join("uv.exe");
@@ -364,44 +518,47 @@ pub async fn install_sidecar_env(
         );
     };
 
-    let script_path = sidecar_dir.join("train_voxcpm_finetune.py");
-    if !script_path.is_file() {
-        emit_setup(
-            app_handle.as_ref(),
-            "download_script",
-            45.0,
-            "Downloading OpenBMB/VoxCPM train_voxcpm_finetune.py...",
-        );
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(60))
-            .build()
-            .map_err(|e| format!("Failed creating HTTP client: {e}"))?;
-        let resp = client
-            .get(VOXCPM_TRAIN_SCRIPT_URL)
-            .send()
-            .await
-            .map_err(|e| format!("Failed downloading train_voxcpm_finetune.py: {e}"))?;
-        if !resp.status().is_success() {
-            return Err(format!(
-                "Failed downloading train_voxcpm_finetune.py (HTTP {})",
-                resp.status()
-            ));
+    if desc.id == "voxcpm2" {
+        let script_path = engine_dir.join(&desc.script_filename);
+        if !script_path.is_file() {
+            emit_setup(
+                app_handle.as_ref(),
+                "download_script",
+                45.0,
+                "Downloading OpenBMB/VoxCPM train_voxcpm_finetune.py...",
+            );
+            let client = reqwest::Client::builder()
+                .timeout(Duration::from_secs(60))
+                .build()
+                .map_err(|e| format!("Failed creating HTTP client: {e}"))?;
+            let resp = client
+                .get(VOXCPM_TRAIN_SCRIPT_URL)
+                .send()
+                .await
+                .map_err(|e| format!("Failed downloading train_voxcpm_finetune.py: {e}"))?;
+            if !resp.status().is_success() {
+                return Err(format!(
+                    "Failed downloading train_voxcpm_finetune.py (HTTP {})",
+                    resp.status()
+                ));
+            }
+            let body = resp
+                .text()
+                .await
+                .map_err(|e| format!("Failed reading train_voxcpm_finetune.py: {e}"))?;
+            fs::write(&script_path, body)
+                .map_err(|e| format!("Failed saving train_voxcpm_finetune.py: {e}"))?;
         }
-        let body = resp
-            .text()
-            .await
-            .map_err(|e| format!("Failed reading train_voxcpm_finetune.py: {e}"))?;
-        fs::write(&script_path, body)
-            .map_err(|e| format!("Failed saving train_voxcpm_finetune.py: {e}"))?;
     }
 
     emit_setup(
         app_handle.as_ref(),
         "uv_sync",
         65.0,
-        "Running uv sync (Python 3.12 + PyTorch CUDA + voxcpm)...",
+        format!("Running isolated uv sync for {} (Python 3.12)...", desc.id),
     );
-    let sidecar_sync = sidecar_dir.clone();
+    let root_sync = sidecar_root;
+    let eng_sync = engine_dir;
     let sync_res = tokio::task::spawn_blocking(move || {
         let mut cmd = Command::new(&uv_bin);
         #[cfg(windows)]
@@ -409,9 +566,9 @@ pub async fn install_sidecar_env(
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
-        cmd.current_dir(&sidecar_sync)
-            .env("UV_PYTHON_INSTALL_DIR", sidecar_sync.join("python"))
-            .env("UV_CACHE_DIR", sidecar_sync.join("cache"))
+        cmd.current_dir(&eng_sync)
+            .env("UV_PYTHON_INSTALL_DIR", root_sync.join("python"))
+            .env("UV_CACHE_DIR", root_sync.join("cache"))
             .args(["sync", "--python", "3.12"])
             .output()
             .map_err(|e| format!("Failed running uv sync: {e}"))
@@ -430,9 +587,12 @@ pub async fn install_sidecar_env(
         90.0,
         "Probing CUDA and GPU VRAM...",
     );
-    let probe = tokio::task::spawn_blocking(move || probe_cuda(app_data_dir.as_deref()))
-        .await
-        .map_err(|e| format!("CUDA probe task failed: {e}"))?;
+    let engine_id_for_probe = desc.id.clone();
+    let probe = tokio::task::spawn_blocking(move || {
+        probe_cuda(app_data_dir.as_deref(), Some(&engine_id_for_probe))
+    })
+    .await
+    .map_err(|e| format!("CUDA probe task failed: {e}"))?;
 
     emit_setup(
         app_handle.as_ref(),
@@ -440,13 +600,17 @@ pub async fn install_sidecar_env(
         100.0,
         if probe.cuda_available {
             format!(
-                "Ready — {} ({} MB VRAM), preset: {}",
+                "[{}] Ready — {} ({} MB VRAM), preset: {}",
+                desc.id,
                 probe.gpu_name.as_deref().unwrap_or("CUDA GPU"),
                 probe.gpu_vram_mb.unwrap_or(0),
                 probe.recommended_preset
             )
         } else {
-            "Environment installed (CUDA unavailable — consider cloud GPU).".to_string()
+            format!(
+                "[{}] Environment installed (CUDA unavailable — consider cloud GPU).",
+                desc.id
+            )
         },
     );
     Ok(probe)
@@ -593,7 +757,6 @@ impl VoiceTrainingManager {
         if let Some(flag) = self.stop_flag.as_ref() {
             flag.store(true, Ordering::SeqCst);
         }
-        // Write a cooperative `.stop_requested` sentinel so wrappers can flush checkpoints.
         if let Some(ref out_dir) = self.output_dir {
             let _ = fs::write(out_dir.join(".stop_requested"), b"stop");
         }
@@ -602,7 +765,6 @@ impl VoiceTrainingManager {
                 .lock()
                 .map_err(|_| "Training child lock poisoned".to_string())?;
             if let Some(mut child) = guard.take() {
-                // Brief grace window before hard kill.
                 let mut exited = false;
                 for _ in 0..6 {
                     if let Ok(Some(_)) = child.try_wait() {
@@ -654,24 +816,26 @@ impl VoiceTrainingManager {
             ));
         }
 
-        let sidecar_dir = resolve_sidecar_dir(app_data_dir);
-        fs::create_dir_all(&sidecar_dir)
-            .map_err(|e| format!("Failed creating sidecar dir: {e}"))?;
-        let pyproject_path = sidecar_dir.join("pyproject.toml");
+        let desc = resolve_engine_descriptor(&cfg.engine_id);
+        let sidecar_root = resolve_sidecar_dir(app_data_dir);
+        let engine_dir = resolve_engine_dir(app_data_dir, &desc.id);
+        fs::create_dir_all(&engine_dir)
+            .map_err(|e| format!("Failed creating engine sidecar dir: {e}"))?;
+        let pyproject_path = engine_dir.join("pyproject.toml");
         if !pyproject_path.is_file() {
-            fs::write(&pyproject_path, build_uv_pyproject_toml())
-                .map_err(|e| format!("Failed writing sidecar pyproject.toml: {e}"))?;
+            fs::write(&pyproject_path, build_engine_pyproject_toml(&desc.id))
+                .map_err(|e| format!("Failed writing engine pyproject.toml: {e}"))?;
         }
 
         let output_dir = PathBuf::from(cfg.output_dir.trim());
         fs::create_dir_all(&output_dir)
             .map_err(|e| format!("Failed creating training output dir: {e}"))?;
         let _ = fs::remove_file(output_dir.join(".stop_requested"));
-        let yaml_path = output_dir.join("voxcpm2_lora.yaml");
+        let yaml_path = output_dir.join(format!("{}_lora.yaml", desc.id));
         fs::write(&yaml_path, build_voxcpm_lora_yaml(&cfg))
             .map_err(|e| format!("Failed writing training YAML: {e}"))?;
 
-        let uv_bin = find_uv_binary(&sidecar_dir).ok_or_else(|| {
+        let uv_bin = find_uv_binary(&sidecar_root).ok_or_else(|| {
             "uv binary not found. Click 'Install Training Env' or install uv from https://docs.astral.sh/uv/."
                 .to_string()
         })?;
@@ -682,11 +846,13 @@ impl VoiceTrainingManager {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(|| sidecar_dir.join("train_voxcpm_finetune.py"));
+            .unwrap_or_else(|| engine_dir.join(&desc.script_filename));
         if !script_path.is_file() {
             return Err(format!(
-                "Training script not found at {}. Click 'Install Training Env' to fetch it automatically.",
-                script_path.display()
+                "Training script not found at {}. Install/place {} from {}.",
+                script_path.display(),
+                desc.script_filename,
+                desc.repo_url
             ));
         }
 
@@ -701,9 +867,9 @@ impl VoiceTrainingManager {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
-        cmd.current_dir(&sidecar_dir)
-            .env("UV_PYTHON_INSTALL_DIR", sidecar_dir.join("python"))
-            .env("UV_CACHE_DIR", sidecar_dir.join("cache"))
+        cmd.current_dir(&engine_dir)
+            .env("UV_PYTHON_INSTALL_DIR", sidecar_root.join("python"))
+            .env("UV_CACHE_DIR", sidecar_root.join("cache"))
             .env("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
             .args([
                 "run",
@@ -735,7 +901,11 @@ impl VoiceTrainingManager {
             run_name: Some(cfg.run_name.clone()),
             output_dir: Some(output_dir.to_string_lossy().into_owned()),
             yaml_path: Some(yaml_path.to_string_lossy().into_owned()),
-            log_tail: vec![format!("Started uv training: {}", yaml_path.display())],
+            log_tail: vec![format!(
+                "Started isolated uv training [{}]: {}",
+                desc.id,
+                yaml_path.display()
+            )],
             ..Default::default()
         };
         if let Ok(mut st) = status_arc.lock() {
@@ -885,8 +1055,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn isolates_engine_directories_and_sanitizes_ids() {
+        let root = Path::new("C:\\AppData\\Visiglot");
+        let vox = resolve_engine_dir(Some(root), "voxcpm2");
+        let chat = resolve_engine_dir(Some(root), "chatterbox");
+        let zonos = resolve_engine_dir(Some(root), "zonos3-mini");
+        assert_ne!(vox, chat);
+        assert_ne!(chat, zonos);
+        assert!(vox.ends_with(Path::new("engines").join("voxcpm2")));
+        assert!(chat.ends_with(Path::new("engines").join("chatterbox")));
+        assert!(zonos.ends_with(Path::new("engines").join("zonos3-mini")));
+        assert_eq!(sanitize_engine_id("../../evil!"), "evil");
+        assert_eq!(sanitize_engine_id("   "), "voxcpm2");
+    }
+
+    #[test]
+    fn builds_distinct_pyproject_per_engine() {
+        let vox = build_engine_pyproject_toml("voxcpm2");
+        let chat = build_engine_pyproject_toml("chatterbox");
+        let zonos = build_engine_pyproject_toml("zonos3-mini");
+        assert!(vox.contains("visiglot-trainer-voxcpm2") && vox.contains("\"voxcpm\""));
+        assert!(chat.contains("visiglot-trainer-chatterbox") && chat.contains("\"peft>=0.12.0\""));
+        assert!(zonos.contains("visiglot-trainer-zonos3-mini"));
+    }
+
+    #[test]
     fn generated_yaml_locks_16khz_audiovae_contract() {
         let cfg = TrainingConfig {
+            engine_id: "voxcpm2".to_string(),
             run_name: "hero".to_string(),
             dataset_dir: "C:\\data\\hero".to_string(),
             output_dir: "C:\\out\\hero".to_string(),

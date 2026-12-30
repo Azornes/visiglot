@@ -27,6 +27,7 @@ import {
   resolveAudiobookVoice,
   shouldRetryAudiobookAsr,
   type AudiobookQueueTarget,
+  groupAudiobookTargetsByEngine,
 } from '../../services/audiobookHelpers';
 import type {
   AppSettings,
@@ -690,7 +691,18 @@ export function useAudiobookQueue({
         }
       };
 
-      await Promise.all(targets.map((target) => taskQueue.enqueue(() => processTarget(target))));
+      const orderedTargets = allCloud
+        ? targets
+        : groupAudiobookTargetsByEngine(targets, current, settings);
+      if (!allCloud && orderedTargets.length > 1) {
+        logger.debug(
+          'Audiobooks',
+          `Engine-grouped queue ordering active for ${orderedTargets.length} segment(s).`
+        );
+      }
+      await Promise.all(
+        orderedTargets.map((target) => taskQueue.enqueue(() => processTarget(target)))
+      );
 
       refreshProgressStats();
       runTimingRef.current = null;

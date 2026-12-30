@@ -1,15 +1,19 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
   Bot,
   KeyRound,
+  Pause,
+  Play,
   RefreshCw,
   RotateCcw,
   Server,
   Sliders,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
-import type { AppSettings } from '../../../types';
+import type { AppSettings, LocalLlmRouterStatus } from '../../../types';
+import { api } from '../../../api/tauri';
 import { useTranslation } from '../../../i18n';
 import {
   SecretInput,
@@ -77,6 +81,41 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
     onSubTabChange,
     'provider'
   );
+  const [routerBusy, setRouterBusy] = useState(false);
+  const [routerStatus, setRouterStatus] = useState<LocalLlmRouterStatus | null>(null);
+  const [routerNote, setRouterNote] = useState<string | null>(null);
+
+  const apiUrl = (formData.llm?.api_url || '').trim();
+  const isLoopbackUrl = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/i.test(apiUrl);
+
+  const handleCheckRouter = async () => {
+    setRouterBusy(true);
+    setRouterNote(null);
+    try {
+      const status = await api.getLocalLlmRouterStatus(apiUrl);
+      setRouterStatus(status);
+      setRouterNote(status.message);
+    } catch (err) {
+      setRouterNote(String(err));
+    } finally {
+      setRouterBusy(false);
+    }
+  };
+
+  const handleRouterAction = async (action: 'unload_all' | 'pause' | 'resume') => {
+    setRouterBusy(true);
+    setRouterNote(null);
+    try {
+      const res = await api.controlLocalLlmRouter(apiUrl, action);
+      setRouterNote(res.message);
+      const refreshed = await api.getLocalLlmRouterStatus(apiUrl);
+      setRouterStatus(refreshed);
+    } catch (err) {
+      setRouterNote(String(err));
+    } finally {
+      setRouterBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -307,6 +346,81 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+
+          {isLoopbackUrl && (
+            <div
+              data-testid="llm-local-router-panel"
+              className="p-3 rounded-lg bg-[var(--bg)] border border-[var(--border)] space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--fg-heading)]">
+                  <Server size={13} className="text-[var(--accent)]" />
+                  <span>
+                    {t('settings.llmRouterTitle', {
+                      defaultValue: 'Local GPU Router (llama-swap / Ollama)',
+                    })}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={routerBusy}
+                    onClick={() => void handleCheckRouter()}
+                    data-testid="llm-router-check-btn"
+                    className="btn-secondary !py-1 !px-2 text-[10.5px] inline-flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+                  >
+                    <RefreshCw size={11} className={routerBusy ? 'animate-spin' : ''} />
+                    <span>{t('settings.llmRouterCheck', { defaultValue: 'Check status' })}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={routerBusy}
+                    onClick={() => void handleRouterAction('unload_all')}
+                    data-testid="llm-router-unload-btn"
+                    className="btn-secondary !py-1 !px-2 text-[10.5px] inline-flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+                  >
+                    <Trash2 size={11} />
+                    <span>{t('settings.llmRouterUnload', { defaultValue: 'Unload VRAM' })}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={routerBusy}
+                    onClick={() => void handleRouterAction('pause')}
+                    data-testid="llm-router-pause-btn"
+                    className="btn-secondary !py-1 !px-2 text-[10.5px] inline-flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+                  >
+                    <Pause size={11} />
+                    <span>{t('settings.llmRouterPause', { defaultValue: 'Pause' })}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={routerBusy}
+                    onClick={() => void handleRouterAction('resume')}
+                    data-testid="llm-router-resume-btn"
+                    className="btn-secondary !py-1 !px-2 text-[10.5px] inline-flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+                  >
+                    <Play size={11} />
+                    <span>{t('settings.llmRouterResume', { defaultValue: 'Resume' })}</span>
+                  </button>
+                </div>
+              </div>
+              {routerNote && (
+                <div className="text-[10.5px] font-mono text-[var(--fg-dim)]">{routerNote}</div>
+              )}
+              {routerStatus && routerStatus.runningModels.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {routerStatus.runningModels.map((m) => (
+                    <span
+                      key={m}
+                      className="text-[10px] px-2 py-0.5 rounded bg-[var(--c-working)]/15 text-[var(--c-working)] border border-[var(--c-working)]/35 font-mono"
+                    >
+                      {m}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

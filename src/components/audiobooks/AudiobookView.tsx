@@ -936,6 +936,10 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
           language={project.metadata.language || settings.translation.target_language || 'pl'}
           settings={settings}
           characterRoster={project.characterRoster ?? []}
+          seriesId={project.seriesId ?? null}
+          onChangeSeriesId={(nextSeriesId) =>
+            commitProject((prev) => ({ ...prev, seriesId: nextSeriesId }))
+          }
           onUpdateCharacterRoster={(nextRoster) =>
             commitProject((prev) => ({ ...prev, characterRoster: nextRoster }))
           }

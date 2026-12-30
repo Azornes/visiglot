@@ -122,7 +122,18 @@ test('visiglot-mcp lists projects, applies audiobook & subtitle dispatches, and 
     ]);
 
     assert.equal(responses.find((r) => r.id === 1).result.serverInfo.name, 'visiglot-mcp');
-    assert.equal(responses.find((r) => r.id === 2).result.tools.length, 16);
+    const toolNames = responses.find((r) => r.id === 2).result.tools.map((t) => t.name);
+    assert.equal(toolNames.length, 22);
+    for (const expected of [
+      'live_list_voices',
+      'live_bind_agent_voice',
+      'live_list_series',
+      'live_save_series',
+      'live_update_audiobook_roster',
+      'live_queue_control',
+    ]) {
+      assert.ok(toolNames.includes(expected), `missing MCP tool: ${expected}`);
+    }
     const listed = JSON.parse(responses.find((r) => r.id === 3).result.content[0].text);
     assert.equal(listed.projects.length, 2);
 

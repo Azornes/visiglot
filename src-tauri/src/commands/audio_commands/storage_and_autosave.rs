@@ -182,6 +182,25 @@ pub(crate) async fn probe_media_streams(path: String) -> Result<MediaFileProbeRe
 }
 
 #[tauri::command]
+pub(crate) async fn detect_media_boundaries(
+    path: String,
+    noise_db: Option<f32>,
+    min_silence_sec: Option<f32>,
+    scene_threshold: Option<f32>,
+) -> Result<crate::subtitles::ffmpeg::MediaBoundariesResult, String> {
+    tokio::task::spawn_blocking(move || {
+        FfmpegExtractor::detect_media_boundaries(
+            &path,
+            noise_db.unwrap_or(-35.0),
+            min_silence_sec.unwrap_or(0.6),
+            scene_threshold.unwrap_or(0.35),
+        )
+    })
+    .await
+    .map_err(|error| format!("Media boundary worker failed: {error}"))?
+}
+
+#[tauri::command]
 pub(crate) async fn export_dubbed_video(
     app: tauri::AppHandle,
     request: ExportDubbedVideoRequest,

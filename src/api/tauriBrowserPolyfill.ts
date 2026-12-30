@@ -1226,6 +1226,21 @@ export function installTauriBrowserPolyfill(): void {
             message: 'Browser preview mode',
           };
         }
+        case 'get_local_llm_router_status': {
+          return {
+            reachable: false,
+            provider: 'browser',
+            runningModels: [],
+            message: 'Browser preview mode',
+          };
+        }
+        case 'control_local_llm_router': {
+          return {
+            unloaded: false,
+            provider: 'browser',
+            message: 'Browser preview mode',
+          };
+        }
         case 'get_live_mcp_bridge_status':
         case 'stop_live_mcp_bridge': {
           return {
@@ -1324,6 +1339,13 @@ export function installTauriBrowserPolyfill(): void {
         }
         case 'cleanup_orphaned_dub_audio': {
           return { deletedCount: 0, freedBytes: 0, remainingCount: 0 };
+        }
+        case 'detect_media_boundaries': {
+          return {
+            file_path: String(args?.path ?? 'video.mkv'),
+            silences: [],
+            scenes: [],
+          };
         }
         case 'probe_media_streams': {
           const path = String(args?.path ?? 'video.mkv');
@@ -1434,6 +1456,43 @@ export function installTauriBrowserPolyfill(): void {
         case 'split_dub_batch_audio_source':
         case 'split_dub_batch_audio_by_timestamps': {
           return [];
+        }
+        case 'list_audiobook_series': {
+          try {
+            const raw = localStorage.getItem('visiglot_browser_audiobook_series_v1');
+            return raw ? JSON.parse(raw) : [];
+          } catch {
+            return [];
+          }
+        }
+        case 'save_audiobook_series': {
+          try {
+            const roster = (args?.roster ?? {}) as Record<string, unknown>;
+            const raw = localStorage.getItem('visiglot_browser_audiobook_series_v1');
+            const list = raw ? (JSON.parse(raw) as Array<Record<string, unknown>>) : [];
+            const id = String(roster.id || roster.name || 'series').toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+            const next = { ...roster, id, updatedAt: new Date().toISOString() };
+            const filtered = list.filter((s) => s.id !== id);
+            filtered.unshift(next);
+            localStorage.setItem('visiglot_browser_audiobook_series_v1', JSON.stringify(filtered));
+            return next;
+          } catch {
+            return args?.roster ?? null;
+          }
+        }
+        case 'delete_audiobook_series': {
+          try {
+            const seriesId = String(args?.seriesId ?? '');
+            const raw = localStorage.getItem('visiglot_browser_audiobook_series_v1');
+            const list = raw ? (JSON.parse(raw) as Array<Record<string, unknown>>) : [];
+            localStorage.setItem(
+              'visiglot_browser_audiobook_series_v1',
+              JSON.stringify(list.filter((s) => s.id !== seriesId))
+            );
+          } catch {
+            // ignore
+          }
+          return null;
         }
         case 'list_audiobook_projects': {
           try {

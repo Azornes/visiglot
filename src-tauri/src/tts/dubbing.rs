@@ -599,6 +599,26 @@ pub(crate) async fn generate_dubbing_for_entry(
             entry.index + 1
         );
     }
+    if app_settings.tts.vc_post_enabled && !app_settings.tts.vc_post_command.trim().is_empty() {
+        let ref_path = entry
+            .reference_audio_path
+            .as_deref()
+            .or(matched_profile.map(|p| p.reference_audio_path.as_str()))
+            .filter(|s| !s.trim().is_empty())
+            .map(std::path::Path::new);
+        if let Err(err) = super::postprocess::run_isolated_vc_postprocess(
+            &app_settings.tts.vc_post_command,
+            &output_path,
+            ref_path,
+            app_settings.ui.commercial_safe_mode,
+            app_settings.tts.vc_post_license_ack,
+        ) {
+            log::warn!(
+                "[POSTPROCESS][subtitle {}][vc_post:skipped] error={err}",
+                entry.index + 1
+            );
+        }
+    }
     annotate_audio(
         &mut entry,
         &output_path,

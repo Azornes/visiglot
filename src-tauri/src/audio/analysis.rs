@@ -133,6 +133,70 @@ pub(crate) fn compute_signal_quality_from_samples(
     }
 }
 
+/// Computes a transparent, deterministic 1.0..=5.0 acoustic quality proxy from DSP metrics
+/// (SNR, clipping, DC offset, HF rolloff, crest factor, true peak, silence ratio).
+/// NOTE: This is a rule-based signal proxy — not a neural MOS model like NISQA or DNSMOS.
+pub(crate) fn compute_acoustic_quality_score(
+    sig: &SignalQualitySummary,
+    true_peak_db: Option<f32>,
+    silence_ratio: Option<f32>,
+) -> f32 {
+    let mut score = 4.8_f32;
+    if let Some(snr) = sig.estimated_snr_db {
+        if snr < 10.0 {
+            score -= 1.6;
+        } else if snr < 18.0 {
+            score -= 0.9;
+        } else if snr < 26.0 {
+            score -= 0.35;
+        } else if snr >= 35.0 {
+            score += 0.1;
+        }
+    }
+    if let Some(clip) = sig.clipping_ratio {
+        if clip >= 0.01 {
+            score -= 2.0;
+        } else if clip >= 0.002 {
+            score -= 1.1;
+        } else if clip >= 0.0005 {
+            score -= 0.4;
+        }
+    }
+    if let Some(dc) = sig.dc_offset {
+        let a = dc.abs();
+        if a >= 0.05 {
+            score -= 0.8;
+        } else if a >= 0.02 {
+            score -= 0.3;
+        }
+    }
+    if let Some(hf) = sig.hf_rolloff_ratio {
+        if hf < 0.0015 {
+            score -= 1.1;
+        } else if hf < 0.005 {
+            score -= 0.45;
+        } else if hf > 0.65 {
+            score -= 0.5;
+        }
+    }
+    if let Some(crest) = sig.crest_factor_db {
+        if crest < 5.0 {
+            score -= 0.5;
+        } else if crest > 24.0 {
+            score -= 0.25;
+        }
+    }
+    if true_peak_db.is_some_and(|tp| tp >= -0.1) {
+        score -= 0.9;
+    }
+    if silence_ratio.is_some_and(|sr| sr >= 0.9) {
+        score -= 1.5;
+    } else if silence_ratio.is_some_and(|sr| sr >= 0.75) {
+        score -= 0.5;
+    }
+    (score.clamp(1.0, 5.0) * 100.0).round() / 100.0
+}
+
 fn analyze_signal_quality_file(path: &Path) -> SignalQualitySummary {
     let Ok(bytes) = fs::read(path) else {
         return SignalQualitySummary::default();
@@ -239,6 +303,12 @@ pub(crate) fn analyze_audio_quality(path: &Path) -> Result<AudioQualityMetrics, 
         "good"
     };
 
+    let acoustic_quality_score = Some(compute_acoustic_quality_score(
+        &sig,
+        true_peak_db,
+        silence_ratio,
+    ));
+
     Ok(AudioQualityMetrics {
         duration,
         peak_db,
@@ -250,6 +320,7 @@ pub(crate) fn analyze_audio_quality(path: &Path) -> Result<AudioQualityMetrics, 
         crest_factor_db: sig.crest_factor_db,
         clipping_ratio: sig.clipping_ratio,
         hf_rolloff_ratio: sig.hf_rolloff_ratio,
+        acoustic_quality_score,
         quality: quality.to_string(),
         issues,
     })
@@ -336,5 +407,10 @@ mod tests {
         let clipped: Vec<f32> = clean.iter().map(|&x| (x * 10.0).clamp(-1.0, 1.0)).collect();
         let mc = compute_signal_quality_from_samples(&clipped, sr);
         assert!(mc.clipping_ratio.unwrap_or(0.0) > 0.2);
+
+        let clean_score = compute_acoustic_quality_score(&m, Some(-1.5), Some(0.25));
+        let clipped_score = compute_acoustic_quality_score(&mc, Some(0.0), Some(0.2));
+        assert!(clean_score >= 3.5, "expected high clean score, got {clean_score}");
+        assert!(clipped_score <= 2.5, "expected low clipped score, got {clipped_score}");
     }
 }

@@ -24,6 +24,7 @@ import type { AppSettings } from '../../types';
 import { EngineIcon } from '../common/EngineIcons';
 import { HelpTip, Switch } from '../../shared-ui';
 import { PolishTtsCatalogCard } from './PolishTtsCatalogCard';
+import { DialogueAttributionBenchmarkCard } from './DialogueAttributionBenchmarkCard';
 import {
   BENCHMARK_USE_CASES,
   computeHudFrameBudget,
@@ -1551,6 +1552,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
       />
 
       <PolishTtsCatalogCard />
+
+      <DialogueAttributionBenchmarkCard settings={settings} />
 
       <AdvisorPendingEnginesSection
         ocrPending={useCaseRanking.ocrPending}

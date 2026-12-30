@@ -960,7 +960,7 @@
     "dubbingNoRowSelected": "Select a subtitle row",
     "dubbingFitSlotBtn": "Fit to slot",
     "dubbingVerifyAsrBtn": "Verify ASR",
-    "dubbingAlignWordsBtn": "Word align",
+    "dubbingAlignWordsBtn": "Align words",
     "dubbingAsrWordDiffLabel": "ASR Word Diff",
     "dubbingTakesLabel": "Takes",
     "dubbingSmartPlacement": "Gap fitting",
@@ -1195,7 +1195,10 @@
     "dubbingMaxSpeedWarningTooltip": "Speedup above {{limit}}× can make dubbed speech sound unnatural",
     "overtoneRestoreBtn": "Restore 48 kHz",
     "compareSpeakersBtn": "Check timbre",
-    "useStemInMixerBtn": "Use in mixer"
+    "useStemInMixerBtn": "Use in mixer",
+    "detectBoundariesBtn": "Detect silence & scenes",
+    "boundariesSummary": "Silences: {{silences}} · Scene cuts: {{scenes}}",
+    "dubbingAlignWordsHint": "Click any word to audition from its aligned timestamp:"
   },
   "chat": {
     "title": "AI Translation & Terminology Assistant",
@@ -2252,7 +2255,17 @@
     "ttsAudiocppNotInstalled": "Not installed locally",
     "ttsCopyLlamaSwapBtn": "Copy llama-swap.yaml",
     "ttsAudiocppUpdateBtn": "Update v{{version}}",
-    "ttsAudiocppInstallBtn": "Install v{{version}}"
+    "ttsAudiocppInstallBtn": "Install v{{version}}",
+    "llmRouterTitle": "Local GPU Router (llama-swap / Ollama)",
+    "llmRouterCheck": "Check status",
+    "llmRouterUnload": "Unload VRAM",
+    "llmRouterPause": "Pause",
+    "llmRouterResume": "Resume",
+    "ttsIsolatedVcTitle": "Optional Isolated Voice Conversion (TTS → VC)",
+    "ttsIsolatedVcDesc": "Opt-in post-processing via an external CLI (e.g. Applio/RVC or Seed-VC) running in a separate OS process. Placeholders: {input}, {output}, {reference}. Disabled by default.",
+    "ttsIsolatedVcEnableLabel": "Enable external VC post-conversion for dubbing",
+    "ttsIsolatedVcCmdLabel": "External CLI command template",
+    "ttsIsolatedVcLicenseAckLabel": "I verified the license of my external VC tool (required in Commercial-Safe Mode)"
   },
   "tooltips": {
     "tesseractPath": "Path to tesseract.exe",
@@ -3675,7 +3688,19 @@
       "notInstalled": "Not installed",
       "error": "Error",
       "verifyWhisperLabel": "Verify with Whisper",
-      "exportJsonBtn": "Export JSON"
+      "exportJsonBtn": "Export JSON",
+      "blindAbBtn": "Blind A/B test",
+      "blindAbTitle": "Blind A/B Polish Audition",
+      "blindRevealed": "Identities revealed — vote recorded in session.",
+      "blindPickHint": "Listen to each shuffled sample and pick the most natural voice.",
+      "pickWinnerBtn": "Pick"
+    },
+    "dialogueAttr": {
+      "title": "LLM Dialogue Attribution Benchmark (Audiobook Casting)",
+      "summary": "Accuracy {{acc}}% · Valid JSON {{json}}%",
+      "runBtn": "Run attribution test",
+      "subtitle": "Evaluates your configured LLM on Polish & English multi-speaker excerpts with aliases and implicit turn-taking (AudioBard-style check).",
+      "aliasShort": "alias"
     }
   },
   "common": {
@@ -4751,7 +4776,22 @@
       "asr": "ASR (STT)",
       "align": "Alignment",
       "installed": "Installed",
-      "diarize": "Diarize & Turn"
+      "diarize": "Diarize & Turn",
+      "clone": "Cloning",
+      "lora": "LoRA"
+    },
+    "capBadge": {
+      "clone": "Clone",
+      "voiceDesign": "Voice Design",
+      "presetOnly": "Presets only",
+      "lora": "LoRA",
+      "loraLive": "LoRA (live)",
+      "loraSessionTitle": "Supports runtime LoRA loading per session in audio.cpp",
+      "loraPerRequestTitle": "Supports dynamic per-request LoRA switching in audio.cpp",
+      "trainable": "Trainable",
+      "trainableTitle": "Has supported fine-tuning / LoRA training scripts",
+      "trainableVramTitle": "Supported LoRA training (~{{vram}} GB VRAM)",
+      "polishNativeTitle": "Native Polish language support"
     },
     "searchPlaceholder": "Filter models or backends...",
     "emptyTitle": "No matching models",
@@ -5108,7 +5148,14 @@
       "personaNeedsDesc": "Add a short voice description or style cue before generating a persona.",
       "personaGenerated": "Generated and linked VoiceDesign persona for {{name}}.",
       "generatePersonaTooltip": "Generate VoiceDesign persona sample and save as Voice Profile",
-      "scanCancelled": "Scan cancelled ({{count}} characters kept in roster)."
+      "scanCancelled": "Scan cancelled ({{count}} characters kept in roster).",
+      "seriesSaved": "Saved {{count}} characters to series \"{{name}}\".",
+      "seriesLoaded": "Merged {{count}} characters from series \"{{name}}\".",
+      "seriesLibraryLabel": "Series:",
+      "seriesNoneOption": "— Select saved series —",
+      "seriesDeleteBtn": "Delete saved series",
+      "seriesNamePlaceholder": "Series name...",
+      "seriesSaveBtn": "Save to series"
     },
     "includeAiDisclosure": "Embed AI-generated audio disclosure tag (ai_generated=true)",
     "dspClippingTooltip": "Hard clipping detected in {{pct}}% of samples",
@@ -5277,6 +5324,10 @@
     "installDoneNoCuda": "Training env installed (no CUDA GPU detected — consider cloud GPU).",
     "qaSweepTitle": "Automated QA Sweep (checkpoints × lora_scale)",
     "runQaSweepBtn": "Run QA Sweep",
-    "playClipBtn": "Play clip"
+    "playClipBtn": "Play clip",
+    "engineLabel": "Training engine (isolated venv)",
+    "isolatedVenvHint": "Isolated env: engines/{{engine}}/.venv",
+    "asrModelLabel": "ASR Model",
+    "asrAutoOption": "Auto (Whisper for PL)"
   }
 }
