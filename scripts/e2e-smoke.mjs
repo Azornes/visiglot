@@ -86,6 +86,7 @@
  *   - benchmarks-hud-stability-labs
  *   - benchmarks-overlay-and-liverunner
  *   - benchmarks-corpus-speech-arena-labs
+ *   - benchmarks-advisor-header-and-drilldown
  *
  * Usage:
  *   npm run test:e2e
@@ -178,6 +179,7 @@ import { spec as localesArRtlAndCompactNewSurfacesSpec } from './e2e/specs/local
 import { spec as benchmarksHudStabilityLabsSpec } from './e2e/specs/benchmarks-hud-stability-labs.mjs';
 import { spec as benchmarksOverlayAndLiverunnerSpec } from './e2e/specs/benchmarks-overlay-and-liverunner.mjs';
 import { spec as benchmarksCorpusSpeechArenaLabsSpec } from './e2e/specs/benchmarks-corpus-speech-arena-labs.mjs';
+import { spec as benchmarksAdvisorHeaderAndDrilldownSpec } from './e2e/specs/benchmarks-advisor-header-and-drilldown.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -293,6 +295,7 @@ async function main() {
     benchmarksHudStabilityLabsSpec,
     benchmarksOverlayAndLiverunnerSpec,
     benchmarksCorpusSpeechArenaLabsSpec,
+    benchmarksAdvisorHeaderAndDrilldownSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
