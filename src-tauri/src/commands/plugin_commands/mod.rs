@@ -187,6 +187,28 @@ mod tests {
     }
 
     #[test]
+    fn test_normalize_github_blob_url_rewrites_only_github_host_and_first_blob() {
+        assert_eq!(
+            install::normalize_github_blob_url(
+                "https://github.com/Azornes/visiglot/blob/main/extensions/demo.js"
+            ),
+            "https://raw.githubusercontent.com/Azornes/visiglot/main/extensions/demo.js"
+        );
+        assert_eq!(
+            install::normalize_github_blob_url(
+                "https://github.com/user/repo/blob/main/blob/demo.js"
+            ),
+            "https://raw.githubusercontent.com/user/repo/main/blob/demo.js"
+        );
+        assert_eq!(
+            install::normalize_github_blob_url(
+                "https://evil.example/a?ref=github.com/u/r/blob/main/x.js"
+            ),
+            "https://evil.example/a?ref=github.com/u/r/blob/main/x.js"
+        );
+    }
+
+    #[test]
     fn test_sanitize_plugin_id_and_heuristics() {
         assert_eq!(sanitize_plugin_id("  My-Custom_OCR 1! "), "mycustom_ocr1");
         assert_eq!(sanitize_plugin_id("---"), "");

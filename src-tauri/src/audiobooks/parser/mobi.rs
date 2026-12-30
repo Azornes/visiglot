@@ -172,7 +172,7 @@ pub(super) fn parse_mobi_bytes(
         return Err("MOBI file contains no text records.".to_string());
     }
 
-    let mut offsets = Vec::with_capacity(num_records);
+    let mut offsets = Vec::with_capacity(num_records.min(bytes.len() / 8));
     for idx in 0..num_records {
         let entry_off = 78 + idx * 8;
         let rec_off = read_u32_be(bytes, entry_off)

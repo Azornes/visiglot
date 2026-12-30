@@ -820,6 +820,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 27. Real expanded secret redaction (settings + nested modelProfiles/voiceProfiles), tampered rejection & process resource metrics contract
   await runSecretRedactionAndMetricsE2e(cdp);
+
+  // 28. Real ebook/subtitle parser edge cases (FB2, MOBI DRM/compression/valid, corrupt EPUB/DOCX/VTT/ASS, Win-1250 mixed SRT), clear_speech_recordings & plugin install URL/file guards
+  await runEbookSubtitleParsersAndPluginSecurityE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -4648,6 +4651,206 @@ async function runSecretRedactionAndMetricsE2e(cdp) {
       `PASS: Section 27 nested secret redaction (settings+modelProfiles+voiceProfiles), tampered secret guard & process metrics (rss=${res.metrics.rss_mb}MB) verified`
     );
   } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+function buildTestMobiBuffer({ magic = 'BOOKMOBI', encryption = 0, compression = 1, title = 'Test MOBI', bodyText = '' } = {}) {
+  const rec0 = Buffer.alloc(244);
+  rec0.writeUInt16BE(compression, 0);
+  rec0.writeUInt16BE(1, 8); // text_record_count
+  rec0.writeUInt16BE(encryption, 12);
+  rec0.write('MOBI', 16, 'ascii');
+  rec0.writeUInt32BE(228, 20); // mobi_header_len
+  rec0.writeUInt32BE(65001, 28); // UTF-8
+  const titleBuf = Buffer.from(title, 'utf8');
+  const rec0Full = Buffer.concat([rec0, titleBuf]);
+  rec0Full.writeUInt32BE(rec0.length, 84);
+  rec0Full.writeUInt32BE(titleBuf.length, 88);
+
+  const rec1 = Buffer.from(bodyText, 'utf8');
+  const numRecords = 2;
+  const headerSize = 78 + numRecords * 8 + 2;
+  const header = Buffer.alloc(headerSize);
+  header.write('E2EMobiBook', 0, 'ascii');
+  header.write(magic.padEnd(8, '\0').slice(0, 8), 60, 'ascii');
+  header.writeUInt16BE(numRecords, 76);
+  header.writeUInt32BE(headerSize, 78);
+  header.writeUInt32BE(headerSize + rec0Full.length, 78 + 8);
+  return Buffer.concat([header, rec0Full, rec1]);
+}
+
+async function runEbookSubtitleParsersAndPluginSecurityE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-desktop-e2e-sec28-'));
+  const createdBookIds = [];
+  try {
+    const badEpub = path.join(tempDir, 'corrupt.epub');
+    const badDocx = path.join(tempDir, 'corrupt.docx');
+    const tinyMobi = path.join(tempDir, 'tiny.mobi');
+    const badMagicMobi = path.join(tempDir, 'badmagic.mobi');
+    const drmMobi = path.join(tempDir, 'drm.mobi');
+    const badCompMobi = path.join(tempDir, 'huff.mobi');
+    const validMobi = path.join(tempDir, 'valid_pl.mobi');
+    const validFb2 = path.join(tempDir, 'valid_pl.fb2');
+    const badFb2 = path.join(tempDir, 'empty.fb2');
+    const badVtt = path.join(tempDir, 'bad.vtt');
+    const richVtt = path.join(tempDir, 'rich.vtt');
+    const badAss = path.join(tempDir, 'nodialogue.ass');
+    const win1250MixedSrt = path.join(tempDir, 'win1250_mixed.srt');
+    const badOnlySrt = path.join(tempDir, 'bad_range.srt');
+
+    fs.writeFileSync(badEpub, 'not a zip file', 'utf8');
+    fs.writeFileSync(badDocx, 'not a docx zip', 'utf8');
+    fs.writeFileSync(tinyMobi, 'tiny', 'utf8');
+    fs.writeFileSync(badMagicMobi, buildTestMobiBuffer({ magic: 'NOTAMOBI', bodyText: 'Hello' }));
+    fs.writeFileSync(drmMobi, buildTestMobiBuffer({ encryption: 2, bodyText: 'Locked' }));
+    fs.writeFileSync(badCompMobi, buildTestMobiBuffer({ compression: 17480, bodyText: 'Huff' }));
+    fs.writeFileSync(
+      validMobi,
+      buildTestMobiBuffer({
+        title: 'Zażółć MOBI',
+        bodyText: '<html><body><h1>Rozdział 1</h1><p>Tekst testowy z polskimi znakami: zażółć gęślą jaźń.</p></body></html>',
+      })
+    );
+    fs.writeFileSync(
+      validFb2,
+      '<?xml version="1.0" encoding="utf-8"?><FictionBook><description><title-info><book-title>Księga Smoka</book-title><author><first-name>Jan</first-name><last-name>Nowak</last-name></author><lang>pl</lang></title-info></description><body><section><title><p>Rozdział Pierwszy</p></title><p>Zażółć gęślą jaźń w formacie FB2.</p></section></body></FictionBook>',
+      'utf8'
+    );
+    fs.writeFileSync(badFb2, '<FictionBook><description/></FictionBook>', 'utf8');
+    fs.writeFileSync(badVtt, '00:00:01.000 --> 00:00:02.000\nMissing header\n', 'utf8');
+    fs.writeFileSync(
+      richVtt,
+      '\uFEFFWEBVTT - Demo\r\n\r\nNOTE\r\nIgnored note\r\n\r\nSTYLE\r\n::cue { color: yellow; }\r\n\r\ncue-1\r\n00:01.250 --> 00:03.500 align:start position:10%\r\n<v Alice><i>Hello</i><br>world\r\n',
+      'utf8'
+    );
+    fs.writeFileSync(badAss, '[Script Info]\nTitle: Empty\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n', 'utf8');
+    // Windows-1250 bytes for "Zażółć" = [0x5A, 0x61, 0xBF, 0xF3, 0xB3, 0xE6]
+    const win1250Prefix = Buffer.from('1\r\nbad --> worse\r\nSkip me\r\n\r\n2\r\n00:00:01,500 --> 00:00:03,250\r\n', 'ascii');
+    const win1250Word = Buffer.from([0x5a, 0x61, 0xbf, 0xf3, 0xb3, 0xe6, 0x0d, 0x0a]);
+    fs.writeFileSync(win1250MixedSrt, Buffer.concat([win1250Prefix, win1250Word]));
+    fs.writeFileSync(badOnlySrt, '1\n00:65:00,000 --> 00:66:00,000\nInvalid minute\n', 'utf8');
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const inv = window.__TAURI_INTERNALS__.invoke;
+        const mustThrow = async (label, fn) => {
+          try {
+            await fn();
+            return { label, threw: false };
+          } catch (err) {
+            return { label, threw: true, msg: String(err).slice(0, 180) };
+          }
+        };
+
+        await inv('clear_speech_recordings');
+        const grokStatus = await inv('get_grok_web_status');
+        const updateInfo = await inv('check_app_update');
+
+        const mobiBook = await inv('import_audiobook_source', { path: ${JSON.stringify(validMobi)}, options: null });
+        const fb2Book = await inv('import_audiobook_source', { path: ${JSON.stringify(validFb2)}, options: null });
+        const vttProj = await inv('load_subtitles', { filePath: ${JSON.stringify(richVtt)} });
+        const win1250Proj = await inv('load_subtitles', { filePath: ${JSON.stringify(win1250MixedSrt)} });
+
+        const rejects = await Promise.all([
+          mustThrow('copy_grok_missing', () => inv('copy_grok_profile_from_source', { sourcePath: ${JSON.stringify(path.join(tempDir, 'no_such_grok_dir'))} })),
+          mustThrow('bad_epub', () => inv('import_audiobook_source', { path: ${JSON.stringify(badEpub)}, options: null })),
+          mustThrow('bad_docx', () => inv('import_audiobook_source', { path: ${JSON.stringify(badDocx)}, options: null })),
+          mustThrow('tiny_mobi', () => inv('import_audiobook_source', { path: ${JSON.stringify(tinyMobi)}, options: null })),
+          mustThrow('bad_magic_mobi', () => inv('import_audiobook_source', { path: ${JSON.stringify(badMagicMobi)}, options: null })),
+          mustThrow('drm_mobi', () => inv('import_audiobook_source', { path: ${JSON.stringify(drmMobi)}, options: null })),
+          mustThrow('bad_comp_mobi', () => inv('import_audiobook_source', { path: ${JSON.stringify(badCompMobi)}, options: null })),
+          mustThrow('bad_fb2', () => inv('import_audiobook_source', { path: ${JSON.stringify(badFb2)}, options: null })),
+          mustThrow('bad_vtt', () => inv('load_subtitles', { filePath: ${JSON.stringify(badVtt)} })),
+          mustThrow('bad_ass', () => inv('load_subtitles', { filePath: ${JSON.stringify(badAss)} })),
+          mustThrow('bad_only_srt', () => inv('load_subtitles', { filePath: ${JSON.stringify(badOnlySrt)} })),
+          mustThrow('install_bad_ext', () => inv('install_plugin_file', { fileName: 'evil.bat', fileData: [65], sourcePath: null })),
+          mustThrow('install_bad_json', () => inv('install_plugin_file', { fileName: 'broken.json', fileData: Array.from(new TextEncoder().encode('{bad')), sourcePath: null })),
+          mustThrow('install_json_no_id', () => inv('install_plugin_file', { fileName: 'noid.json', fileData: Array.from(new TextEncoder().encode('{}')), sourcePath: null })),
+          mustThrow('install_url_file', () => inv('install_plugin_from_url', { url: 'file:///C:/Windows/win.ini' })),
+          mustThrow('install_url_ftp', () => inv('install_plugin_from_url', { url: 'ftp://example.com/a.js' })),
+          mustThrow('install_url_js', () => inv('install_plugin_from_url', { url: 'javascript:alert(1)' })),
+        ]);
+
+        return {
+          grokPort: grokStatus?.port,
+          updateStatus: updateInfo?.status,
+          updateVersion: updateInfo?.current_version,
+          mobiId: mobiBook?.id || '',
+          mobiTitle: mobiBook?.metadata?.title || '',
+          mobiText: mobiBook?.chapters?.[0]?.segments?.[0]?.text || '',
+          fb2Id: fb2Book?.id || '',
+          fb2Title: fb2Book?.metadata?.title || '',
+          fb2Author: fb2Book?.metadata?.author || '',
+          fb2Text: fb2Book?.chapters?.[0]?.segments?.[0]?.text || '',
+          vttCount: vttProj?.entries?.length || 0,
+          vttSpeaker: vttProj?.entries?.[0]?.speaker || '',
+          vttText: vttProj?.entries?.[0]?.original_text || '',
+          win1250Count: win1250Proj?.entries?.length || 0,
+          win1250Text: win1250Proj?.entries?.[0]?.original_text || '',
+          rejects,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    if (res?.mobiId) createdBookIds.push(res.mobiId);
+    if (res?.fb2Id) createdBookIds.push(res.fb2Id);
+
+    if (!(res?.grokPort > 0)) {
+      throw new Error(`get_grok_web_status returned invalid port: ${JSON.stringify(res?.grokPort)}`);
+    }
+    if (!['unconfigured', 'up_to_date', 'available'].includes(res?.updateStatus)) {
+      throw new Error(`check_app_update returned unexpected status: ${JSON.stringify(res?.updateStatus)}`);
+    }
+    if (!String(res?.mobiTitle || '').includes('Zażółć') || !String(res?.mobiText || '').includes('gęślą jaźń')) {
+      throw new Error(`Valid MOBI Polish import failed: ${JSON.stringify({ title: res?.mobiTitle, text: res?.mobiText })}`);
+    }
+    if (res?.fb2Title !== 'Księga Smoka' || res?.fb2Author !== 'Jan Nowak' || !String(res?.fb2Text || '').includes('Zażółć')) {
+      throw new Error(`Valid FB2 import failed: ${JSON.stringify({ title: res?.fb2Title, author: res?.fb2Author, text: res?.fb2Text })}`);
+    }
+    if (res?.vttCount !== 1 || res?.vttSpeaker !== 'Alice' || res?.vttText !== 'Hello\nworld') {
+      throw new Error(`Rich VTT parse failed: ${JSON.stringify({ count: res?.vttCount, speaker: res?.vttSpeaker, text: res?.vttText })}`);
+    }
+    if (res?.win1250Count !== 1 || res?.win1250Text !== 'Zażółć') {
+      throw new Error(`Windows-1250 mixed SRT decode failed: ${JSON.stringify({ count: res?.win1250Count, text: res?.win1250Text })}`);
+    }
+    const rxMap = {
+      drm_mobi: /DRM/i,
+      bad_comp_mobi: /compression/i,
+      bad_magic_mobi: /not a valid MOBI/i,
+      tiny_mobi: /too small/i,
+      bad_vtt: /WEBVTT/i,
+      bad_ass: /ASS/i,
+      install_bad_ext: /Obsługiwane są wyłącznie|only/i,
+      install_url_file: /http/i,
+      install_url_ftp: /http/i,
+      install_url_js: /http/i,
+    };
+    for (const r of res?.rejects || []) {
+      if (!r?.threw) {
+        throw new Error(`Expected Section 28 IPC rejection for ${r?.label}, but it succeeded!`);
+      }
+      if (/invalid args|missing field|unknown field/i.test(String(r.msg || ''))) {
+        throw new Error(`Section 28 guard ${r.label} failed with serde arg mismatch: ${r.msg}`);
+      }
+      const rx = rxMap[r.label];
+      if (rx && !rx.test(String(r.msg || ''))) {
+        throw new Error(`Section 28 guard ${r.label} threw unexpected error (wanted ${rx}): ${r.msg}`);
+      }
+    }
+    console.log(
+      `PASS: Section 28 MOBI/FB2/EPUB/DOCX/VTT/ASS/Win-1250 SRT parsers, clear_speech_recordings, Grok/updater & plugin install URL/file guards verified`
+    );
+  } finally {
+    for (const id of createdBookIds) {
+      await cdp
+        .evalValue(
+          `window.__TAURI_INTERNALS__.invoke('delete_audiobook_project', { projectId: ${JSON.stringify(id)}, deleteAudioCache: true })`,
+          { awaitPromise: true }
+        )
+        .catch(() => {});
+    }
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }

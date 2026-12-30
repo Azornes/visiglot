@@ -315,6 +315,29 @@ pub async fn install_plugin_file(
     }
 }
 
+pub(super) fn normalize_github_blob_url(raw_url: &str) -> String {
+    let Ok(mut parsed) = reqwest::Url::parse(raw_url) else {
+        return raw_url.to_string();
+    };
+    let is_github = matches!(
+        parsed.host_str(),
+        Some("github.com") | Some("www.github.com")
+    );
+    if !is_github {
+        return raw_url.to_string();
+    }
+    let path = parsed.path().to_string();
+    let Some(idx) = path.find("/blob/") else {
+        return raw_url.to_string();
+    };
+    let rewritten_path = format!("{}/{}", &path[..idx], &path[idx + "/blob/".len()..]);
+    if parsed.set_host(Some("raw.githubusercontent.com")).is_err() {
+        return raw_url.to_string();
+    }
+    parsed.set_path(&rewritten_path);
+    parsed.to_string()
+}
+
 #[tauri::command]
 pub async fn install_plugin_from_url(url: String) -> Result<InstallPluginResponse, String> {
     let raw_url = url.trim();
@@ -322,13 +345,7 @@ pub async fn install_plugin_from_url(url: String) -> Result<InstallPluginRespons
         return Err("Adres URL musi zaczynać się od http:// lub https://".to_string());
     }
 
-    let final_url = if raw_url.contains("github.com") && raw_url.contains("/blob/") {
-        raw_url
-            .replace("github.com", "raw.githubusercontent.com")
-            .replace("/blob/", "/")
-    } else {
-        raw_url.to_string()
-    };
+    let final_url = normalize_github_blob_url(raw_url);
 
     let bytes = super::fetch_plugin_bytes_from_url(
         &final_url,
