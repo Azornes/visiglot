@@ -205,6 +205,15 @@ test('formatGlossaryAsJson and parseGlossaryAutoImport handle JSON, CSV, and inv
   assert.equal(resCsv.format, 'csv');
   assert.equal(resCsv.entries.length, 1);
   assert.equal(resCsv.entries[0].source, 'Mana');
+  assert.equal(resCsv.entries[0].source_lang, '');
+  assert.equal(resCsv.entries[0].target_lang, '');
+  assert.equal(resCsv.entries[0].notes, 'Resource');
+
+  // Verify skip-merge deduplicates CSV 3-col imports against plain text "=>" rules
+  const conflicting = parseGlossaryAutoImport('Mana => Mana PL');
+  const skipped = mergeGlossaryImport(resCsv.entries, conflicting.entries, 'skip');
+  assert.equal(skipped.length, 1);
+  assert.equal(skipped[0].target, 'Mana');
 });
 
 test('previewGlossaryImport and mergeGlossaryImport classify new, updated, and identical entries and honor overwrite/skip', () => {

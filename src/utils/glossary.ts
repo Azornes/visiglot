@@ -605,39 +605,39 @@ export function parseGlossaryCsv(raw: string): GlossaryEntry[] {
   const first = rows[0].map((c) => c.trim().toLowerCase());
   const hasHeader = first[0] === 'source' && first[1] === 'target';
   const startRow = hasHeader ? 1 : 0;
-  const hasExtendedCols = hasHeader && first.includes('case_sensitive');
+  const colIndex = (names: readonly string[]): number =>
+    hasHeader ? first.findIndex((h) => names.includes(h)) : -1;
+
+  const sourceIdx = hasHeader ? colIndex(['source']) : 0;
+  const targetIdx = hasHeader ? colIndex(['target']) : 1;
+  const sourceLangIdx = hasHeader ? colIndex(['source_lang', 'sourcelang', 'src_lang']) : 2;
+  const targetLangIdx = hasHeader ? colIndex(['target_lang', 'targetlang', 'tgt_lang']) : 3;
+  const caseSensitiveIdx = hasHeader ? colIndex(['case_sensitive', 'casesensitive']) : -1;
+  const isRegexIdx = hasHeader ? colIndex(['is_regex', 'isregex', 'regex']) : -1;
+  const enabledIdx = hasHeader ? colIndex(['enabled']) : -1;
+  const notesIdx = hasHeader ? colIndex(['notes', 'note']) : 4;
+
+  const cellAt = (cells: string[], idx: number): string => (idx >= 0 ? cells[idx] || '' : '');
 
   const entries: GlossaryEntry[] = [];
   for (let i = startRow; i < rows.length; i++) {
     const cells = rows[i].map((c) => c.trim());
-    const source = cells[0] || '';
-    const target = cells[1] || '';
+    const source = cellAt(cells, sourceIdx);
+    const target = cellAt(cells, targetIdx);
     if (!source || !target) continue;
 
-    const entry = createGlossaryEntry(
-      hasExtendedCols
-        ? {
-            idPrefix: 'gloss-csv',
-            source,
-            target,
-            source_lang: cells[2] || '',
-            target_lang: cells[3] || '',
-            case_sensitive: parseBoolCell(cells[4], false),
-            is_regex: parseBoolCell(cells[5], false),
-            enabled: parseBoolCell(cells[6], true),
-            notes: cells[7] || '',
-            normalizeLanguages: false,
-          }
-        : {
-            idPrefix: 'gloss-csv',
-            source,
-            target,
-            source_lang: cells[2] || '',
-            target_lang: cells[3] || '',
-            notes: cells[4] || '',
-            normalizeLanguages: false,
-          }
-    );
+    const entry = createGlossaryEntry({
+      idPrefix: 'gloss-csv',
+      source,
+      target,
+      source_lang: cellAt(cells, sourceLangIdx),
+      target_lang: cellAt(cells, targetLangIdx),
+      case_sensitive: caseSensitiveIdx >= 0 ? parseBoolCell(cellAt(cells, caseSensitiveIdx), false) : false,
+      is_regex: isRegexIdx >= 0 ? parseBoolCell(cellAt(cells, isRegexIdx), false) : false,
+      enabled: enabledIdx >= 0 ? parseBoolCell(cellAt(cells, enabledIdx), true) : true,
+      notes: cellAt(cells, notesIdx),
+      normalizeLanguages: false,
+    });
     if (entry) {
       entries.push(entry);
     }
