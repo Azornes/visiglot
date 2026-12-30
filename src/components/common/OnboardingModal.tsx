@@ -130,6 +130,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     key={opt.code}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => toggleLang(opt.code)}
                     className="flex items-center justify-between px-3 py-2 rounded-lg border text-xs cursor-pointer transition-colors"
                     style={{
@@ -157,10 +158,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
             <p className="text-xs text-[var(--fg-dim)]">{t('onboarding.stepDictationDesc')}</p>
             <div className="space-y-2">
-              <label className="block text-xs text-[var(--fg-dim)]">
+              <label htmlFor="onboarding-trigger-mode" className="block text-xs text-[var(--fg-dim)]">
                 {t('onboarding.triggerModeLabel')}
               </label>
               <select
+                id="onboarding-trigger-mode"
                 value={triggerMode}
                 onChange={(e) => setTriggerMode(e.target.value)}
                 className="form-input text-xs w-full cursor-pointer"

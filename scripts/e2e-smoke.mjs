@@ -70,6 +70,7 @@
  *   - speech-settings-and-tts-advanced-runtime
  *   - chat-actions-and-subtitle-timeshift-queue
  *   - windows-deep-edge-cases-and-csp
+ *   - keyboard-onboarding-palette-and-context
  *
  * Usage:
  *   npm run test:e2e
@@ -146,6 +147,7 @@ import { spec as benchmarksTrendsMatrixAndPolishTtsSpec } from './e2e/specs/benc
 import { spec as speechSettingsAndTtsAdvancedRuntimeSpec } from './e2e/specs/speech-settings-and-tts-advanced-runtime.mjs';
 import { spec as chatActionsAndSubtitleTimeshiftQueueSpec } from './e2e/specs/chat-actions-and-subtitle-timeshift-queue.mjs';
 import { buildWindowsDeepEdgeCasesSpec } from './e2e/specs/windows-deep-edge-cases-and-csp.mjs';
+import { spec as keyboardOnboardingPaletteAndContextSpec } from './e2e/specs/keyboard-onboarding-palette-and-context.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -245,6 +247,7 @@ async function main() {
     speechSettingsAndTtsAdvancedRuntimeSpec,
     chatActionsAndSubtitleTimeshiftQueueSpec,
     buildWindowsDeepEdgeCasesSpec(BASE_URL),
+    keyboardOnboardingPaletteAndContextSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

@@ -613,13 +613,24 @@ export const SubtitleTableView = memo(({
     }
   }, [editingCell]);
 
-  // Close context menu on outside click only while menu is open
+  // Close context menu on outside click or Escape only while menu is open
   const isContextMenuOpen = contextMenu !== null;
   useEffect(() => {
     if (!isContextMenuOpen) return;
     const handleWindowClick = () => setContextMenu(null);
+    const handleWindowKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setContextMenu(null);
+      }
+    };
     window.addEventListener('click', handleWindowClick);
-    return () => window.removeEventListener('click', handleWindowClick);
+    window.addEventListener('keydown', handleWindowKeyDown, true);
+    return () => {
+      window.removeEventListener('click', handleWindowClick);
+      window.removeEventListener('keydown', handleWindowKeyDown, true);
+    };
   }, [isContextMenuOpen]);
 
   const editingCellRef = useRef(editingCell);
