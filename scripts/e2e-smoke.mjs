@@ -59,6 +59,7 @@
  *   - settings-glossary-cleanup-file-import
  *   - overlay-inspector-and-snapshot-upload
  *   - language-presets-and-rtl-new-modals
+ *   - model-center-folders-checks-and-audiobook-import
  *
  * Usage:
  *   npm run test:e2e
@@ -124,6 +125,7 @@ import { spec as subtitlesBulkpasteShiftFindUndoSpec } from './e2e/specs/subtitl
 import { spec as settingsGlossaryCleanupFileImportSpec } from './e2e/specs/settings-glossary-cleanup-file-import.mjs';
 import { spec as overlayInspectorAndSnapshotUploadSpec } from './e2e/specs/overlay-inspector-and-snapshot-upload.mjs';
 import { spec as languagePresetsAndRtlNewModalsSpec } from './e2e/specs/language-presets-and-rtl-new-modals.mjs';
+import { spec as modelCenterFoldersChecksAndAudiobookImportSpec } from './e2e/specs/model-center-folders-checks-and-audiobook-import.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -212,6 +214,7 @@ async function main() {
     settingsGlossaryCleanupFileImportSpec,
     overlayInspectorAndSnapshotUploadSpec,
     languagePresetsAndRtlNewModalsSpec,
+    modelCenterFoldersChecksAndAudiobookImportSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
