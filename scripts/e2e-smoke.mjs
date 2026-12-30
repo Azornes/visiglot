@@ -58,6 +58,7 @@
  *   - subtitles-bulkpaste-shift-find-undo
  *   - settings-glossary-cleanup-file-import
  *   - overlay-inspector-and-snapshot-upload
+ *   - language-presets-and-rtl-new-modals
  *
  * Usage:
  *   npm run test:e2e
@@ -122,6 +123,7 @@ import { spec as dubbingToolsAndVideoMuxSpec } from './e2e/specs/dubbing-tools-a
 import { spec as subtitlesBulkpasteShiftFindUndoSpec } from './e2e/specs/subtitles-bulkpaste-shift-find-undo.mjs';
 import { spec as settingsGlossaryCleanupFileImportSpec } from './e2e/specs/settings-glossary-cleanup-file-import.mjs';
 import { spec as overlayInspectorAndSnapshotUploadSpec } from './e2e/specs/overlay-inspector-and-snapshot-upload.mjs';
+import { spec as languagePresetsAndRtlNewModalsSpec } from './e2e/specs/language-presets-and-rtl-new-modals.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -209,6 +211,7 @@ async function main() {
     subtitlesBulkpasteShiftFindUndoSpec,
     settingsGlossaryCleanupFileImportSpec,
     overlayInspectorAndSnapshotUploadSpec,
+    languagePresetsAndRtlNewModalsSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

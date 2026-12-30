@@ -104,14 +104,14 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
           </span>
           <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[var(--accent)] font-semibold inline-flex items-center gap-1">
             <span>{currentFrom.toUpperCase()}</span>
-            <ArrowRight size={10} className="shrink-0" />
+            <ArrowRight size={10} className="shrink-0 rtl:rotate-180" />
             <span>{currentTo.toUpperCase()}</span>
           </span>
         </div>
 
         <div className="text-xs text-[var(--fg-dim)] flex items-center gap-1.5">
           <span>{getLanguageDisplayName(currentFrom)}</span>
-          <ArrowRight size={12} className="text-[var(--accent)] shrink-0" />
+          <ArrowRight size={12} className="text-[var(--accent)] shrink-0 rtl:rotate-180" />
           <span>{getLanguageDisplayName(currentTo)}</span>
         </div>
 
@@ -175,7 +175,7 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-col gap-1 max-h-56 overflow-y-auto pr-0.5">
+        <div className="flex flex-col gap-1 max-h-56 overflow-y-auto pe-0.5">
           {presets.length === 0 ? (
             <div className="py-6 text-center text-xs text-[var(--fg-dim)] border border-dashed border-[var(--border)] rounded-lg">
               {t('languagePresets.empty', {
@@ -202,7 +202,7 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
                       onSelectPreset?.(preset);
                       onClose();
                     }}
-                    className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                    className="flex items-center gap-2 min-w-0 flex-1 text-start cursor-pointer"
                     title={t('languagePresets.activateTitle', { defaultValue: 'Apply this preset in the app' })}
                   >
                     <span className="text-xs font-semibold text-[var(--fg-heading)] truncate">
@@ -210,7 +210,7 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
                     </span>
                     <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[var(--bg)] border border-[var(--border)] text-[var(--accent)] font-semibold shrink-0 inline-flex items-center gap-1">
                       <span>{preset.from.toUpperCase()}</span>
-                      <ArrowRight size={9} className="shrink-0" />
+                      <ArrowRight size={9} className="shrink-0 rtl:rotate-180" />
                       <span>{preset.to.toUpperCase()}</span>
                     </span>
                     {isCurrent && (
@@ -223,7 +223,7 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleDelete(preset.id)}
-                    className="p-1 rounded text-[var(--fg-dim)] hover:text-red-500 hover:bg-red-500/10 transition-colors ml-2 cursor-pointer shrink-0"
+                    className="p-1 rounded text-[var(--fg-dim)] hover:text-red-500 hover:bg-red-500/10 transition-colors ms-2 cursor-pointer shrink-0"
                     title={t('languagePresets.deleteTitle', { defaultValue: 'Delete this preset' })}
                   >
                     <Trash2 size={13} />
