@@ -841,6 +841,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 34. Real speech export/cue/GGUF/diarize/turn guards & Windows OS hardware discovery IPC contracts
   await runSpeechSystemGgufAndCueGuardsE2e(cdp);
+
+  // 35. Real reload_native_plugins smoke, import_setting_file guards, Polish-path .stdpack & single-byte corruption rejection, save_settings persistence
+  await runReloadPluginsAndSettingsBoundariesE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -5913,6 +5916,164 @@ async function runSpeechSystemGgufAndCueGuardsE2e(cdp) {
     }
     console.log(
       `PASS: Section 34 speech export/cue MIME/GGUF/diarize/turn guards & OS discovery (fonts=${res.fontCount}, audiocppModels=${res.audiocppModelCount}) verified`
+    );
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runReloadPluginsAndSettingsBoundariesE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-sec35-'));
+  try {
+    const srtPath = path.join(tempDir, 'sec35_zażółć.srt');
+    const wavPath = path.join(tempDir, 'sec35_clip.wav');
+    const polishPackPath = path.join(tempDir, 'pakiet_zażółć.stdpack');
+    const corruptPackPath = path.join(tempDir, 'pakiet_corrupt.stdpack');
+    const badExtFile = path.join(tempDir, 'not_allowed.exe');
+    fs.writeFileSync(
+      srtPath,
+      '1\n00:00:00,500 --> 00:00:02,000\nHello Section 35\n',
+      'utf8'
+    );
+    writeTestWavFile(wavPath, 440, 0.5, 24000);
+    fs.writeFileSync(badExtFile, 'MZ-fake-binary', 'utf8');
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const inv = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+        const mustThrow = async (label, fn) => {
+          try {
+            await fn();
+            return { label, threw: false, msg: '' };
+          } catch (err) {
+            return { label, threw: true, msg: String(err) };
+          }
+        };
+
+        // 1. Safe native plugin reload smoke
+        const reloadedNative = await inv('reload_native_plugins');
+
+        // 2. import_setting_file security & validation guards
+        const impEmptyErr = await mustThrow('imp_empty', () =>
+          inv('import_setting_file', {
+            sourcePath: '   ',
+            category: 'glossary',
+            engineId: null,
+            allowedExtensions: ['json'],
+          })
+        );
+        const impTraversalErr = await mustThrow('imp_traversal', () =>
+          inv('import_setting_file', {
+            sourcePath: ${JSON.stringify(srtPath)},
+            category: '../../evil',
+            engineId: null,
+            allowedExtensions: ['srt'],
+          })
+        );
+        const impExtErr = await mustThrow('imp_bad_ext', () =>
+          inv('import_setting_file', {
+            sourcePath: ${JSON.stringify(badExtFile)},
+            category: 'sounds',
+            engineId: null,
+            allowedExtensions: ['wav'],
+          })
+        );
+        const impMissingErr = await mustThrow('imp_missing', () =>
+          inv('import_setting_file', {
+            sourcePath: ${JSON.stringify(path.join(tempDir, 'ghost.wav'))},
+            category: 'sounds',
+            engineId: null,
+            allowedExtensions: ['wav'],
+          })
+        );
+
+        // 3. Polish/Unicode .stdpack valid export/import round-trip
+        const proj = await inv('load_subtitles', { filePath: ${JSON.stringify(srtPath)} });
+        proj.entries[0].translated_text = 'Witaj Sekcjo 35 — zażółć!';
+        proj.entries[0].is_translated = true;
+        proj.entries[0].audio_file = ${JSON.stringify(wavPath)};
+        proj.entries[0].audio_duration = 0.5;
+        const doc = {
+          schemaVersion: 2,
+          app: 'Visiglot',
+          savedAt: new Date().toISOString(),
+          project: proj,
+          settings: { targetLanguage: 'pl' },
+          modelProfiles: [],
+          voiceProfiles: [],
+        };
+        await inv('export_dubbing_package', {
+          path: ${JSON.stringify(polishPackPath)},
+          document: doc,
+        });
+        const importedPolish = await inv('import_dubbing_package', {
+          path: ${JSON.stringify(polishPackPath)},
+        });
+
+        // 4. save_settings numeric/enum persistence round-trip with guaranteed restore
+        const original = await inv('get_settings');
+        let roundTripOk = false;
+        try {
+          const modified = structuredClone(original);
+          modified.ui.ui_font_size = original.ui.ui_font_size === 15 ? 16 : 15;
+          modified.subtitles.default_chunk_size = original.subtitles.default_chunk_size === 35 ? 40 : 35;
+          await inv('save_settings', { settings: modified });
+          const reloaded = await inv('get_settings');
+          roundTripOk =
+            reloaded.ui.ui_font_size === modified.ui.ui_font_size &&
+            reloaded.subtitles.default_chunk_size === modified.subtitles.default_chunk_size;
+        } finally {
+          await inv('save_settings', { settings: original });
+        }
+
+        return {
+          nativeIsArr: Array.isArray(reloadedNative),
+          impEmptyErr,
+          impTraversalErr,
+          impExtErr,
+          impMissingErr,
+          polishText: importedPolish?.document?.project?.entries?.[0]?.translated_text || '',
+          roundTripOk,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    // Flip bytes inside the valid .stdpack archive to assert corruption/SHA-256 rejection
+    const packBuf = Buffer.from(fs.readFileSync(polishPackPath));
+    const mid = Math.floor(packBuf.length / 2);
+    for (let i = Math.max(0, mid - 8); i < Math.min(packBuf.length, mid + 8); i += 1) {
+      packBuf[i] ^= 0xff;
+    }
+    fs.writeFileSync(corruptPackPath, packBuf);
+    const corruptPackErr = await cdp.evalValue(
+      `(async () => {
+        try {
+          await window.__TAURI_INTERNALS__.invoke('import_dubbing_package', {
+            path: ${JSON.stringify(corruptPackPath)},
+          });
+          return { threw: false, msg: '' };
+        } catch (err) {
+          return { threw: true, msg: String(err) };
+        }
+      })()`,
+      { awaitPromise: true }
+    );
+
+    if (
+      !res.nativeIsArr ||
+      !res.impEmptyErr?.threw ||
+      !res.impTraversalErr?.threw ||
+      !res.impExtErr?.threw ||
+      !res.impMissingErr?.threw ||
+      res.polishText !== 'Witaj Sekcjo 35 — zażółć!' ||
+      !corruptPackErr?.threw ||
+      !res.roundTripOk
+    ) {
+      throw new Error(`Section 35 checks failed: ${JSON.stringify({ res, corruptPackErr })}`);
+    }
+    console.log(
+      'PASS: Section 35 reload_native_plugins smoke, import_setting_file guards (4/4), Polish .stdpack round-trip & corruption block, and save_settings numeric round-trip verified'
     );
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
