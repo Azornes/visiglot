@@ -142,11 +142,10 @@ test('cleanPluginName strips .dll and .rs suffixes', () => {
 
 test('buildTranslationSelectGroups builds default groups with standard engines', () => {
   const groups = buildTranslationSelectGroups();
-  assert.equal(groups.length, 4);
+  assert.equal(groups.length, 3);
   assert.equal(groups[0].label, 'Other Options');
-  assert.equal(groups[1].label, 'Free Web Engines (No API Key)');
-  assert.equal(groups[2].label, 'Official API (Requires Own Key)');
-  assert.equal(groups[3].label, 'Artificial Intelligence (LLM) & Offline');
+  assert.equal(groups[1].label, 'Official API (Requires Own Key)');
+  assert.equal(groups[2].label, 'Artificial Intelligence (LLM) & Offline');
 
   // Verify default options
   const disabledOptions = groups[0].options.map((o) => o.value);
@@ -155,41 +154,34 @@ test('buildTranslationSelectGroups builds default groups with standard engines',
   const disabledOpt = groups[0].options.find((o) => o.value === 'Disabled');
   assert.equal(disabledOpt?.readiness?.status, 'disabled');
 
-  const webOptions = groups[1].options.map((o) => o.value);
-  assert.ok(webOptions.includes('GoogleFree'));
-
-  const googleOpt = groups[1].options.find((o) => o.value === 'GoogleFree');
-  assert.equal(googleOpt?.readiness?.status, 'ready');
-  assert.equal(googleOpt?.readiness?.dotColor, 'bg-emerald-500');
-
-  const deeplOpt = groups[2].options.find((o) => o.value === 'DeepL');
+  const deeplOpt = groups[1].options.find((o) => o.value === 'DeepL');
   assert.equal(deeplOpt?.readiness?.status, 'needs_config');
   assert.equal(deeplOpt?.readiness?.dotColor, 'bg-amber-400');
 
-  const apiOptions = groups[2].options.map((o) => o.value);
+  const apiOptions = groups[1].options.map((o) => o.value);
   assert.ok(apiOptions.includes('DeepL'));
   assert.ok(apiOptions.includes('Grok'));
 
-  const grokApiOpt = groups[2].options.find((o) => o.value === 'Grok');
+  const grokApiOpt = groups[1].options.find((o) => o.value === 'Grok');
   assert.equal(grokApiOpt?.iconId, 'grok');
 
-  const llmOptions = groups[3].options.map((o) => o.value);
+  const llmOptions = groups[2].options.map((o) => o.value);
   assert.ok(llmOptions.includes('CustomLLM'));
   assert.ok(llmOptions.includes('Multi'));
 });
 
 test('buildTranslationSelectGroups handles disabled option flag and external plugins', () => {
   const withoutDisabled = buildTranslationSelectGroups({ includeDisabledOption: false });
-  assert.equal(withoutDisabled.length, 3);
+  assert.equal(withoutDisabled.length, 2);
   assert.ok(!withoutDisabled.some((g) => g.label === 'Other Options'));
 
   const withPlugins = buildTranslationSelectGroups({
     nativePlugins: [
       {
-        id: 'google_free_translator',
-        name: 'Google Free (.dll)',
-        file_name: 'google_free.dll',
-        path: 'plugins/google_free.dll',
+        id: 'deepl_translator',
+        name: 'DeepL (.dll)',
+        file_name: 'deepl_translator.dll',
+        path: 'plugins/deepl_translator.dll',
         has_ocr: false,
         has_translator: true,
         has_speech: false,
@@ -206,12 +198,12 @@ test('buildTranslationSelectGroups handles disabled option flag and external plu
     ],
   });
 
-  // Builtin plugin should give .DLL badge to GoogleFree
-  const webGroup = withPlugins.find((g) => g.label === 'Free Web Engines (No API Key)');
-  const googleOption = webGroup?.options.find((o) => o.value === 'GoogleFree');
-  assert.equal(googleOption?.badge, '.DLL');
+  // Builtin plugin should give .DLL badge to DeepL
+  const apiGroup = withPlugins.find((g) => g.label === 'Official API (Requires Own Key)');
+  const deeplOption = apiGroup?.options.find((o) => o.value === 'DeepL');
+  assert.equal(deeplOption?.badge, '.DLL');
 
-  // External plugin should add a 5th group and preserve plugin:<id> iconId for brand matching
+  // External plugin should add a 4th group and preserve plugin:<id> iconId for brand matching
   const externalGroup = withPlugins.find((g) => g.label === 'External C-ABI Plugins (.dll)');
   assert.ok(externalGroup);
   assert.equal(externalGroup?.options[0].value, 'plugin:community_deepseek');
@@ -879,7 +871,6 @@ test('buildQuickTranslatorOptions builds built-in translators and enabled non-te
   );
 
   assert.deepEqual(result.builtIn, [
-    { id: 'GoogleFree', label: 'Google Free' },
     { id: 'DeepL', label: 'DeepL' },
     { id: 'OpenAI', label: 'OpenAI (LLM)' },
   ]);

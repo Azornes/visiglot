@@ -197,7 +197,7 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
         {renderActiveEngineCard(
           resolveActiveEngineCardArgs({
             rawEngineId: formData.translation.active_provider,
-            defaultEngineId: 'GoogleFree',
+            defaultEngineId: 'mymemory',
             category: 'translator',
             dynamicExtensions: dynamicTranslators,
             useDynamicIdAsNormalized: true,
@@ -276,7 +276,7 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
           isDownloading: isTransModelDownloading,
         } = resolvePluginModelState({
           pluginId:
-            normalizedTranslationProvider || formData.translation.active_provider || 'GoogleFree',
+            normalizedTranslationProvider || formData.translation.active_provider || 'mymemory',
           formData,
           modelStatuses,
           modelDownloading,
@@ -284,8 +284,8 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
 
         return (
           <TranslationTestSection
-            activeProvider={formData.translation.active_provider || 'GoogleFree'}
-            normalizedProvider={normalizedTranslationProvider || 'GoogleFree'}
+            activeProvider={formData.translation.active_provider || 'mymemory'}
+            normalizedProvider={normalizedTranslationProvider || 'mymemory'}
             sourceLanguage={formData.translation.source_language || 'auto'}
             targetLanguage={formData.translation.target_language || 'Polish'}
             deeplApiKey={formData.translation.deepl_api_key}

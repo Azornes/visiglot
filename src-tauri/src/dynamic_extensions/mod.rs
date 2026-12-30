@@ -259,7 +259,7 @@ mod tests {
     }
 
     #[test]
-    fn test_js_providers_end_to_end_behavior_before_and_after_unification() {
+    fn test_bundled_official_js_providers_and_html_helpers() {
         let rt = Runtime::new().unwrap();
         let ctx = Context::full(&rt).unwrap();
         let client = reqwest::Client::new();
@@ -272,26 +272,13 @@ mod tests {
                 .unwrap();
             assert_eq!(basic_html, "&<>\"'|Hello world");
 
-            // Load and test cambridge, linguee, transmart, youdao, ocr_space
-            let cambridge_src = include_str!("../../../extensions/translators/cambridge/provider.js");
-            let cambridge_obj = evaluate_module_or_script(&ctx, cambridge_src, "translate").unwrap();
-            ctx.globals().set("__cambridge", cambridge_obj).unwrap();
+            let mymemory_src = include_str!("../../../extensions/translators/mymemory/provider.js");
+            let mymemory_obj = evaluate_module_or_script(&ctx, mymemory_src, "translate").unwrap();
+            ctx.globals().set("__mymemory", mymemory_obj).unwrap();
 
-            let linguee_src = include_str!("../../../extensions/translators/linguee/provider.js");
-            let linguee_obj = evaluate_module_or_script(&ctx, linguee_src, "translate").unwrap();
-            ctx.globals().set("__linguee", linguee_obj).unwrap();
-
-            let transmart_src = include_str!("../../../extensions/translators/transmart/provider.js");
-            let transmart_obj = evaluate_module_or_script(&ctx, transmart_src, "translate").unwrap();
-            ctx.globals().set("__transmart", transmart_obj).unwrap();
-
-            let youdao_src = include_str!("../../../extensions/translators/youdao/provider.js");
-            let youdao_obj = evaluate_module_or_script(&ctx, youdao_src, "translate").unwrap();
-            ctx.globals().set("__youdao", youdao_obj).unwrap();
-
-            let ocr_space_src = include_str!("../../../extensions/ocr/ocr_space/provider.js");
-            let ocr_space_obj = evaluate_module_or_script(&ctx, ocr_space_src, "recognize").unwrap();
-            ctx.globals().set("__ocr_space", ocr_space_obj).unwrap();
+            let tartunlp_src = include_str!("../../../extensions/translators/tartunlp/provider.js");
+            let tartunlp_obj = evaluate_module_or_script(&ctx, tartunlp_src, "translate").unwrap();
+            ctx.globals().set("__tartunlp", tartunlp_obj).unwrap();
 
             let _: () = ctx
                 .eval(
@@ -299,76 +286,27 @@ mod tests {
                     globalThis.__testOut = null;
                     globalThis.__testErr = null;
                     (async () => {
-                        const camCtx = {
+                        const mmCtx = {
                             fetch: async () => ({
                                 ok: true,
                                 status: 200,
-                                body: '<span class="trans dtrans">zamek</span> <span class="trans dtrans">pałac</span>'
-                            })
-                        };
-                        const camRes = await __cambridge.translate("castle", "en", "pl", camCtx);
-
-                        const linCtx = {
-                            fetch: async () => ({
-                                ok: true,
-                                status: 200,
-                                body: '<span class="tag_trans"><a class="dictLink">szybki&nbsp;&ndash;&nbsp;zwinny</a></span>'
-                            })
-                        };
-                        const linRes = await __linguee.translate("fast", "en", "pl", linCtx);
-
-                        const tmCtx = {
-                            fetch: async (url) => {
-                                if (url.includes("transmart.qq.com")) {
-                                    return { ok: true, status: 200, body: JSON.stringify({ auto_translation: ["Heaven Sword"] }), json() { return { auto_translation: ["Heaven Sword"] }; } };
-                                }
-                                return { ok: true, status: 200, body: '["Niebiański Miecz"]', json() { return ["Niebiański Miecz"]; } };
-                            }
-                        };
-                        const tmRes = await __transmart.translate("天剑", "zh", "pl", tmCtx);
-
-                        const ydCtx = {
-                            fetch: async (url) => {
-                                if (url.includes("aidemo.youdao.com")) {
-                                    return { ok: true, status: 200, body: JSON.stringify({ errorCode: "0", translation: ["Dragon Seal"] }), json() { return { errorCode: "0", translation: ["Dragon Seal"] }; } };
-                                }
-                                return { ok: true, status: 200, body: '["Pieczęć Smoka"]', json() { return ["Pieczęć Smoka"]; } };
-                            }
-                        };
-                        const ydRes = await __youdao.translate("龙印", "zh", "pl", ydCtx);
-
-                        const ocrCtx = {
-                            apiKey: "test-key",
-                            fetch: async () => ({
-                                ok: true,
-                                status: 200,
-                                body: JSON.stringify({
-                                    IsErroredOnProcessing: false,
-                                    ParsedResults: [{
-                                        ParsedText: "Hello World",
-                                        TextOverlay: {
-                                            Lines: [{
-                                                LineText: "Hello World",
-                                                Words: [
-                                                    { WordText: "Hello", Left: 10, Top: 20, Width: 40, Height: 15 },
-                                                    { WordText: "World", Left: 55, Top: 18, Width: 45, Height: 17 }
-                                                ]
-                                            }]
-                                        }
-                                    }]
-                                }),
+                                body: JSON.stringify({ responseData: { translatedText: "Witaj świecie" } }),
                                 json() { return JSON.parse(this.body); }
                             })
                         };
-                        const ocrSpaceRes = await __ocr_space.recognize("AAAA", "en", ocrCtx);
+                        const mmRes = await __mymemory.translate("Hello world", "en", "pl", mmCtx);
 
-                        globalThis.__testOut = JSON.stringify({
-                            camRes,
-                            linRes,
-                            tmRes,
-                            ydRes,
-                            ocrSpaceLine: ocrSpaceRes.lines[0]
-                        });
+                        const tnCtx = {
+                            fetch: async () => ({
+                                ok: true,
+                                status: 200,
+                                body: JSON.stringify({ result: "Tere maailm" }),
+                                json() { return JSON.parse(this.body); }
+                            })
+                        };
+                        const tnRes = await __tartunlp.translate("Hello world", "en", "et", tnCtx);
+
+                        globalThis.__testOut = JSON.stringify({ mmRes, tnRes });
                     })().catch((e) => {
                         globalThis.__testErr = String(e && e.stack ? e.stack : e);
                     });
@@ -382,14 +320,8 @@ mod tests {
             assert!(err.is_none(), "JS provider test failed: {:?}", err);
             let out: String = ctx.globals().get("__testOut").unwrap();
             let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
-            assert_eq!(parsed["camRes"], "zamek; pałac");
-            assert_eq!(parsed["linRes"], "szybki - zwinny");
-            assert_eq!(parsed["tmRes"], "Niebiański Miecz");
-            assert_eq!(parsed["ydRes"], "Pieczęć Smoka");
-            assert_eq!(parsed["ocrSpaceLine"]["x"], 10);
-            assert_eq!(parsed["ocrSpaceLine"]["y"], 18);
-            assert_eq!(parsed["ocrSpaceLine"]["width"], 90);
-            assert_eq!(parsed["ocrSpaceLine"]["height"], 17);
+            assert_eq!(parsed["mmRes"], "Witaj świecie");
+            assert_eq!(parsed["tnRes"], "Tere maailm");
         });
     }
 

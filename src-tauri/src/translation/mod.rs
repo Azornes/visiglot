@@ -196,7 +196,7 @@ impl TranslationManager {
             serde_json::to_string(settings).unwrap_or_default()
         };
 
-        // 0. Sprawdź, czy to wtyczka natywna .dll z prefiksem (np. "plugin:google_free_translator")
+        // 0. Sprawdź, czy to wtyczka natywna .dll z prefiksem (np. "plugin:deepl_translator")
         let native_mgr = crate::plugins::get_native_plugin_manager();
         if let Some(stripped) = active.strip_prefix("plugin:") {
             if native_mgr.has_translator(stripped) {
@@ -223,9 +223,6 @@ impl TranslationManager {
         }
 
         match active {
-            "GoogleFree" | "google_free" | "google_free_translator" => Box::new(
-                NativePluginTranslator::new("google_free_translator", config_json),
-            ),
             "DeepL" | "deepl" | "deepl_translator" => {
                 Box::new(NativePluginTranslator::new("deepl_translator", config_json))
             }
@@ -247,7 +244,7 @@ impl TranslationManager {
                 } else {
                     Box::new(UnavailableTranslatorProvider {
                         requested_id: active.to_string(),
-                        reason: "Wtyczka lokalna opus_mt_translator nie jest dostępna na tym systemie (brak cichego fallbacku do GoogleFree).".to_string(),
+                        reason: "Wtyczka lokalna opus_mt_translator nie jest dostępna na tym systemie (brak cichego fallbacku do innego silnika).".to_string(),
                     })
                 }
             }
@@ -267,7 +264,7 @@ impl TranslationManager {
                     Box::new(UnavailableTranslatorProvider {
                         requested_id: active.to_string(),
                         reason: format!(
-                            "Nieznany lub niedostępny silnik tłumaczenia '{}' (brak cichego fallbacku do GoogleFree).",
+                            "Nieznany lub niedostępny silnik tłumaczenia '{}' (brak cichego fallbacku do innego silnika).",
                             active
                         ),
                     })

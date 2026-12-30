@@ -50,6 +50,8 @@ function deriveDynamicTranslatorCategory(
   return { category, hasSecret };
 }
 
+const DICTIONARY_ENGINE_IDS = new Set(['cambridge', 'linguee', 'pons']);
+
 export function buildTranslatorProfilesFromStore(
   store: UserMeasuredBenchmarksStore,
   corpus: TranslationBenchmarkSample[],
@@ -81,6 +83,7 @@ export function buildTranslatorProfilesFromStore(
         id: ext.id,
         name: ext.name || ext.id,
         category,
+        ...(DICTIONARY_ENGINE_IDS.has(ext.id.toLowerCase()) ? { role: 'dictionary' as const } : {}),
         badge: `JS v${ext.version || '1.0'}`,
         specialization: ext.specialization || 'Dynamiczna wtyczka QuickJS',
         defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',
@@ -92,6 +95,7 @@ export function buildTranslatorProfilesFromStore(
       id,
       name,
       category: 'web_free',
+      ...(DICTIONARY_ENGINE_IDS.has(id.toLowerCase()) ? { role: 'dictionary' as const } : {}),
       badge: 'MODUŁ',
       specialization: 'Zewnętrzna lub zapisana wtyczka tłumacza',
       defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',

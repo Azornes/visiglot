@@ -83,7 +83,6 @@ export function buildExternalNativePluginOptions(
 }
 
 export const BUILTIN_TRANSLATOR_IDS = new Set([
-  'google_free_translator',
   'deepl_translator',
   'custom_llm_translator',
   'grok_translator',

@@ -532,7 +532,7 @@ export function TranslationTestSection({
   isDownloadingModel = false,
 }: TranslationTestSectionProps) {
   const { t } = useTranslation();
-  const rawProvider = activeProvider || 'GoogleFree';
+  const rawProvider = activeProvider || 'mymemory';
   const providerName = resolveTranslatorLabel(rawProvider, dynamicTranslators);
   const fromLang = sourceLanguage || 'auto';
   const toLang = targetLanguage || 'Polish';
@@ -587,13 +587,12 @@ export function TranslationTestSection({
 
     try {
       const pool: string[] = [];
-      if (!disabledPlugins.includes('google_free_translator')) pool.push('GoogleFree');
       if (deeplApiKey.trim() && !disabledPlugins.includes('deepl_translator')) pool.push('DeepL');
       const dynFirst = dynamicTranslators.find(
         (d) => d.enabled && !disabledPlugins.includes(d.id)
       );
       if (dynFirst) pool.push(dynFirst.id);
-      if (pool.length === 0) pool.push('GoogleFree');
+      if (pool.length === 0) pool.push('mymemory');
 
       const { value: results, elapsedMs: elapsed } = await timed(() =>
         api.translateTextMulti(sample, fromLang, toLang, pool)
@@ -724,7 +723,7 @@ export function SubtitlesTestSection({
   const [subtitlesFeedback, setSubtitlesFeedback] = useState<TestFeedbackState | null>(null);
 
   const profile = promptProfile || 'general';
-  const providerName = resolveTranslatorLabel(activeProvider || 'GoogleFree', dynamicTranslators);
+  const providerName = resolveTranslatorLabel(activeProvider || 'mymemory', dynamicTranslators);
   const fromLang = sourceLanguage || 'auto';
   const toLang = targetLanguage || 'Polish';
 

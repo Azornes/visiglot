@@ -2,14 +2,14 @@ use app_lib::config::{AppSettings, TranslationSettings};
 use app_lib::translation::{NativePluginTranslator, TranslationManager, TranslationProvider};
 
 #[tokio::test]
-async fn test_google_free_translator() {
+async fn test_mymemory_translator() {
     let settings = TranslationSettings {
-        active_provider: "GoogleFree".to_string(),
+        active_provider: "mymemory".to_string(),
         ..Default::default()
     };
     let app_settings = AppSettings::default();
 
-    println!("Testing Google Free Translator via Plugin...");
+    println!("Testing MyMemory Translator via QuickJS...");
     let result = TranslationManager::translate_for_app(
         &app_settings,
         &settings,
@@ -21,11 +21,11 @@ async fn test_google_free_translator() {
     .await;
     match result {
         Ok(trans) => {
-            println!("  [SUCCESS] Google Free: '{}'", trans);
+            println!("  [SUCCESS] MyMemory: '{}'", trans);
             assert!(!trans.is_empty());
         }
         Err(e) => {
-            println!("  [INFO/FAILED] Google Free: {}", e);
+            println!("  [INFO/FAILED] MyMemory: {}", e);
         }
     }
 }
@@ -64,20 +64,7 @@ async fn test_custom_llm_validation() {
 
 #[tokio::test]
 async fn test_dynamic_translators() {
-    let test_providers = [
-        "mymemory",
-        "bing",
-        "translatecom",
-        "lara",
-        "modernmt",
-        "lingvanex",
-        "systran",
-        "sogou",
-        "itranslate",
-        "xunjie",
-        "cloudtranslation",
-        "alibaba",
-    ];
+    let test_providers = ["mymemory", "tartunlp", "libretranslate"];
 
     let app_settings = AppSettings::default();
     for prov in test_providers {

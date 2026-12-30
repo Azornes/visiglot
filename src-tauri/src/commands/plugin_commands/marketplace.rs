@@ -157,7 +157,7 @@ pub async fn fetch_marketplace_plugins(
     let target_url = custom_url
         .filter(|u| !u.trim().is_empty())
         .unwrap_or_else(|| {
-            "https://raw.githubusercontent.com/visiglot/community-plugins/main/marketplace.json"
+            "https://raw.githubusercontent.com/Azornes/visiglot-community-plugins/main/marketplace.json"
                 .to_string()
         });
 

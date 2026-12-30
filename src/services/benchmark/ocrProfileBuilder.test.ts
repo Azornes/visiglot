@@ -111,6 +111,7 @@ test('buildOcrProfilesFromStore reports untested metadata, failed local runs, an
   };
 
   const userOcr: Record<string, RawMeasuredOcrEngine> = {
+    ocr_space: store.ocr.ocr_space,
     custom_unknown_ocr: store.ocr.custom_unknown_ocr,
   };
 

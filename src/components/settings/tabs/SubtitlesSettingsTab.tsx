@@ -233,7 +233,7 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
       <SubtitlesTestSection
         promptProfile={subtitles.prompt_profile || 'general'}
         customPrompt={subtitles.custom_prompt}
-        activeProvider={translation.active_provider || 'GoogleFree'}
+        activeProvider={translation.active_provider || 'mymemory'}
         sourceLanguage={translation.source_language || 'auto'}
         targetLanguage={translation.target_language || 'Polish'}
         dynamicTranslators={dynamicTranslators}

@@ -25,10 +25,20 @@ export const spec = {
         localStorage.setItem('visiglot_browser_settings_v1', JSON.stringify(settings));
       });
       await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForLoadState('networkidle').catch(() => {});
 
       await page.locator('[data-testid="sidebar-nav-ocr"]').first().click();
       const sessionBar = page.locator('[data-testid="ocr-session-controls-bar"]');
       await sessionBar.waitFor({ state: 'visible', timeout: 8000 });
+      const seededBoundsOk = await page.evaluate(() => {
+        try {
+          const s = JSON.parse(localStorage.getItem('visiglot_browser_settings_v1') || '{}');
+          return Number(s?.ocr?.last_ocr_x2) > Number(s?.ocr?.last_ocr_x);
+        } catch {
+          return false;
+        }
+      });
+      assert(seededBoundsOk, 'Seeded OCR bounds should persist in localStorage after reload');
 
       // 1. Rolling Dialogue Context toggle
       const rollingToggle = page.locator('[data-testid="ocr-rolling-context-toggle"]');

@@ -19,7 +19,7 @@ import { PluginCatalogFilterBar } from './PluginCatalogFilterBar';
 import { usePluginCatalogFilters } from './hooks/usePluginCatalogFilters';
 import type { PluginExtraFilterOption } from './pluginCatalogFilters';
 
-export const DEFAULT_MARKETPLACE_REPO = 'https://raw.githubusercontent.com/visiglot/community-plugins/main/marketplace.json';
+export const DEFAULT_MARKETPLACE_REPO = 'https://raw.githubusercontent.com/Azornes/visiglot-community-plugins/main/marketplace.json';
 
 export interface MarketplaceViewProps {
   onPluginInstalledOrUpdated: () => void;

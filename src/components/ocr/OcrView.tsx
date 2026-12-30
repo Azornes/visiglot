@@ -413,7 +413,7 @@ export const OcrView = memo(({
   // Multi-Engine comparison mode
   const [isMultiEngine, setIsMultiEngine] = useState(false);
   const [selectedMultiProviders, setSelectedMultiProviders] = useState<string[]>([
-    'GoogleFree',
+    'mymemory',
     'DeepL',
   ]);
   const [multiResults, setMultiResults] = useState<MultiTranslationResult[]>([]);
@@ -864,7 +864,7 @@ export const OcrView = memo(({
     buildGroups: buildTranslationGroups,
     isMulti: isMultiEngine,
     setMultiSelection: setSelectedMultiProviders,
-    defaultFallbackId: 'GoogleFree',
+    defaultFallbackId: 'mymemory',
   });
 
   // Fallback if currently active translation provider is unready / hidden
@@ -884,7 +884,7 @@ export const OcrView = memo(({
         ...settings,
         translation: {
           ...settings.translation,
-          active_provider: 'GoogleFree',
+          active_provider: 'mymemory',
         },
       });
     }

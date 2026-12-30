@@ -169,89 +169,28 @@ mod tests {
         let temp_dir = std::env::temp_dir().join(format!("test_ext_mgr_{nonce}"));
         let mgr = DynamicTranslatorManager::init_with_dir(temp_dir.clone()).unwrap();
 
-        assert!(
-            mgr.get_provider("bing").is_some(),
-            "Wtyczka 'bing' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("mymemory").is_some(),
-            "Wtyczka 'mymemory' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("lingva").is_some(),
-            "Wtyczka 'lingva' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("libretranslate").is_some(),
-            "Wtyczka 'libretranslate' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("tartunlp").is_some(),
-            "Wtyczka 'tartunlp' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("yandex").is_some(),
-            "Wtyczka 'yandex' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("gemini").is_some(),
-            "Wtyczka 'gemini' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("fallback").is_some(),
-            "Wtyczka 'fallback' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("papago").is_some(),
-            "Wtyczka 'papago' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("transmart").is_some(),
-            "Wtyczka 'transmart' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("baidu").is_some(),
-            "Wtyczka 'baidu' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("caiyun").is_some(),
-            "Wtyczka 'caiyun' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("youdao").is_some(),
-            "Wtyczka 'youdao' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("volcengine").is_some(),
-            "Wtyczka 'volcengine' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("niutrans").is_some(),
-            "Wtyczka 'niutrans' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("alibaba").is_some(),
-            "Wtyczka 'alibaba' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("pons").is_some(),
-            "Wtyczka 'pons' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("linguee").is_some(),
-            "Wtyczka 'linguee' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_provider("cambridge").is_some(),
-            "Wtyczka 'cambridge' powinna zostać odnaleziona w katalogu projektu"
-        );
+        for id in [
+            "mymemory",
+            "libretranslate",
+            "tartunlp",
+            "gemini",
+            "caiyun",
+            "volcengine",
+            "niutrans",
+            "hy_mt3",
+        ] {
+            assert!(
+                mgr.get_provider(id).is_some(),
+                "Wtyczka '{id}' powinna zostać odnaleziona w katalogu projektu"
+            );
+        }
 
         let list = mgr.list();
-        assert!(list.iter().any(|t| t.id == "bing"));
         assert!(list.iter().any(|t| t.id == "mymemory"));
-        assert!(list.iter().any(|t| t.id == "fallback"));
-        assert!(list.iter().any(|t| t.id == "papago"));
-        assert!(list.iter().any(|t| t.id == "transmart"));
+        assert!(list.iter().any(|t| t.id == "libretranslate"));
+        assert!(list.iter().any(|t| t.id == "tartunlp"));
+        assert!(list.iter().any(|t| t.id == "gemini"));
+        assert!(list.iter().any(|t| t.id == "hy_mt3"));
 
         let _ = std::fs::remove_dir_all(temp_dir);
     }
@@ -494,99 +433,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_google_fallback_extensions_preserve_cascade_behavior() {
-        let lingva_js = include_str!("../../../../extensions/translators/lingva/provider.js");
-        let transmart_js = include_str!("../../../../extensions/translators/transmart/provider.js");
-        let youdao_js = include_str!("../../../../extensions/translators/youdao/provider.js");
-        let fallback_js = include_str!("../../../../extensions/translators/fallback/provider.js");
+    async fn test_bundled_api_extensions_execute_with_mock_fetch() {
+        let mymemory_js = include_str!("../../../../extensions/translators/mymemory/provider.js");
+        let tartunlp_js = include_str!("../../../../extensions/translators/tartunlp/provider.js");
 
-        // 1. Lingva: all lingva mirrors fail -> clients5 nested array succeeds
-        let res_lingva_c5 = run_provider_with_mock_fetch(
-            lingva_js,
-            r#"
-            globalThis.__calls = [];
-            context.fetch = async function(url) {
-                globalThis.__calls.push(url);
-                if (url.includes("clients5.google.com")) {
-                    return { ok: true, status: 200, body: '[["Czesc c5"]]', json() { return [["Czesc c5"]]; } };
-                }
-                return { ok: false, status: 503, body: "down", json() { return null; } };
-            };
-            "#,
-            "Hello",
-            "en",
-            "pl",
-        )
-        .await
-        .expect("lingva clients5 fallback should succeed");
-        assert_eq!(res_lingva_c5, "Czesc c5");
-
-        // 2. Lingva: mirrors and clients5 fail -> gtx fallback succeeds
-        let res_lingva_gtx = run_provider_with_mock_fetch(
-            lingva_js,
+        let res_mm = run_provider_with_mock_fetch(
+            mymemory_js,
             r#"
             context.fetch = async function(url) {
-                if (url.includes("translate.googleapis.com/translate_a/single")) {
-                    const data = [[["Czesc gtx", "Hello"]]];
+                if (url.includes("api.mymemory.translated.net")) {
+                    const data = { responseData: { translatedText: "Czesc MyMemory" } };
                     return { ok: true, status: 200, body: JSON.stringify(data), json() { return data; } };
-                }
-                return { ok: false, status: 502, body: "bad gateway", json() { return null; } };
-            };
-            "#,
-            "Hello",
-            "en",
-            "pl",
-        )
-        .await
-        .expect("lingva gtx fallback should succeed");
-        assert_eq!(res_lingva_gtx, "Czesc gtx");
-
-        // 3. TranSmart: target 'pl' (not natively supported) -> aux translator (clients5 string)
-        let res_transmart = run_provider_with_mock_fetch(
-            transmart_js,
-            r#"
-            context.fetch = async function(url) {
-                if (url.includes("clients5.google.com")) {
-                    return { ok: true, status: 200, body: '["Witaj transmart"]', json() { return ["Witaj transmart"]; } };
-                }
-                return { ok: false, status: 500, body: "err", json() { return null; } };
-            };
-            "#,
-            "Hello",
-            "en",
-            "pl",
-        )
-        .await
-        .expect("transmart aux fallback should succeed");
-        assert_eq!(res_transmart, "Witaj transmart");
-
-        // 4. Youdao: target 'pl' -> aux translator (gtx fallback when clients5 fails)
-        let res_youdao = run_provider_with_mock_fetch(
-            youdao_js,
-            r#"
-            context.fetch = async function(url) {
-                if (url.includes("translate.googleapis.com/translate_a/single")) {
-                    const data = [[["Witaj "], ["youdao"]]];
-                    return { ok: true, status: 200, body: JSON.stringify(data), json() { return data; } };
-                }
-                throw new Error("network down");
-            };
-            "#,
-            "Hello world",
-            "en",
-            "pl",
-        )
-        .await
-        .expect("youdao gtx aux fallback should succeed");
-        assert_eq!(res_youdao, "Witaj youdao");
-
-        // 5. Fallback: clients5 succeeds directly, and falls through to Lingva when clients5 fails
-        let res_fallback_c5 = run_provider_with_mock_fetch(
-            fallback_js,
-            r#"
-            context.fetch = async function(url) {
-                if (url.includes("clients5.google.com")) {
-                    return { ok: true, status: 200, body: '"Fallback c5"', json() { return "Fallback c5"; } };
                 }
                 return { ok: false, status: 500, body: "", json() { return null; } };
             };
@@ -596,27 +453,27 @@ mod tests {
             "pl",
         )
         .await
-        .expect("fallback clients5 should succeed");
-        assert_eq!(res_fallback_c5, "Fallback c5");
+        .expect("mymemory mock fetch should succeed");
+        assert_eq!(res_mm, "Czesc MyMemory");
 
-        let res_fallback_lingva = run_provider_with_mock_fetch(
-            fallback_js,
+        let res_tn = run_provider_with_mock_fetch(
+            tartunlp_js,
             r#"
             context.fetch = async function(url) {
-                if (url.includes("lingva.ml")) {
-                    const data = { translation: "Fallback lingva" };
+                if (url.includes("api.tartunlp.ai")) {
+                    const data = { result: "Tere Tartu" };
                     return { ok: true, status: 200, body: JSON.stringify(data), json() { return data; } };
                 }
-                return { ok: false, status: 429, body: "rate limit", json() { return null; } };
+                return { ok: false, status: 500, body: "", json() { return null; } };
             };
             "#,
             "Hello",
             "en",
-            "pl",
+            "et",
         )
         .await
-        .expect("fallback should cascade to lingva when clients5 fails");
-        assert!(res_fallback_lingva == "Fallback lingva");
+        .expect("tartunlp mock fetch should succeed");
+        assert_eq!(res_tn, "Tere Tartu");
     }
 
     #[tokio::test]

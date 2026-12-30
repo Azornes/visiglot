@@ -35,7 +35,6 @@ export function buildQuickTranslatorOptions(
   const { openAiLabel = 'OpenAI' } = config;
   return {
     builtIn: [
-      { id: 'GoogleFree', label: 'Google Free' },
       { id: 'DeepL', label: 'DeepL' },
       { id: 'OpenAI', label: openAiLabel },
     ],
@@ -73,7 +72,6 @@ export function buildTranslationSelectGroups(
 
   const isPluginDisabled = createPluginDisabledChecker(disabledPlugins, 'translator');
 
-  const isGoogleDll = hasNativePlugin(nativePlugins, 'google_free_translator');
   const isDeeplDll = hasNativePlugin(nativePlugins, 'deepl_translator');
   const isCustomLlmDll = hasNativePlugin(nativePlugins, 'custom_llm_translator');
   const isGrokDll = hasNativePlugin(nativePlugins, 'grok_translator', true);
@@ -100,7 +98,6 @@ export function buildTranslationSelectGroups(
   const isGrokReady = isTranslationProviderReady('grok_translator', readinessOpts);
   const isLocalLlm = isLocalLlmEndpoint(openaiApiUrl);
   const isCustomLlmReady = isTranslationProviderReady('custom_llm_translator', readinessOpts);
-  const isGoogleFreeReady = isTranslationProviderReady('google_free_translator', readinessOpts);
 
   const groups: SearchableSelectGroup[] = [];
 
@@ -127,27 +124,8 @@ export function buildTranslationSelectGroups(
   groups.push(
     {
       label: t('engineLabels.freeWebEngines'),
-      iconId: 'google',
+      iconId: 'mymemory',
       options: [
-        ...(isGoogleFreeReady
-          ? [
-              {
-                value: 'GoogleFree',
-                label: 'Google Translate',
-                description: t('engineDescriptions.googleTranslateFree'),
-                badge: isGoogleDll ? '.DLL' : t('engineBadges.free'),
-                badgeType: isGoogleDll ? ('dll' as const) : ('free' as const),
-                badges: [
-                  { text: isGoogleDll ? '.DLL' : 'WEB FREE', type: isGoogleDll ? 'dll' : 'free' },
-                  { text: t('engineBadges.readyInstant'), type: 'free' },
-                ],
-                iconId: 'google',
-                keywords: ['google', 'translate', 'free', 'szybki', 'darmowy'],
-                infoData: getTranslatorInfo('GoogleFree'),
-                readiness: createReadiness('ready', t('engineMeta.readiness.googleInstant')),
-              },
-            ]
-          : []),
         ...webFreeDynamic.map((item) => ({
           value: item.id,
           label: item.name,

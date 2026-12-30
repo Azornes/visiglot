@@ -17,20 +17,22 @@ The application loads them from two locations:
 ```
 extensions/
 ├── translators/
-│   ├── bing/
-│   │   ├── manifest.json
-│   │   └── provider.js
 │   ├── mymemory/
 │   │   ├── manifest.json
 │   │   └── provider.js
-│   └── lingva/
+│   ├── tartunlp/
+│   │   ├── manifest.json
+│   │   └── provider.js
+│   └── libretranslate/
 │       ├── manifest.json
 │       └── provider.js
 └── ocr/
-    └── ocr_space/
+    └── example-template/
         ├── manifest.json
         └── provider.js
 ```
+
+> Unofficial web-scraper and proxy extensions (including `bing`, `lingva`, `ocr_space`, etc.) are maintained in the public [`Azornes/visiglot-community-plugins`](https://github.com/Azornes/visiglot-community-plugins) repository and can be installed in one click from the built-in Marketplace.
 
 ## Plugin Structure
 

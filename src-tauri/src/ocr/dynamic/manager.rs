@@ -81,8 +81,8 @@ mod tests {
         let mgr = DynamicOcrManager::init_with_dir(temp_dir.clone()).unwrap();
 
         assert!(
-            mgr.get_provider("ocr_space").is_some(),
-            "Wtyczka 'ocr_space' powinna zostać odnaleziona"
+            mgr.get_provider("example-template-ocr").is_some(),
+            "Szablon 'example-template-ocr' powinien zostać odnaleziony"
         );
 
         let _ = std::fs::remove_dir_all(temp_dir);

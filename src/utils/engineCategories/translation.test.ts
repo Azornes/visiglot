@@ -65,14 +65,13 @@ test('buildQuickTranslatorOptions returns builtins, custom OpenAI label, and ena
   );
 
   assert.deepEqual(result.builtIn, [
-    { id: 'GoogleFree', label: 'Google Free' },
     { id: 'DeepL', label: 'DeepL' },
     { id: 'OpenAI', label: 'Custom GPT' },
   ]);
   assert.deepEqual(result.dynamic, [{ id: 'dynamic:bing', label: 'Bing' }]);
 
   const defaults = buildQuickTranslatorOptions();
-  assert.equal(defaults.builtIn[2].label, 'OpenAI');
+  assert.equal(defaults.builtIn[1].label, 'OpenAI');
   assert.deepEqual(defaults.dynamic, []);
 });
 

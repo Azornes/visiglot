@@ -241,7 +241,7 @@ export function createDefaultAppSettings(
       ...overrides.ocr,
     },
     translation: {
-      active_provider: 'GoogleFree',
+      active_provider: 'mymemory',
       source_language: 'auto',
       target_language: 'Polish',
       results_to_clipboard: true,

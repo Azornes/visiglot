@@ -171,8 +171,7 @@ fn run_cargo_release_build(project_dir: &Path, cache_dir: &Path) -> Result<(), S
 
 /// Native plugin IDs that depend on Windows-only APIs or Windows-only external binaries.
 /// These are never auto-compiled or loaded on Linux/macOS.
-pub const WINDOWS_ONLY_PLUGINS: &[&str] =
-    &["windows_ocr", "text_hooker", "capture2text_ocr"];
+pub const WINDOWS_ONLY_PLUGINS: &[&str] = &["windows_ocr", "text_hooker", "capture2text_ocr"];
 
 /// Returns `true` when `name` refers to a Windows-only plugin (folder name, stem, or lib filename).
 pub fn is_windows_only_plugin(name: &str) -> bool {

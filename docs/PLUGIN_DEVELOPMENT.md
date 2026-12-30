@@ -51,9 +51,9 @@ Supported capability arms: `ocr`, `translator`, `speech`, `text_hook`, and `tts`
 
 ## Workspace Layout (`crates/plugins/`)
 
-All 24 workspace member plugins live under `crates/plugins/` (listed in root `Cargo.toml`):
+All 23 workspace member plugins live under `crates/plugins/` (listed in root `Cargo.toml`):
 
-- **Translation**: `google_free_translator`, `deepl_translator`, `custom_llm_translator`, `opus_mt_translator`, `grok_translator`
+- **Translation**: `deepl_translator`, `custom_llm_translator`, `opus_mt_translator`, `grok_translator` (optional unofficial `google_free_translator` moved to `Azornes/visiglot-community-plugins`)
 - **OCR & Layout**: `windows_ocr`, `tesseract_ocr`, `rapid_ocr`, `pp_ocrv6`, `pp_doclayout`, `mirage_ocr`, `baidu_ocr`, `capture2text_ocr`, `google_vision_ocr`
 - **Speech (STT)**: `groq_whisper`, `openai_whisper`, `custom_whisper`, `chrome_speech`, `whistle_stt`
 - **TTS**: `piper_tts`, `pocket_tts` (official `kyutai-labs/pocket-tts` binary wrapper), `openai_tts`, `custom_http_tts`
@@ -68,7 +68,7 @@ Build each native plugin **individually** rather than passing multiple `-p` flag
 cargo build --release -p <plugin_name>
 cp target/release/<plugin_name>.dll plugins/<plugin_name>.dll
 
-# Lint a plugin (all 27 plugins maintain a zero-warning clippy baseline)
+# Lint a plugin (all plugins maintain a zero-warning clippy baseline)
 cargo clippy -p <plugin_name> --all-targets -- -D warnings
 
 # Run SDK unit tests

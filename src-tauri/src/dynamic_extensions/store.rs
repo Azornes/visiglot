@@ -181,8 +181,8 @@ mod tests {
         let store = DynamicExtensionStore::new("translators", temp_dir.clone());
         assert_eq!(store.category(), "translators");
 
-        // Bundled extensions (e.g., bing) should be discovered from project
-        assert!(store.get("bing").is_some());
+        // Bundled extensions (e.g., mymemory) should be discovered from project
+        assert!(store.get("mymemory").is_some());
         assert_eq!(
             store.get("mock_custom").unwrap().manifest.name,
             "Mock Custom"

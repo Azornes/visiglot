@@ -811,10 +811,7 @@ mod tests {
 
     #[test]
     fn test_is_ocr_engine_disabled_canonical_and_ppocrv6_parent() {
-        let disabled = vec![
-            "tesseract_ocr".to_string(),
-            "pp_ocrv6".to_string(),
-        ];
+        let disabled = vec!["tesseract_ocr".to_string(), "pp_ocrv6".to_string()];
         assert!(is_ocr_engine_disabled(&disabled, "tesseract"));
         assert!(is_ocr_engine_disabled(&disabled, "tesseract_ocr"));
         assert!(is_ocr_engine_disabled(&disabled, "pp_ocrv6"));

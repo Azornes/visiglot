@@ -6,8 +6,8 @@ For author-facing examples and helper signatures, see [`extensions/README.md`](.
 
 ## Directory Layout
 
-- `extensions/ocr/` — 2 directories (1 active OCR provider: `ocr_space`, plus `example-template`)
-- `extensions/translators/` — 30 directories (29 translation providers, plus `example-template`)
+- `extensions/ocr/` — 1 directory (`example-template`; community OCR extensions such as `ocr_space` live in `Azornes/visiglot-community-plugins` and install via Marketplace)
+- `extensions/translators/` — 9 directories (8 official/local/academic API providers plus `example-template`; 21 unofficial web-scraper/proxy extensions live in `Azornes/visiglot-community-plugins`)
 - User override location: `%LOCALAPPDATA%/visiglot/extensions/{ocr,translators}/`
 
 The loader (`src-tauri/src/dynamic_extensions/loader.rs`) also checks `../extensions`, `<exe>/extensions`, and `<exe>/resources/extensions` (with fallback to the legacy `ocr-subtitle-translator/extensions` directory when the new user directory does not yet exist).

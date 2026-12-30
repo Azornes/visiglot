@@ -255,7 +255,7 @@ pub struct TextCleanupRule {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TranslationSettings {
-    pub active_provider: String, // Active translation provider ID (e.g. "GoogleFree", "DeepL", or dynamic ID)
+    pub active_provider: String, // Active translation provider ID (e.g. "mymemory", "DeepL", or dynamic/plugin ID)
     pub source_language: String,
     pub target_language: String,
     pub results_to_clipboard: bool,
@@ -307,7 +307,7 @@ pub struct TranslationSettings {
 impl Default for TranslationSettings {
     fn default() -> Self {
         Self {
-            active_provider: "GoogleFree".to_string(),
+            active_provider: "mymemory".to_string(),
             source_language: "auto".to_string(),
             target_language: "Polish".to_string(),
             results_to_clipboard: true,

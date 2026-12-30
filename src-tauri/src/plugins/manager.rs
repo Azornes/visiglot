@@ -617,7 +617,6 @@ mod tests {
         let plugins = mgr.reload();
 
         let expected_translators = [
-            "google_free_translator",
             "deepl_translator",
             "custom_llm_translator",
             "grok_translator",
@@ -838,11 +837,7 @@ mod tests {
             );
         }
 
-        for plugin_dll in [
-            "pocket_tts.dll",
-            "pp_ocrv6.dll",
-            "rapid_ocr.dll",
-        ] {
+        for plugin_dll in ["pocket_tts.dll", "pp_ocrv6.dll", "rapid_ocr.dll"] {
             assert!(
                 !NativePluginManager::is_known_non_plugin_dll(plugin_dll),
                 "{} must NOT be skipped as a non-plugin DLL",
