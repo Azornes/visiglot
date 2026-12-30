@@ -518,4 +518,6 @@ pub struct PythonModelCatalogItem {
     pub default_quant: Option<String>,
     #[serde(default)]
     pub quants: Vec<ModelQuantOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_capabilities: Option<Value>,
 }

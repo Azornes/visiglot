@@ -95,6 +95,8 @@ struct CatalogModelEntry {
     estimated_vram_gb: Option<f32>,
     #[serde(default)]
     cuda_recommended: bool,
+    #[serde(default)]
+    model_capabilities: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1213,6 +1215,7 @@ pub fn native_model_catalog(
                 accuracy: entry.accuracy.clone(),
                 default_quant: entry.default_quant.clone(),
                 quants: collect_entry_quants(entry),
+                model_capabilities: entry.model_capabilities.clone(),
             });
         }
     }

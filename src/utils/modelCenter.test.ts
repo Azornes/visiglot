@@ -303,6 +303,22 @@ test('modelCenter — classifyModelLicense and commercial-safe filtering work ac
   assert.equal(sidonLic?.tier, 'non-commercial');
   assert.equal(sidonLic?.license, 'CC-BY-NC-4.0');
   const roformerLic = resolveActiveTtsLicenseInfo('audiocpp', 'bs-roformer-ep368', catalog);
-  assert.equal(roformerLic?.tier, 'conditional');
+  assert.equal(roformerLic?.tier, 'non-commercial');
   assert.equal(isCommercialSafeLicense(roformerLic?.license), false);
+
+  const redimLic = resolveActiveTtsLicenseInfo('audiocpp', 'redimnet2-plus-lmft', catalog);
+  assert.equal(redimLic?.tier, 'conditional');
+
+  const voxMeta = catalog.find((c) => c.value === 'openbmb/VoxCPM2');
+  assert.equal(voxMeta?.modelCapabilities?.loraRuntime, 'session');
+  assert.equal(voxMeta?.modelCapabilities?.loraTraining, 'supported');
+  assert.equal(voxMeta?.modelCapabilities?.trainingSampleRateHz, 16000);
+
+  const loraFiltered = filterInventoryItems(inv, 'lora', '', { catalogByRef: byRef });
+  assert.deepEqual(
+    loraFiltered.map((x) => x.configuredReference).sort(),
+    ['drama-3', 'omnivoice']
+  );
+  const cloneFiltered = filterInventoryItems(inv, 'clone', '', { catalogByRef: byRef });
+  assert.equal(cloneFiltered.length, 4);
 });

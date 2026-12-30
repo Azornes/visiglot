@@ -1,5 +1,6 @@
 import sharedCatalog from '../../catalog.json' with { type: 'json' };
 import type {
+  ModelCapabilities,
   ModelInventoryRequest,
   ModelQuantOption,
   RuntimeModelCatalogItem,
@@ -7,9 +8,19 @@ import type {
   PythonModelDownloadProgress,
 } from '../types';
 
-export type ModelCapabilityFilter = 'all' | 'tts' | 'asr' | 'align' | 'diarize' | 'installed';
+export type ModelCapabilityFilter = 'all' | 'tts' | 'clone' | 'lora' | 'asr' | 'align' | 'diarize' | 'installed';
 
 export type ModelLicenseTier = 'commercial-safe' | 'conditional' | 'non-commercial' | 'unknown';
+
+export function resolveModelLicenseTier(
+  meta: Pick<RuntimeModelCatalogItem, 'license' | 'modelCapabilities'> | null | undefined
+): ModelLicenseTier {
+  const safe = meta?.modelCapabilities?.commercialSafe;
+  if (safe === true) return 'commercial-safe';
+  if (safe === false) return 'non-commercial';
+  if (safe === 'conditional') return 'conditional';
+  return classifyModelLicense(meta?.license);
+}
 
 export function classifyModelLicense(license: string | null | undefined): ModelLicenseTier {
   const norm = (license ?? '').trim().toLowerCase();
@@ -84,7 +95,7 @@ export function resolveActiveTtsLicenseInfo(
   if (!match?.license) return null;
   return {
     license: match.license,
-    tier: classifyModelLicense(match.license),
+    tier: resolveModelLicenseTier(match),
     modelValue: match.value,
   };
 }
@@ -316,6 +327,10 @@ export function buildCatalogFallbackItems(): RuntimeModelCatalogItem[] {
             : undefined,
         defaultQuant: typeof entry.defaultQuant === 'string' ? entry.defaultQuant : null,
         quants: parseCatalogQuants(entry.quants),
+        modelCapabilities:
+          entry.modelCapabilities && typeof entry.modelCapabilities === 'object' && !Array.isArray(entry.modelCapabilities)
+            ? (entry.modelCapabilities as ModelCapabilities)
+            : null,
       });
     }
   }
@@ -353,7 +368,18 @@ export function filterInventoryItems(
   const commercialOnly = Boolean(options?.commercialOnly);
   const catalogByRef = options?.catalogByRef;
   return items.filter((item) => {
+    const meta = catalogByRef?.get(`${item.backend}::${item.configuredReference}`);
+    const caps = meta?.modelCapabilities;
     if (filter === 'tts' && !item.capabilities.includes('synthesize')) return false;
+    if (filter === 'clone' && !caps?.voiceCloning) return false;
+    if (
+      filter === 'lora' &&
+      caps?.loraRuntime !== 'session' &&
+      caps?.loraRuntime !== 'per_request' &&
+      caps?.loraTraining !== 'supported'
+    ) {
+      return false;
+    }
     if (filter === 'asr' && !item.capabilities.includes('transcribe')) return false;
     if (filter === 'align' && !item.capabilities.includes('align')) return false;
     if (
@@ -365,8 +391,7 @@ export function filterInventoryItems(
     }
     if (filter === 'installed' && !item.downloaded && !item.loaded) return false;
     if (commercialOnly && catalogByRef) {
-      const meta = catalogByRef.get(`${item.backend}::${item.configuredReference}`);
-      if (!isCommercialSafeLicense(meta?.license)) return false;
+      if (resolveModelLicenseTier(meta) !== 'commercial-safe') return false;
     }
     if (!q) return true;
     const backendMeta = getModelBackendMeta(item.backend);

@@ -3,7 +3,6 @@ import { Download, Loader2, Play, Square, Star, Trash2, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { ProgressBar } from '../../../../shared-ui';
 import {
-  classifyModelLicense,
   computeDownloadFraction,
   computeModelGrade,
   computeModelSpeedLevel,
@@ -13,6 +12,7 @@ import {
   formatModelRowTitle,
   getBackendRuntimeRequirement,
   recommendQuantForHardware,
+  resolveModelLicenseTier,
   type HardwareTier,
 } from '../../../../utils/modelCenter';
 import type {
@@ -196,9 +196,76 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
                 {item.installedQuant}
               </span>
             )}
+            {catalogMeta?.modelCapabilities && (() => {
+              const caps = catalogMeta.modelCapabilities;
+              return (
+                <>
+                  {caps.voiceCloning && (
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-medium"
+                      title={caps.notes || undefined}
+                    >
+                      {t('modelCenter.capBadge.clone')}
+                    </span>
+                  )}
+                  {caps.voiceDesign && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-medium">
+                      {t('modelCenter.capBadge.voiceDesign')}
+                    </span>
+                  )}
+                  {caps.presetOnly && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-medium">
+                      {t('modelCenter.capBadge.presetOnly')}
+                    </span>
+                  )}
+                  {(caps.loraRuntime === 'session' || caps.loraRuntime === 'per_request') && (
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded font-medium"
+                      style={{
+                        backgroundColor: 'color-mix(in srgb, var(--accent) 14%, transparent)',
+                        color: 'var(--accent)',
+                      }}
+                      title={
+                        caps.loraRuntime === 'per_request'
+                          ? t('modelCenter.capBadge.loraPerRequestTitle')
+                          : t('modelCenter.capBadge.loraSessionTitle')
+                      }
+                    >
+                      {caps.loraRuntime === 'per_request'
+                        ? t('modelCenter.capBadge.loraLive')
+                        : t('modelCenter.capBadge.lora')}
+                    </span>
+                  )}
+                  {caps.loraTraining === 'supported' && (
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded font-medium"
+                      style={{
+                        backgroundColor: 'color-mix(in srgb, var(--c-working) 14%, transparent)',
+                        color: 'var(--c-working)',
+                      }}
+                      title={
+                        caps.trainingVramGb
+                          ? t('modelCenter.capBadge.trainableVramTitle', { vram: caps.trainingVramGb })
+                          : t('modelCenter.capBadge.trainableTitle')
+                      }
+                    >
+                      {t('modelCenter.capBadge.trainable')}
+                    </span>
+                  )}
+                  {caps.polishNative && (
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)] font-semibold"
+                      title={t('modelCenter.capBadge.polishNativeTitle')}
+                    >
+                      PL
+                    </span>
+                  )}
+                </>
+              );
+            })()}
             {catalogMeta?.license &&
               (() => {
-                const tier = classifyModelLicense(catalogMeta.license);
+                const tier = resolveModelLicenseTier(catalogMeta);
                 const tierStyle =
                   tier === 'commercial-safe'
                     ? {
