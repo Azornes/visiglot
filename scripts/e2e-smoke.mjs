@@ -69,6 +69,7 @@
  *   - benchmarks-trends-matrix-and-polish-tts
  *   - speech-settings-and-tts-advanced-runtime
  *   - chat-actions-and-subtitle-timeshift-queue
+ *   - windows-deep-edge-cases-and-csp
  *
  * Usage:
  *   npm run test:e2e
@@ -144,6 +145,7 @@ import { spec as ocrEnginePoolAndModesSpec } from './e2e/specs/ocr-engine-pool-a
 import { spec as benchmarksTrendsMatrixAndPolishTtsSpec } from './e2e/specs/benchmarks-trends-matrix-and-polish-tts.mjs';
 import { spec as speechSettingsAndTtsAdvancedRuntimeSpec } from './e2e/specs/speech-settings-and-tts-advanced-runtime.mjs';
 import { spec as chatActionsAndSubtitleTimeshiftQueueSpec } from './e2e/specs/chat-actions-and-subtitle-timeshift-queue.mjs';
+import { buildWindowsDeepEdgeCasesSpec } from './e2e/specs/windows-deep-edge-cases-and-csp.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -242,6 +244,7 @@ async function main() {
     benchmarksTrendsMatrixAndPolishTtsSpec,
     speechSettingsAndTtsAdvancedRuntimeSpec,
     chatActionsAndSubtitleTimeshiftQueueSpec,
+    buildWindowsDeepEdgeCasesSpec(BASE_URL),
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

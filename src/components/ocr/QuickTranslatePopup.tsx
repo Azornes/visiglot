@@ -113,18 +113,24 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
       unlisten = un;
     });
 
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [activeProvider, translate]);
+
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (showGlossaryForm) {
+          setShowGlossaryForm(false);
+          return;
+        }
         api.hideQuickPopup().catch(() => {});
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      if (unlisten) unlisten();
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [activeProvider, translate]);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showGlossaryForm]);
 
   const close = () => {
     api.hideQuickPopup().catch(() => {});
@@ -215,7 +221,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0 ml-2">
+        <div className="flex items-center gap-1.5 shrink-0 ms-2">
           <select
             value={activeProvider}
             onChange={(e) => {
@@ -249,6 +255,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
             onClick={close}
             className="p-1 rounded-md text-[var(--fg-dim)] hover:text-[var(--fg-heading)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
             title={t('quickPopup.closeEsc', { defaultValue: 'Close (Esc)' })}
+            aria-label={t('quickPopup.closeEsc', { defaultValue: 'Close (Esc)' })}
           >
             <X size={14} />
           </button>
@@ -280,6 +287,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
                 onClick={() => speakText(sourceText, settings.translation.source_language, settings.tts)}
                 className="p-1 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer"
                 title={t('quickPopup.listenOriginal', { defaultValue: 'Listen to original (TTS)' })}
+                aria-label={t('quickPopup.listenOriginal', { defaultValue: 'Listen to original (TTS)' })}
               >
                 <Volume2 size={11} />
               </button>
@@ -324,7 +332,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto pr-1">
+        <div className="flex-1 overflow-y-auto pe-1">
           {isLoading ? (
             <div className="flex flex-col items-center justify-center h-full text-xs text-[var(--accent)] gap-2 py-4">
               <Sparkles size={16} className="animate-pulse" />
