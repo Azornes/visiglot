@@ -4178,6 +4178,9 @@ async function runPackageSecurityAndAudiobookExportGuardsE2e(cdp) {
       if (!r?.threw) {
         throw new Error(`Expected Section 24 IPC rejection for ${r?.label}, but it succeeded!`);
       }
+      if (/invalid args|missing field/i.test(String(r.msg || ''))) {
+        throw new Error(`Section 24 guard ${r.label} failed with serde arg mismatch instead of domain error: ${r.msg}`);
+      }
     }
     console.log(
       `PASS: Section 24 .stdpack ZIP security (non-ZIP, no manifest, bad schema/app, traversal, dup, bad SHA-256, missing file), .stdproj & audiobook export guards verified`
@@ -4266,7 +4269,7 @@ async function runUncoveredIpcContractsAndGuardsE2e(cdp) {
             request: {
               projectId: 'sec25-missing-proj',
               chapterId: 'ch-1',
-              segment: { id: 'seg-1', text: '   ' },
+              segment: { id: 'seg-1', index: 0, text: '   ' },
             },
           })),
           mustThrow('postprocess_missing_audio', () => inv('postprocess_generated_dub_audio', {
@@ -4278,7 +4281,11 @@ async function runUncoveredIpcContractsAndGuardsE2e(cdp) {
               end_ms: 2000,
               original_text: 'Hi',
               translated_text: 'Cześć',
+              is_edited: false,
               is_translated: true,
+              open_style: '',
+              close_style: '',
+              style_name: 'Default',
               audio_file: ${JSON.stringify(missingAudio)},
             },
             trimAudioSilence: false,
@@ -4299,7 +4306,11 @@ async function runUncoveredIpcContractsAndGuardsE2e(cdp) {
                 end_ms: 2000,
                 original_text: '   ',
                 translated_text: '',
+                is_edited: false,
                 is_translated: false,
+                open_style: '',
+                close_style: '',
+                style_name: 'Default',
               },
               settings: {},
             },
@@ -4320,6 +4331,9 @@ async function runUncoveredIpcContractsAndGuardsE2e(cdp) {
     for (const r of res.rejects || []) {
       if (!r?.threw) {
         throw new Error(`Expected Section 25 IPC rejection for ${r?.label}, but it succeeded!`);
+      }
+      if (/invalid args|missing field|unknown field/i.test(String(r.msg || ''))) {
+        throw new Error(`Section 25 guard ${r.label} failed with serde arg mismatch instead of domain error: ${r.msg}`);
       }
     }
     console.log(
