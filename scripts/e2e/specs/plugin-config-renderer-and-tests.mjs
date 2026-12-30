@@ -56,6 +56,27 @@ export const spec = {
         localStorage.setItem('visiglot_browser_settings_v1', JSON.stringify(s));
       });
       await page.reload({ waitUntil: 'domcontentloaded' });
+      // On Linux CI, isWindowsDesktopHost() is false so OcrView falls back from windows_ocr to pp_ocrv6;
+      // stub check_model_status as installed so OcrTestSection stays runnable in Step 5.
+      await page.evaluate(() => {
+        const orig = window.__TAURI_INTERNALS__.invoke.bind(window.__TAURI_INTERNALS__);
+        window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+          if (cmd === 'check_model_status') {
+            return {
+              engine: String(args?.engine || ''),
+              model_id: String(args?.modelId || ''),
+              installed: true,
+              destination_dir: '/virtual/models',
+              files: [],
+              total_size_bytes: 1024,
+              has_binary: true,
+              binary_name: null,
+              resolved_binary_path: null,
+            };
+          }
+          return orig(cmd, args);
+        };
+      });
       await page.locator('aside button.sidebar-nav-item').last().click();
       await page.locator('.chatgpt-nav-item').filter({ hasText: /Translation/i }).first().click();
 

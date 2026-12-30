@@ -17,6 +17,19 @@ export const spec = {
           if (cmd === 'ocr_image_base64') {
             throw new Error('E2E OCR Engine unavailable');
           }
+          if (cmd === 'check_model_status') {
+            return {
+              engine: String(args?.engine || ''),
+              model_id: String(args?.modelId || ''),
+              installed: true,
+              destination_dir: '/virtual/models',
+              files: [],
+              total_size_bytes: 1024,
+              has_binary: true,
+              binary_name: null,
+              resolved_binary_path: null,
+            };
+          }
           if (cmd === 'translate_text') {
             return 'Przetłumaczono E2E poprawnie';
           }
