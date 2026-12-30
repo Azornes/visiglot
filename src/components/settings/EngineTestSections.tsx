@@ -85,14 +85,14 @@ export function TestFeedbackBanner({
     feedback.type === 'success'
       ? 'border-emerald-500/35 bg-emerald-500/[0.06]'
       : feedback.type === 'error'
-      ? 'border-red-500/35 bg-red-500/[0.06]'
+      ? 'border-[var(--c-errored)]/35 bg-[var(--c-errored)]/[0.06]'
       : 'border-[var(--border)] bg-[var(--control-bg)]/45';
 
   const icon =
     feedback.type === 'success' ? (
       <CheckCircle2 size={14} className="text-emerald-500 shrink-0 mt-0.5" />
     ) : feedback.type === 'error' ? (
-      <XCircle size={14} className="text-red-500 shrink-0 mt-0.5" />
+      <XCircle size={14} className="text-[var(--c-errored)] shrink-0 mt-0.5" />
     ) : (
       <Info size={14} className="text-[var(--accent)] shrink-0 mt-0.5" />
     );
@@ -101,7 +101,10 @@ export function TestFeedbackBanner({
 
   return (
     <div className={containerClassName}>
-      <div className={`p-3 rounded-lg border text-xs space-y-1.5 ${boxClass}`}>
+      <div
+        role={feedback.type === 'error' ? 'alert' : 'status'}
+        className={`p-3 rounded-lg border text-xs space-y-1.5 ${boxClass}`}
+      >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-2 min-w-0">
             {icon}
@@ -131,6 +134,7 @@ export function TestFeedbackBanner({
                   onClick={onDismiss}
                   className="text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 rounded cursor-pointer"
                   title={dismissTitle}
+                  aria-label={dismissTitle}
                 >
                   <X size={13} />
                 </button>
