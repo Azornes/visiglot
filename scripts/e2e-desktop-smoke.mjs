@@ -2805,10 +2805,10 @@ async function runRuntimePluginsCoverAndMcpEdgesE2e(cdp) {
         );
 
         // 2. Dynamic OCR & translator reloads + toggle round-trip
+        // (Note: skip reload_native_plugins here because startup plugin-auto-builder holds build_lock while compiling plugins on clean CI runners.)
         const dynOcrBefore = await window.__TAURI_INTERNALS__.invoke('get_dynamic_ocr_engines');
         await window.__TAURI_INTERNALS__.invoke('reload_dynamic_ocr_engines');
         await window.__TAURI_INTERNALS__.invoke('reload_dynamic_translators');
-        await window.__TAURI_INTERNALS__.invoke('reload_native_plugins');
         let ocrToggleOk = true;
         let ocrToggleId = null;
         if (Array.isArray(dynOcrBefore) && dynOcrBefore.length > 0) {
