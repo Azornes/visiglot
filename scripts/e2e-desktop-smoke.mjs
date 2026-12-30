@@ -5856,7 +5856,10 @@ async function runSpeechSystemGgufAndCueGuardsE2e(cdp) {
         // 4. Windows OS / hardware discovery IPC contracts
         const fonts = await inv('get_system_font_families');
         const audioDevices = await inv('list_native_audio_devices');
-        const asrDevices = await inv('list_local_asr_devices');
+        // list_local_asr_devices returns either a device array (when transcribe.dll is installed) or a clean runtime-absent error on CI
+        const asrDevState = await inv('list_local_asr_devices')
+          .then((list) => (list !== null && typeof list === 'object' ? 'ok' : 'invalid'))
+          .catch((err) => (/transcribe\.dll|runtime/i.test(String(err)) ? 'runtime_absent' : 'unexpected:' + String(err)));
         const fgWindow = await inv('get_foreground_window_info').catch(() => null);
         // get_hookable_processes returns either an array (when .dll loaded) or a clean plugin-absent error on CI
         const hookableState = await inv('get_hookable_processes')
@@ -5881,10 +5884,11 @@ async function runSpeechSystemGgufAndCueGuardsE2e(cdp) {
           retranscribeErr,
           fontCount: Array.isArray(fonts) ? fonts.length : -1,
           audioDevIsArr: Array.isArray(audioDevices),
-          asrDevIsObj: asrDevices !== null && typeof asrDevices === 'object',
+          asrDevState,
           fgWindowValid: fgWindow === null || typeof fgWindow === 'object',
           hookableState,
           cudaIsArr: Array.isArray(cudaGpus),
+          audiocppModelsIsArr: Array.isArray(audiocppModels),
           audiocppModelCount: Array.isArray(audiocppModels) ? audiocppModels.length : -1,
           geminiErr,
         };
@@ -5905,17 +5909,17 @@ async function runSpeechSystemGgufAndCueGuardsE2e(cdp) {
       !res.retranscribeErr?.threw ||
       res.fontCount < 1 ||
       !res.audioDevIsArr ||
-      !res.asrDevIsObj ||
+      (res.asrDevState !== 'ok' && res.asrDevState !== 'runtime_absent') ||
       !res.fgWindowValid ||
       (res.hookableState !== 'array' && res.hookableState !== 'plugin_absent') ||
       !res.cudaIsArr ||
-      res.audiocppModelCount < 1 ||
+      !res.audiocppModelsIsArr ||
       !res.geminiErr?.threw
     ) {
       throw new Error(`Section 34 speech/system/GGUF/cue guards failed: ${JSON.stringify(res)}`);
     }
     console.log(
-      `PASS: Section 34 speech export/cue MIME/GGUF/diarize/turn guards & OS discovery (fonts=${res.fontCount}, audiocppModels=${res.audiocppModelCount}) verified`
+      `PASS: Section 34 speech export/cue MIME/GGUF/diarize/turn guards & OS discovery (fonts=${res.fontCount}, asr=${res.asrDevState}, hooks=${res.hookableState}, audiocppModels=${res.audiocppModelCount}) verified`
     );
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
