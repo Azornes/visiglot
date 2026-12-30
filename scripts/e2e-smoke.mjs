@@ -169,6 +169,7 @@ import { spec as subtitlesDialogsResumeDeleteAndReplaceSpec } from './e2e/specs/
 import { spec as settingsModelCenterModalsAndDragdropSpec } from './e2e/specs/settings-model-center-modals-and-dragdrop.mjs';
 import { spec as a11yTablistArialiveAndFocusTrapSpec } from './e2e/specs/a11y-tablist-arialive-and-focus-trap.mjs';
 import { spec as crossTabErrorsRecoveryAndHistoryEdgesSpec } from './e2e/specs/cross-tab-errors-recovery-and-history-edges.mjs';
+import { spec as localesArRtlAndCompactNewSurfacesSpec } from './e2e/specs/locales-ar-rtl-and-compact-new-surfaces.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -280,6 +281,7 @@ async function main() {
     settingsModelCenterModalsAndDragdropSpec,
     a11yTablistArialiveAndFocusTrapSpec,
     crossTabErrorsRecoveryAndHistoryEdgesSpec,
+    localesArRtlAndCompactNewSurfacesSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
