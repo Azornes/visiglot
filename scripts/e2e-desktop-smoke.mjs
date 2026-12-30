@@ -835,6 +835,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 32. Real subtitle .progress.json lifecycle/atomic guards, dual-sub styling/char-wrap regressions, CSV quotes/newlines & overlapping/zero-duration cues
   await runSubtitleProgressAndDualSubEdgesE2e(cdp);
+
+  // 33. Real audiobook cover magic-byte security guards, Video Book MP4 export + probe, split_dub_batch_audio_by_timestamps & missing video guard
+  await runVideoBookCoverAndSplitEdgesE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -5603,6 +5606,185 @@ async function runSubtitleProgressAndDualSubEdgesE2e(cdp) {
       'PASS: Section 32 subtitle .progress.json atomic/empty/corrupt guards, dual-sub styling & Unicode char-wrap, CSV RFC-4180 & overlap/zero-dur cues verified'
     );
   } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runVideoBookCoverAndSplitEdgesE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-sec33-'));
+  let createdBookId = null;
+  const createdSplitFiles = [];
+  try {
+    // 1. Valid 1x1 PNG cover + corrupt fake PNG + non-image extension
+    const validPng = path.join(tempDir, 'cover_valid.png');
+    fs.writeFileSync(
+      validPng,
+      Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+    );
+    const fakePng = path.join(tempDir, 'fake_cover.png');
+    fs.writeFileSync(fakePng, 'this is definitely not a real png file', 'utf8');
+    const txtCover = path.join(tempDir, 'secret.txt');
+    fs.writeFileSync(txtCover, 'do-not-exfiltrate', 'utf8');
+
+    // 2. Real WAVs for Video Book MP4 & split_dub_batch_audio_by_timestamps
+    const wavSeg = path.join(tempDir, 'book_seg.wav');
+    const longWav = path.join(tempDir, 'zażółć_batch.wav');
+    writeTestWavFile(wavSeg, 440, 0.8, 24000);
+    writeTestWavFile(longWav, 520, 2.0, 24000);
+    const mp4Out = path.join(tempDir, 'video_book_[2026]_e2e.mp4');
+    const missingVideo = path.join(tempDir, 'does_not_exist.mp4');
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const inv = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+        const mustThrow = async (label, fn) => {
+          try {
+            await fn();
+            return { label, threw: false, msg: '' };
+          } catch (err) {
+            return { label, threw: true, msg: String(err) };
+          }
+        };
+
+        const book = await inv('parse_audiobook_text', {
+          text: '# Rozdział 1 [2026]\\n\\nKrótki test eksportu książki wideo MP4.',
+          options: null,
+        });
+        book.metadata.title = 'Książka [2026], Zażółć';
+        book.chapters[0].segments[0].audioFile = ${JSON.stringify(wavSeg)};
+        book.chapters[0].segments[0].audioDuration = 0.8;
+        book.chapters[0].segments[0].status = 'completed';
+
+        const savedCoverPath = await inv('import_audiobook_cover', {
+          projectId: book.id,
+          sourcePath: ${JSON.stringify(validPng)},
+        });
+        const coverDataUrl = await inv('read_audiobook_cover_data_url', { path: savedCoverPath });
+
+        const fakePngImportErr = await mustThrow('fake_png_import', () =>
+          inv('import_audiobook_cover', { projectId: book.id, sourcePath: ${JSON.stringify(fakePng)} })
+        );
+        const txtCoverReadErr = await mustThrow('txt_cover_read', () =>
+          inv('read_audiobook_cover_data_url', { path: ${JSON.stringify(txtCover)} })
+        );
+        const fakePngReadErr = await mustThrow('fake_png_read', () =>
+          inv('read_audiobook_cover_data_url', { path: ${JSON.stringify(fakePng)} })
+        );
+        const missingCoverErr = await mustThrow('missing_cover_read', () =>
+          inv('read_audiobook_cover_data_url', { path: ${JSON.stringify(path.join(tempDir, 'no_cover.png'))} })
+        );
+
+        book.metadata.coverPath = savedCoverPath;
+        await inv('save_audiobook_project', { project: book });
+
+        const mp4Res = await inv('export_audiobook', {
+          request: {
+            project: book,
+            outputPath: ${JSON.stringify(mp4Out)},
+            format: 'mp4',
+            bitrateKbps: 96,
+            sampleRate: 48000,
+            mono: true,
+            normalizeLoudness: false,
+            targetLufs: -16,
+            includeChapters: true,
+            includeCover: true,
+            backgroundMusicPath: null,
+            musicVolume: 0.18,
+            musicDuckPct: 60,
+            sfxCues: [],
+            includeAiDisclosure: false,
+            masteringPreset: '',
+          },
+        });
+        const mp4Probe = await inv('probe_media_streams', { path: ${JSON.stringify(mp4Out)} });
+
+        // split_dub_batch_audio_by_timestamps (valid Polish path + missing file guard)
+        const splitPaths = await inv('split_dub_batch_audio_by_timestamps', {
+          path: ${JSON.stringify(longWav)},
+          segments: [
+            { startTime: 0.0, endTime: 0.6 },
+            { startTime: 0.8, endTime: 1.4 },
+          ],
+        });
+        const splitMissingErr = await mustThrow('split_missing', () =>
+          inv('split_dub_batch_audio_by_timestamps', {
+            path: ${JSON.stringify(missingVideo)},
+            segments: [{ startTime: 0.0, endTime: 0.5 }],
+          })
+        );
+        const exportMissingVideoErr = await mustThrow('export_missing_video', () =>
+          inv('export_dubbed_video', {
+            request: {
+              videoPath: ${JSON.stringify(missingVideo)},
+              outputPath: ${JSON.stringify(path.join(tempDir, 'out_fail.mp4'))},
+              entries: [],
+              audioMixMode: 'replace',
+              originalAudioVolume: 0.2,
+            },
+          })
+        );
+
+        return {
+          bookId: book.id,
+          coverDataUrlPrefix: String(coverDataUrl || '').slice(0, 26),
+          fakePngImportErr,
+          txtCoverReadErr,
+          fakePngReadErr,
+          missingCoverErr,
+          mp4Res,
+          mp4Probe,
+          splitPaths,
+          splitMissingErr,
+          exportMissingVideoErr,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    createdBookId = res?.bookId || null;
+    if (Array.isArray(res?.splitPaths)) createdSplitFiles.push(...res.splitPaths);
+
+    if (
+      res.coverDataUrlPrefix !== 'data:image/png;base64,iVBO' ||
+      !res.fakePngImportErr?.threw ||
+      !res.txtCoverReadErr?.threw ||
+      !res.fakePngReadErr?.threw ||
+      !res.missingCoverErr?.threw
+    ) {
+      throw new Error(`Section 33 cover magic-byte security checks failed: ${JSON.stringify(res)}`);
+    }
+    const mp4Size = fs.existsSync(mp4Out) ? fs.statSync(mp4Out).size : 0;
+    const streams = Array.isArray(res.mp4Probe?.streams) ? res.mp4Probe.streams : [];
+    const hasVideo = streams.some((s) => s.codecType === 'video');
+    const hasAudio = streams.some((s) => s.codecType === 'audio');
+    if (res.mp4Res?.format !== 'mp4' || mp4Size <= 4000 || !hasVideo || !hasAudio) {
+      throw new Error(`Section 33 Video Book MP4 export/probe failed: size=${mp4Size}, streams=${JSON.stringify(streams)}`);
+    }
+    if (
+      !Array.isArray(res.splitPaths) ||
+      res.splitPaths.length !== 2 ||
+      res.splitPaths.some((p) => !fs.existsSync(p) || fs.statSync(p).size <= 1000) ||
+      !res.splitMissingErr?.threw ||
+      !res.exportMissingVideoErr?.threw
+    ) {
+      throw new Error(`Section 33 split/missing-video guards failed: ${JSON.stringify(res)}`);
+    }
+    console.log(
+      `PASS: Section 33 cover magic-byte guards, Video Book MP4 (${mp4Size}B, video+audio), timestamp split (${res.splitPaths.length} WAVs) & missing-video guard verified`
+    );
+  } finally {
+    for (const f of createdSplitFiles) {
+      try { fs.rmSync(f, { force: true }); } catch {}
+    }
+    if (createdBookId) {
+      await cdp
+        .evalValue(
+          `window.__TAURI_INTERNALS__.invoke('delete_audiobook_project', { projectId: ${JSON.stringify(createdBookId)}, deleteAudioCache: true })`,
+          { awaitPromise: true }
+        )
+        .catch(() => {});
+    }
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }

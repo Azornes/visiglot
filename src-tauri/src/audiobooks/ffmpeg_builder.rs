@@ -78,6 +78,10 @@ pub(crate) fn escape_ffmpeg_filter_path(path: &Path) -> String {
         .replace('\\', "/")
         .replace(':', "\\:")
         .replace('\'', "\\'")
+        .replace('[', "\\[")
+        .replace(']', "\\]")
+        .replace(';', "\\;")
+        .replace(',', "\\,")
 }
 
 pub(crate) fn build_ffmetadata_with_options(
@@ -627,6 +631,10 @@ mod tests {
         assert_eq!(
             escape_ffmpeg_filter_path(Path::new(r"C:\sub\a:b'c.ass")),
             r"C\:/sub/a\:b\'c.ass"
+        );
+        assert_eq!(
+            escape_ffmpeg_filter_path(Path::new(r"D:\Books\[2026], a;b.ass")),
+            r"D\:/Books/\[2026\]\, a\;b.ass"
         );
         assert_eq!(escape_ass_text("Hi\r\n{\\b1}yo"), "Hi\\N(\\b1)yo");
     }

@@ -216,6 +216,18 @@ pub(crate) fn delete_library_project(
     Ok(())
 }
 
+fn detect_cover_image_format(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some(("png", "image/png"))
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some(("jpg", "image/jpeg"))
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some(("webp", "image/webp"))
+    } else {
+        None
+    }
+}
+
 pub(crate) fn save_cover_bytes(
     settings: &SettingsManager,
     project_id: &str,
@@ -225,14 +237,17 @@ pub(crate) fn save_cover_bytes(
     if bytes.is_empty() || bytes.len() as u64 > MAX_COVER_BYTES {
         return Err("Cover image is empty or exceeds 20 MB limit".to_string());
     }
-    let normalized_ext = match ext.to_ascii_lowercase().as_str() {
+    let _declared_ext = match ext.to_ascii_lowercase().as_str() {
         "png" => "png",
         "webp" => "webp",
         "jpg" | "jpeg" => "jpg",
         _ => return Err("Unsupported cover image format. Use PNG, JPG, or WEBP.".to_string()),
     };
+    let (detected_ext, _) = detect_cover_image_format(bytes).ok_or_else(|| {
+        "Invalid or corrupted cover image data. Expected PNG, JPG, or WEBP.".to_string()
+    })?;
     let dir = audiobooks_covers_dir(settings)?;
-    let target = dir.join(format!("{}.{}", sanitize_id(project_id), normalized_ext));
+    let target = dir.join(format!("{}.{}", sanitize_id(project_id), detected_ext));
     fs::write(&target, bytes).map_err(|e| format!("Cannot save cover image: {e}"))?;
     Ok(target.to_string_lossy().to_string())
 }
@@ -265,13 +280,14 @@ pub(crate) fn read_cover_data_url(path: &Path) -> Result<String, String> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
-        .unwrap_or("jpg")
+        .unwrap_or("")
         .to_ascii_lowercase();
-    let mime = match ext.as_str() {
-        "png" => "image/png",
-        "webp" => "image/webp",
-        _ => "image/jpeg",
-    };
+    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp") {
+        return Err("Unsupported cover image format. Use PNG, JPG, or WEBP.".to_string());
+    }
+    let (_, mime) = detect_cover_image_format(&bytes).ok_or_else(|| {
+        "Invalid or corrupted cover image data. Expected PNG, JPG, or WEBP.".to_string()
+    })?;
     Ok(format!(
         "data:{mime};base64,{}",
         general_purpose::STANDARD.encode(&bytes)
@@ -510,5 +526,31 @@ mod tests {
             "Expected 3.5s (excluding unstarted ch-2 pause), got {}",
             summary.total_duration_seconds
         );
+    }
+
+    #[test]
+    fn detect_and_read_cover_rejects_corrupt_or_non_image_files() {
+        assert_eq!(
+            detect_cover_image_format(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0]),
+            Some(("png", "image/png"))
+        );
+        assert_eq!(
+            detect_cover_image_format(&[0xFF, 0xD8, 0xFF, 0xE0]),
+            Some(("jpg", "image/jpeg"))
+        );
+        assert_eq!(
+            detect_cover_image_format(b"RIFF\x10\x00\x00\x00WEBP"),
+            Some(("webp", "image/webp"))
+        );
+        assert_eq!(detect_cover_image_format(b"not an image"), None);
+
+        let dir = tempfile::tempdir().expect("temp dir");
+        let fake_png = dir.path().join("fake.png");
+        std::fs::write(&fake_png, b"secret-not-png").unwrap();
+        assert!(read_cover_data_url(&fake_png).is_err());
+
+        let txt_file = dir.path().join("secret.txt");
+        std::fs::write(&txt_file, b"secret-text").unwrap();
+        assert!(read_cover_data_url(&txt_file).is_err());
     }
 }
