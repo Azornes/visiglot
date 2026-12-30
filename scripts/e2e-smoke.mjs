@@ -85,6 +85,7 @@
  *   - locales-ar-rtl-and-compact-new-surfaces
  *   - benchmarks-hud-stability-labs
  *   - benchmarks-overlay-and-liverunner
+ *   - benchmarks-corpus-speech-arena-labs
  *
  * Usage:
  *   npm run test:e2e
@@ -176,6 +177,7 @@ import { spec as crossTabErrorsRecoveryAndHistoryEdgesSpec } from './e2e/specs/c
 import { spec as localesArRtlAndCompactNewSurfacesSpec } from './e2e/specs/locales-ar-rtl-and-compact-new-surfaces.mjs';
 import { spec as benchmarksHudStabilityLabsSpec } from './e2e/specs/benchmarks-hud-stability-labs.mjs';
 import { spec as benchmarksOverlayAndLiverunnerSpec } from './e2e/specs/benchmarks-overlay-and-liverunner.mjs';
+import { spec as benchmarksCorpusSpeechArenaLabsSpec } from './e2e/specs/benchmarks-corpus-speech-arena-labs.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -290,6 +292,7 @@ async function main() {
     localesArRtlAndCompactNewSurfacesSpec,
     benchmarksHudStabilityLabsSpec,
     benchmarksOverlayAndLiverunnerSpec,
+    benchmarksCorpusSpeechArenaLabsSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
