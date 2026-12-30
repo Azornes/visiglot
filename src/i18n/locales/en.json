@@ -5193,6 +5193,8 @@
     "bannerPreparingSubtitle": "Applying delta patch and verifying package integrity.",
     "bannerReadyTitle": "Visiglot v{{version}} is ready",
     "bannerReadySubtitle": "Restart to install silently in seconds.",
+    "importantBadge": "Important update",
+    "bannerImportantSubtitle": "Includes critical fixes. Updating soon is recommended.",
     "downloadBtn": "Download",
     "restartBtn": "Restart & update",
     "laterBtn": "Later",

@@ -5193,6 +5193,8 @@
     "bannerPreparingSubtitle": "جارٍ تطبيق حزمة الدلتا والتحقق من السلامة.",
     "bannerReadyTitle": "الإصدار Visiglot v{{version}} جاهز",
     "bannerReadySubtitle": "أعد التشغيل للتثبيت الصامت خلال ثوانٍ.",
+    "importantBadge": "تحديث مهم",
+    "bannerImportantSubtitle": "يتضمن إصلاحات حرجة. يُنصح بالتحديث قريباً.",
     "downloadBtn": "تنزيل",
     "restartBtn": "إعادة التشغيل والتحديث",
     "laterBtn": "لاحقاً",

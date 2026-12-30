@@ -5193,6 +5193,8 @@
     "bannerPreparingSubtitle": "Składanie łatki delta i weryfikacja paczki.",
     "bannerReadyTitle": "Visiglot v{{version}} jest gotowy",
     "bannerReadySubtitle": "Uruchom ponownie, aby zainstalować cicho w kilka sekund.",
+    "importantBadge": "Ważna aktualizacja",
+    "bannerImportantSubtitle": "Zawiera krytyczne poprawki. Zalecamy szybką aktualizację.",
     "downloadBtn": "Pobierz",
     "restartBtn": "Uruchom ponownie i zaktualizuj",
     "laterBtn": "Później",

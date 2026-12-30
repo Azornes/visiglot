@@ -12,6 +12,8 @@ jobs:
     name: Build & Publish Windows Release
     runs-on: windows-latest
     timeout-minutes: 45
+    outputs:
+      version: ${{ steps.win_pack.outputs.version }}
     permissions:
       contents: write
       id-token: write
@@ -76,6 +78,35 @@ jobs:
       - name: Build Visiglot Velopack launcher (replaces Velopack stub)
         run: cargo build --release --locked -p visiglot-launcher
 
+      - name: Build Windows native plugins
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --release --workspace \
+            --exclude visiglot \
+            --exclude visiglot-launcher \
+            --exclude ocr_translator_sdk
+          STAGE="dist-plugins-windows"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          count=0
+          for lib in target/release/*.dll; do
+            [ -f "$lib" ] || continue
+            base="$(basename "$lib")"
+            case "$base" in
+              *app_lib*|*visiglot*)
+                continue
+                ;;
+            esac
+            cp "$lib" "$STAGE/"
+            count=$((count + 1))
+          done
+          if [[ "$count" -lt 1 ]]; then
+            echo "::error::No Windows native plugin DLLs were built."
+            exit 1
+          fi
+          echo "Staged $count Windows native plugin DLL(s)."
+
       - name: Install Velopack CLI (vpk 1.2.161)
         run: dotnet tool install -g vpk --version 1.2.161
 
@@ -91,6 +122,7 @@ jobs:
           $isPre = $version -match '-'
           $params = @{
             Version     = $version
+            PluginsDir  = 'dist-plugins-windows'
             GitHubRepo  = $env:GITHUB_REPO
             GitHubToken = $env:GITHUB_TOKEN
             OutputDir   = 'Releases'
@@ -339,3 +371,53 @@ jobs:
           cat sums/SHA256SUMS-*.txt | sort -k2 -u > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release upload "$TAG" SHA256SUMS.txt --clobber
+
+  virustotal:
+    name: Scan installers on VirusTotal
+    needs: build-windows
+    if: ${{ !cancelled() && needs.build-windows.result == 'success' }}
+    uses: ./.github/workflows/virustotal.yml
+    with:
+      tag: v${{ needs.build-windows.outputs.version }}
+    secrets: inherit
+
+  winget:
+    name: Update winget package
+    needs: build-windows
+    if: ${{ !cancelled() && needs.build-windows.result == 'success' && !contains(needs.build-windows.outputs.version, '-') && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+      RELEASE_TAG: ${{ github.ref_name }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Check whether release is published and registered in winget
+        id: ready
+        if: ${{ env.WINGET_TOKEN != '' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          is_draft="$(gh release view "$RELEASE_TAG" --repo "$REPO" --json isDraft --jq '.isDraft' 2>/dev/null || echo 'true')"
+          if [[ "$is_draft" != "false" ]]; then
+            echo "::notice::Release ${RELEASE_TAG} is still a draft; skipping winget update."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if curl -fsS -o /dev/null -H "Authorization: Bearer ${GH_TOKEN}" \
+            https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/a/Azornes/Visiglot; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Azornes.Visiglot is not in microsoft/winget-pkgs yet; skipping winget update."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open winget-pkgs update PR
+        if: ${{ env.WINGET_TOKEN != '' && steps.ready.outputs.ok == 'true' }}
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
+        with:
+          identifier: Azornes.Visiglot
+          installers-regex: 'Visiglot-win-Setup\.exe$'
+          release-tag: ${{ github.ref_name }}
+          token: ${{ secrets.WINGET_TOKEN }}

@@ -75,14 +75,18 @@ export const UpdateNotificationBanner: React.FC<UpdateNotificationBannerProps> =
           ? t('updater.bannerDownloadingTitle', { version: cleanTag, percent: pct ?? 0 })
           : t('updater.bannerAvailableTitle', { version: cleanTag });
 
+  const isImportant = Boolean(updateState.important);
+
   const subtitle =
-    phase === 'ready'
-      ? t('updater.bannerReadySubtitle')
-      : phase === 'preparing'
-        ? t('updater.bannerPreparingSubtitle')
-        : phase === 'downloading'
-          ? t('updater.bannerDownloadingSubtitle')
-          : t('updater.bannerAvailableSubtitle');
+    isImportant && (phase === 'ready' || phase === 'available')
+      ? t('updater.bannerImportantSubtitle')
+      : phase === 'ready'
+        ? t('updater.bannerReadySubtitle')
+        : phase === 'preparing'
+          ? t('updater.bannerPreparingSubtitle')
+          : phase === 'downloading'
+            ? t('updater.bannerDownloadingSubtitle')
+            : t('updater.bannerAvailableSubtitle');
 
   const handleClose = () => {
     setHiddenVersion(version);
@@ -97,9 +101,12 @@ export const UpdateNotificationBanner: React.FC<UpdateNotificationBannerProps> =
     <aside
       data-testid="update-notification-banner"
       data-phase={phase}
+      data-important={isImportant ? 'true' : undefined}
       role="status"
       aria-live="polite"
-      className="fixed top-14 end-4 z-50 w-[332px] max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border-strong)] bg-[var(--panel)] shadow-2xl p-3.5 text-[var(--fg)]"
+      className={`fixed top-14 end-4 z-50 w-[332px] max-w-[calc(100vw-2rem)] rounded-xl border bg-[var(--panel)] shadow-2xl p-3.5 text-[var(--fg)] ${
+        isImportant ? 'border-[var(--c-errored)]' : 'border-[var(--border-strong)]'
+      }`}
     >
       <div className="flex items-start gap-2.5">
         <div
@@ -107,15 +114,31 @@ export const UpdateNotificationBanner: React.FC<UpdateNotificationBannerProps> =
           aria-hidden="true"
         >
           {phase === 'ready' ? (
-            <CheckCircle2 size={16} style={{ color: 'var(--c-working)' }} />
+            <CheckCircle2
+              size={16}
+              style={{ color: isImportant ? 'var(--c-errored)' : 'var(--c-working)' }}
+            />
           ) : isActiveProgress ? (
             <Loader2 size={16} className="animate-spin text-[var(--accent)]" />
           ) : (
-            <ArrowUpCircle size={16} className="text-[var(--accent)]" />
+            <ArrowUpCircle
+              size={16}
+              className={isImportant ? undefined : 'text-[var(--accent)]'}
+              style={isImportant ? { color: 'var(--c-errored)' } : undefined}
+            />
           )}
         </div>
 
         <div className="min-w-0 flex-1">
+          {isImportant && (
+            <span
+              data-testid="update-banner-important-badge"
+              className="mb-1 inline-flex items-center rounded border border-[var(--c-errored)] px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide"
+              style={{ color: 'var(--c-errored)' }}
+            >
+              {t('updater.importantBadge')}
+            </span>
+          )}
           <div className="flex items-start justify-between gap-2">
             <h3 className="text-[12.5px] font-semibold leading-snug text-[var(--fg-heading)]">
               {title}

@@ -20,6 +20,7 @@ const DEFAULT_UPDATE_STATE: AppUpdateState = {
   endpoint: 'https://github.com/Azornes/visiglot',
   error: null,
   dismissed_version: null,
+  important: false,
 };
 
 export interface UseAppUpdaterResult {
@@ -117,6 +118,7 @@ export function useAppUpdater(): UseAppUpdaterResult {
         progress: info.progress ?? null,
         dismissed_version: null,
         error: null,
+        important: info.important ?? false,
       }));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

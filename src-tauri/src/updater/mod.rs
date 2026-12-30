@@ -22,6 +22,8 @@ pub const PACK_ID: &str = "Visiglot";
 pub const APP_ID: &str = "velopack.Visiglot";
 pub const PORTABLE_APP_ID: &str = "velopack.Visiglot.portable";
 pub const FAKE_UPDATE_VERSION: &str = "9.9.9-fake";
+/// Hidden HTML comment placed in GitHub release notes to flag a critical/security update.
+pub const IMPORTANT_MARK: &str = "<!-- visiglot: important -->";
 pub const DEFAULT_FALLBACK_ENDPOINT: &str =
     "https://github.com/Azornes/visiglot/releases/latest/download/latest.json";
 pub const UPDATE_EVENT_NAME: &str = "app-update-state";
@@ -62,6 +64,8 @@ pub struct AppUpdateState {
     pub endpoint: String,
     pub error: Option<String>,
     pub dismissed_version: Option<String>,
+    #[serde(default)]
+    pub important: bool,
 }
 
 /// Legacy-compatible response returned by `check_app_update`.
@@ -86,6 +90,8 @@ pub struct AppUpdateInfo {
     pub progress: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub important: Option<bool>,
 }
 
 impl AppUpdateInfo {
@@ -114,12 +120,14 @@ impl AppUpdateInfo {
             is_portable: Some(st.is_portable),
             progress: st.progress,
             channel: Some(st.channel.clone()),
+            important: Some(st.important),
         }
     }
 }
 
 static STATE: OnceLock<Mutex<AppUpdateState>> = OnceLock::new();
 static RATE_LIMITED_AT: Mutex<Option<Instant>> = Mutex::new(None);
+static LAST_API_RELEASES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 static CHECK_IN_PROGRESS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static BG_LOOP_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -241,6 +249,7 @@ fn state_cell() -> &'static Mutex<AppUpdateState> {
             endpoint: REPO_URL.to_string(),
             error: None,
             dismissed_version: startup_dismissed,
+            important: false,
         })
     })
 }
@@ -659,9 +668,38 @@ pub fn app_user_model_id(is_portable: bool) -> &'static str {
     }
 }
 
-pub fn fake_update_enabled() -> bool {
+/// Returns `true` when any release strictly newer than `current` and up to `target`
+/// carries [`IMPORTANT_MARK`] in its release notes (handles skipped intermediate versions).
+pub fn any_release_important(releases: &[(String, String)], current: &str, target: &str) -> bool {
+    releases.iter().any(|(tag, notes)| {
+        notes.contains(IMPORTANT_MARK)
+            && is_version_newer(tag, current)
+            && !is_version_newer(tag, target)
+    })
+}
+
+fn is_update_important(current_version: &str, target_version: &str, notes: Option<&str>) -> bool {
+    if notes.is_some_and(|n| n.contains(IMPORTANT_MARK)) {
+        return true;
+    }
+    let cached = LAST_API_RELEASES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    any_release_important(&cached, current_version, target_version)
+}
+
+fn fake_update_is_important() -> bool {
     std::env::var("VISIGLOT_FAKE_UPDATE")
-        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        .is_ok_and(|v| v.trim().eq_ignore_ascii_case("important"))
+}
+
+pub fn fake_update_enabled() -> bool {
+    std::env::var("VISIGLOT_FAKE_UPDATE").is_ok_and(|v| {
+        matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "important"
+        )
+    })
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -813,7 +851,22 @@ impl ChannelSource {
         };
         let body = velopack::download::download_url_as_string(&api_url, Some(&options))
             .map_err(|e| e.to_string())?;
-        serde_json::from_str::<Vec<serde_json::Value>>(&body).map_err(|e| e.to_string())
+        let parsed = serde_json::from_str::<Vec<serde_json::Value>>(&body)
+            .map_err(|e| e.to_string())?;
+        let summaries: Vec<(String, String)> = parsed
+            .iter()
+            .filter(|r| r["draft"] != true)
+            .filter_map(|r| {
+                Some((
+                    r["tag_name"].as_str()?.to_string(),
+                    r["body"].as_str().unwrap_or("").to_string(),
+                ))
+            })
+            .collect();
+        *LAST_API_RELEASES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = summaries;
+        Ok(parsed)
     }
 
     fn read_public(url: &str) -> Result<String, String> {
@@ -977,6 +1030,7 @@ pub fn startup_hooks() {
 
 fn run_fake_download(app: &AppHandle, channel: &str, dismissed: Option<&str>) -> AppUpdateState {
     let ver = FAKE_UPDATE_VERSION.to_string();
+    let important = fake_update_is_important();
     let engine = if cfg!(windows) { "velopack" } else { "tauri" };
     for pct in (0..=100u8).step_by(10) {
         update_state(Some(app), |st| {
@@ -989,18 +1043,21 @@ fn run_fake_download(app: &AppHandle, channel: &str, dismissed: Option<&str>) ->
             st.progress = Some(pct.min(99));
             st.channel = channel.to_string();
             st.dismissed_version = dismissed.map(str::to_string);
+            st.important = important;
         });
         std::thread::sleep(Duration::from_millis(120));
     }
     update_state(Some(app), |st| {
         st.phase = UpdatePhase::Preparing;
         st.latest_version = Some(ver.clone());
+        st.important = important;
     });
     std::thread::sleep(Duration::from_millis(800));
     update_state(Some(app), |st| {
         st.phase = UpdatePhase::Ready;
         st.latest_version = Some(ver.clone());
         st.progress = None;
+        st.important = important;
     })
 }
 
@@ -1011,6 +1068,7 @@ fn run_fake_check(
     dismissed: Option<&str>,
 ) -> AppUpdateState {
     let ver = FAKE_UPDATE_VERSION.to_string();
+    let important = fake_update_is_important();
     let engine = if cfg!(windows) { "velopack" } else { "tauri" };
     update_state(Some(app), |st| {
         st.engine = engine.to_string();
@@ -1019,6 +1077,7 @@ fn run_fake_check(
         st.phase = UpdatePhase::Checking;
         st.channel = channel.to_string();
         st.dismissed_version = dismissed.map(str::to_string);
+        st.important = false;
     });
     std::thread::sleep(Duration::from_millis(700));
     if !auto_download {
@@ -1026,6 +1085,7 @@ fn run_fake_check(
             st.phase = UpdatePhase::Available;
             st.latest_version = Some(ver);
             st.release_notes = Some("Simulated update for UI verification.".to_string());
+            st.important = important;
         });
     }
     run_fake_download(app, channel, dismissed)
@@ -1142,6 +1202,11 @@ fn download_with_velopack(
             (!info.TargetFullRelease.NotesHtml.trim().is_empty())
                 .then(|| info.TargetFullRelease.NotesHtml.clone())
         });
+    let important = is_update_important(
+        env!("CARGO_PKG_VERSION"),
+        &target_ver,
+        release_notes.as_deref(),
+    );
 
     let delta_sizes: Vec<u64> = info.DeltasToTarget.iter().map(|d| d.Size).collect();
     if !delta_sizes.is_empty()
@@ -1167,6 +1232,7 @@ fn download_with_velopack(
         st.channel = channel.to_string();
         st.endpoint = REPO_URL.to_string();
         st.dismissed_version = dismissed.map(str::to_string);
+        st.important = important;
     });
 
     let (tx, rx) = std::sync::mpsc::channel::<i16>();
@@ -1303,6 +1369,7 @@ fn check_velopack_sync(
                         (!info.TargetFullRelease.NotesHtml.trim().is_empty())
                             .then(|| info.TargetFullRelease.NotesHtml.clone())
                     });
+                let important = is_update_important(current_version, &new_ver, notes.as_deref());
                 let cached = CachedUpdateInfo {
                     channel: normalize_channel(channel),
                     info: *info,
@@ -1316,16 +1383,19 @@ fn check_velopack_sync(
                     st.release_notes = notes;
                     st.channel = channel.to_string();
                     st.dismissed_version = dismissed.map(str::to_string);
+                    st.important = important;
                 }));
             }
             Some(download_with_velopack(app, &um, *info, channel, dismissed))
         }
         Some(Ok(_)) => {
             if let Some(pending) = pending_asset {
+                let important = is_update_important(current_version, &pending.Version, None);
                 Some(update_state(app, |st| {
                     st.phase = UpdatePhase::Ready;
                     st.latest_version = Some(pending.Version);
                     st.channel = channel.to_string();
+                    st.important = important;
                 }))
             } else {
                 Some(update_state(app, |st| {
@@ -1333,6 +1403,7 @@ fn check_velopack_sync(
                     st.latest_version = Some(st.current_version.clone());
                     st.release_notes = None;
                     st.channel = channel.to_string();
+                    st.important = false;
                 }))
             }
         }
@@ -1424,6 +1495,7 @@ fn check_sync(
             endpoint,
             error: None,
             dismissed_version: dismissed.map(str::to_string),
+            important: false,
         };
         set_state(app, st.clone());
         return st;
@@ -1459,6 +1531,7 @@ async fn check_tauri_fallback(
             endpoint,
             error: None,
             dismissed_version: dismissed,
+            important: false,
         };
         set_state(Some(app), st.clone());
         return Ok(st);
@@ -1489,18 +1562,26 @@ async fn check_tauri_fallback(
         .map_err(|e| format!("Failed to initialize updater: {e}"))?;
 
     match updater.check().await {
-        Ok(Some(update)) => Ok(update_state(Some(app), |s| {
-            s.engine = "tauri".to_string();
-            s.installed = true;
-            s.phase = UpdatePhase::Available;
-            s.current_version = current_version;
-            s.latest_version = Some(update.version.clone());
-            s.release_notes = update.body.clone();
-            s.date = update.date.map(|d| d.to_string());
-            s.endpoint = endpoint;
-            s.channel = channel;
-            s.dismissed_version = dismissed;
-        })),
+        Ok(Some(update)) => {
+            let important = is_update_important(
+                &current_version,
+                &update.version,
+                update.body.as_deref(),
+            );
+            Ok(update_state(Some(app), |s| {
+                s.engine = "tauri".to_string();
+                s.installed = true;
+                s.phase = UpdatePhase::Available;
+                s.current_version = current_version;
+                s.latest_version = Some(update.version.clone());
+                s.release_notes = update.body.clone();
+                s.date = update.date.map(|d| d.to_string());
+                s.endpoint = endpoint;
+                s.channel = channel;
+                s.dismissed_version = dismissed;
+                s.important = important;
+            }))
+        }
         Ok(None) => Ok(update_state(Some(app), |s| {
             s.engine = "tauri".to_string();
             s.installed = true;
@@ -1511,6 +1592,7 @@ async fn check_tauri_fallback(
             s.date = None;
             s.endpoint = endpoint;
             s.channel = channel;
+            s.important = false;
         })),
         Err(err) => {
             let msg = format!("Failed to check for updates: {err}");
@@ -2098,6 +2180,32 @@ mod tests {
         assert_eq!(normalize_channel("BETA"), "beta");
         assert_eq!(normalize_channel("stable"), "stable");
         assert_eq!(normalize_channel("other"), "stable");
+    }
+
+    #[test]
+    fn detects_important_updates_across_skipped_versions() {
+        let releases = vec![
+            (
+                "v3.1.4".to_string(),
+                format!("old {IMPORTANT_MARK}"),
+            ),
+            (
+                "v3.1.5".to_string(),
+                format!("Critical fix\n{IMPORTANT_MARK}"),
+            ),
+            (
+                "v3.2.0".to_string(),
+                "Regular follow-up".to_string(),
+            ),
+            (
+                "v3.3.0".to_string(),
+                format!("Future {IMPORTANT_MARK}"),
+            ),
+        ];
+        assert!(any_release_important(&releases, "3.1.4", "3.2.0"));
+        assert!(any_release_important(&releases, "3.1.4", "3.1.5"));
+        assert!(!any_release_important(&releases, "3.1.5", "3.2.0"));
+        assert!(any_release_important(&releases, "3.0.0", "3.1.4"));
     }
 
     #[test]

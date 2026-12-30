@@ -2004,6 +2004,7 @@ export interface AppUpdateState {
   endpoint: string;
   error?: string | null;
   dismissed_version?: string | null;
+  important?: boolean;
 }
 
 export interface AppUpdateInfo {
@@ -2019,6 +2020,7 @@ export interface AppUpdateInfo {
   is_portable?: boolean;
   progress?: number | null;
   channel?: string;
+  important?: boolean;
 }
 
 

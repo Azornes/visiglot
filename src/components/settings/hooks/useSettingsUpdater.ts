@@ -97,6 +97,7 @@ export function useSettingsUpdater() {
                     : 'not_installed'),
               progress: info.progress ?? null,
               error: null,
+              important: info.important ?? prev.liveState.important ?? false,
             }
           : null,
         error: null,

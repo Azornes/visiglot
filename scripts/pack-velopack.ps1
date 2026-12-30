@@ -7,6 +7,7 @@ param(
   [string]$Version = '',
   [string]$ExePath = '',
   [string]$LauncherExe = '',
+  [string]$PluginsDir = '',
   [string]$StageDir = 'publish-win',
   [string]$OutputDir = 'Releases',
   [string]$GitHubRepo = 'Azornes/visiglot',
@@ -72,6 +73,27 @@ New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 Copy-Item -Force $ExePath (Join-Path $StageDir 'visiglot.exe')
 if (Test-Path 'catalog.json') {
   Copy-Item -Force 'catalog.json' (Join-Path $StageDir 'catalog.json')
+}
+
+if (-not $PluginsDir -and (Test-Path 'dist-plugins-windows')) {
+  $PluginsDir = 'dist-plugins-windows'
+}
+if ($PluginsDir -and (Test-Path -LiteralPath $PluginsDir)) {
+  $pluginFiles = @(Get-ChildItem -LiteralPath $PluginsDir -Filter '*.dll' -File | Where-Object {
+    $_.Name -notmatch 'app_lib|visiglot'
+  })
+  if ($pluginFiles.Count -gt 0) {
+    $stagePlugins = Join-Path $StageDir 'plugins'
+    New-Item -ItemType Directory -Force -Path $stagePlugins | Out-Null
+    foreach ($pf in $pluginFiles) {
+      Copy-Item -LiteralPath $pf.FullName -Destination (Join-Path $stagePlugins $pf.Name) -Force
+    }
+    Write-Host "Staged $($pluginFiles.Count) native plugin DLL(s) into $stagePlugins."
+  } else {
+    Write-Warning "PluginsDir '$PluginsDir' contains no plugin DLLs."
+  }
+} else {
+  Write-Warning "No Windows plugin directory supplied/found; packing without bundled plugins."
 }
 
 $vpkCmd = Get-Command vpk -ErrorAction SilentlyContinue

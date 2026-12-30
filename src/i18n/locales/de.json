@@ -5193,6 +5193,8 @@
     "bannerPreparingSubtitle": "Delta-Patch wird angewendet und Paket geprüft.",
     "bannerReadyTitle": "Visiglot v{{version}} ist bereit",
     "bannerReadySubtitle": "Neu starten, um das Update still in Sekunden anzuwenden.",
+    "importantBadge": "Wichtiges Update",
+    "bannerImportantSubtitle": "Enthält kritische Korrekturen. Ein baldiges Update wird empfohlen.",
     "downloadBtn": "Herunterladen",
     "restartBtn": "Neu starten & aktualisieren",
     "laterBtn": "Später",
