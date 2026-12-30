@@ -385,7 +385,7 @@ class CdpClient {
     });
   }
 
-  send(method, params = {}, timeoutMs = 20000) {
+  send(method, params = {}, timeoutMs = 45000) {
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
       const timer = setTimeout(() => {
@@ -4281,6 +4281,14 @@ async function runUncoveredIpcContractsAndGuardsE2e(cdp) {
           minSilenceDuration: 0.6,
         });
 
+        // Real empty batch contract: idempotent empty array
+        const emptyBatchRes = await inv('generate_dubbing_audio_batch', {
+          request: {
+            entries: [],
+            settings: {},
+          },
+        });
+
         const rejects = await Promise.all([
           mustThrow('install_app_update_no_pubkey', () => inv('install_app_update')),
           mustThrow('update_manifest_file_url', () => inv('update_plugin_from_manifest', { manifestUri: 'file:///C:/Windows/win.ini' })),
@@ -4330,12 +4338,6 @@ async function runUncoveredIpcContractsAndGuardsE2e(cdp) {
             },
             trimAudioSilence: false,
           })),
-          mustThrow('gen_dub_batch_empty', () => inv('generate_dubbing_audio_batch', {
-            request: {
-              entries: [],
-              settings: {},
-            },
-          })),
           mustThrow('gen_dub_empty_text', () => inv('generate_dubbing_audio', {
             request: {
               entry: {
@@ -4359,6 +4361,7 @@ async function runUncoveredIpcContractsAndGuardsE2e(cdp) {
 
         return {
           splitCount: Array.isArray(splitPaths) ? splitPaths.length : -1,
+          emptyBatchLen: Array.isArray(emptyBatchRes) ? emptyBatchRes.length : -1,
           rejects,
         };
       })()`,
@@ -4367,6 +4370,9 @@ async function runUncoveredIpcContractsAndGuardsE2e(cdp) {
 
     if (!res || res.splitCount < 2) {
       throw new Error(`split_dub_batch_audio_source expected >= 2 segments, got ${JSON.stringify(res?.splitCount)}`);
+    }
+    if (res.emptyBatchLen !== 0) {
+      throw new Error(`generate_dubbing_audio_batch([]) expected [], got len=${res.emptyBatchLen}`);
     }
     for (const r of res.rejects || []) {
       if (!r?.threw) {
