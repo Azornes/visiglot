@@ -73,6 +73,7 @@
  *   - keyboard-onboarding-palette-and-context
  *   - rtl-ar-and-compact-remaining-surfaces
  *   - ocr-multi-diff-and-anticheat
+ *   - plugin-config-renderer-and-tests
  *
  * Usage:
  *   npm run test:e2e
@@ -152,6 +153,7 @@ import { buildWindowsDeepEdgeCasesSpec } from './e2e/specs/windows-deep-edge-cas
 import { spec as keyboardOnboardingPaletteAndContextSpec } from './e2e/specs/keyboard-onboarding-palette-and-context.mjs';
 import { spec as rtlArAndCompactRemainingSurfacesSpec } from './e2e/specs/rtl-ar-and-compact-remaining-surfaces.mjs';
 import { spec as ocrMultiDiffAndAnticheatSpec } from './e2e/specs/ocr-multi-diff-and-anticheat.mjs';
+import { spec as pluginConfigRendererAndTestsSpec } from './e2e/specs/plugin-config-renderer-and-tests.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -254,6 +256,7 @@ async function main() {
     keyboardOnboardingPaletteAndContextSpec,
     rtlArAndCompactRemainingSurfacesSpec,
     ocrMultiDiffAndAnticheatSpec,
+    pluginConfigRendererAndTestsSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

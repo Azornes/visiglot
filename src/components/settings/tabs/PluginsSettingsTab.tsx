@@ -1024,8 +1024,8 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                       <span
                         title={
                           plugin.enabled
-                            ? t('plugin.switchEnabledTooltip')
-                            : t('plugin.switchDisabledTooltip')
+                            ? `${plugin.name}: ${t('plugin.detailEnabledTooltip')}`
+                            : `${plugin.name}: ${t('plugin.detailDisabledTooltip')}`
                         }
                         className="inline-flex"
                       >
@@ -1033,8 +1033,8 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                           checked={plugin.enabled}
                           ariaLabel={
                             plugin.enabled
-                              ? t('plugin.switchEnabledTooltip')
-                              : t('plugin.switchDisabledTooltip')
+                              ? `${plugin.name}: ${t('plugin.detailEnabledTooltip')}`
+                              : `${plugin.name}: ${t('plugin.detailDisabledTooltip')}`
                           }
                           onChange={(checked) => {
                             if (plugin.onToggle) {

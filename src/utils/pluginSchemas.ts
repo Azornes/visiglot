@@ -1442,15 +1442,16 @@ export function validatePluginField(
     return 'plugin.valRequired';
   }
 
-  if (field.type === 'number') {
+  if (field.type === 'number' && strVal !== '') {
     const num = Number(val);
-    if (!Number.isNaN(num)) {
-      if (field.min !== undefined && num < field.min) {
-        return `plugin.valMin:{"min":${field.min}}`;
-      }
-      if (field.max !== undefined && num > field.max) {
-        return `plugin.valMax:{"max":${field.max}}`;
-      }
+    if (Number.isNaN(num)) {
+      return field.validationMessage || t('pluginSchemas.invalidFormat');
+    }
+    if (field.min !== undefined && num < field.min) {
+      return `plugin.valMin:{"min":${field.min}}`;
+    }
+    if (field.max !== undefined && num > field.max) {
+      return `plugin.valMax:{"max":${field.max}}`;
     }
   }
 
@@ -1504,7 +1505,7 @@ export function parsePluginConfigsBackup(
 ): Record<string, Record<string, string | number | boolean>> | null {
   try {
     const data = JSON.parse(rawJson);
-    if (!data || typeof data !== 'object') return null;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
 
     if (data.plugin_configs && typeof data.plugin_configs === 'object') {
       return data.plugin_configs;

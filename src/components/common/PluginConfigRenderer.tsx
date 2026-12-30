@@ -279,6 +279,7 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
             {field.type === 'text' && (
               <input
                 type="text"
+                aria-label={field.label}
                 value={String(val || '')}
                 onChange={(e) => onUpdateField(field.id, e.target.value)}
                 placeholder={field.placeholder}
@@ -335,6 +336,7 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
 
             {field.type === 'select' && field.options && (
               <select
+                aria-label={field.label}
                 value={String(val || field.defaultValue || '')}
                 onChange={(e) => onUpdateField(field.id, e.target.value)}
                 className={`form-select text-xs w-full bg-[var(--control-bg)] border ${borderClass} rounded px-2.5 py-1.5 font-medium text-[var(--fg)]`}
@@ -350,17 +352,21 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
             {field.type === 'number' && (
               <input
                 type="number"
+                aria-label={field.label}
                 min={field.min}
                 max={field.max}
                 step={field.step}
-                value={Number(val || field.defaultValue || 0)}
+                value={val !== undefined && val !== '' ? Number(val) : Number(field.defaultValue ?? 0)}
                 onChange={(e) => onUpdateField(field.id, Number(e.target.value))}
                 className={`form-input text-xs w-full max-w-[140px] font-mono bg-[var(--control-bg)] border ${borderClass} rounded px-2.5 py-1.5`}
               />
             )}
 
             {hasError && (
-              <div className="flex items-center gap-1.5 text-[11px] text-amber-500 font-medium mt-1">
+              <div
+                role="alert"
+                className="flex items-center gap-1.5 text-[11px] text-amber-500 font-medium mt-1"
+              >
                 <AlertCircle size={12} className="shrink-0" />
                 <span>{errorMsg}</span>
               </div>

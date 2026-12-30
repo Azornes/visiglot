@@ -11,6 +11,8 @@ import {
   resolvePluginModelId,
   resolvePluginModelState,
   getOcrModelConfig,
+  resetPluginConfig,
+  validatePluginField,
   exportPluginConfigs,
   parsePluginConfigsBackup,
 } from './pluginSchemas.ts';
@@ -547,6 +549,36 @@ test('getPluginFieldValue and setPluginFieldValue cover all legacy field binding
     } as unknown as AppSettings),
     'medium'
   );
+});
+
+test('validatePluginField validates required, urlProtocol, exe, min/max, 0, and NaN', () => {
+  assert.equal(validatePluginField({ id: 'k', label: 'K', type: 'secret', required: true }, '   '), 'plugin.valRequired');
+  assert.equal(validatePluginField({ id: 'u', label: 'U', type: 'text', urlProtocol: true }, 'ftp://bad'), 'plugin.valUrl');
+  assert.equal(validatePluginField({ id: 'u', label: 'U', type: 'text', urlProtocol: true }, 'https://api.example.com'), null);
+  assert.equal(
+    validatePluginField({ id: 'p', label: 'P', type: 'file_path', fileFilter: { name: 'EXE', extensions: ['exe'] } }, 'C:\\x.txt'),
+    'plugin.valExe'
+  );
+  assert.equal(
+    validatePluginField({ id: 'p', label: 'P', type: 'file_path', fileFilter: { name: 'EXE', extensions: ['exe'] } }, 'C:\\x.exe'),
+    null
+  );
+  assert.equal(validatePluginField({ id: 'n', label: 'N', type: 'number', min: 1, max: 10 }, 0), 'plugin.valMin:{"min":1}');
+  assert.equal(validatePluginField({ id: 'n', label: 'N', type: 'number', min: 0, max: 10 }, 0), null);
+  assert.equal(validatePluginField({ id: 'n', label: 'N', type: 'number', min: 0, max: 10 }, 11), 'plugin.valMax:{"max":10}');
+  assert.equal(validatePluginField({ id: 'n', label: 'N', type: 'number', min: 1, max: 10 }, ''), null);
+  assert.ok(validatePluginField({ id: 'n', label: 'N', type: 'number', min: 1, max: 10 }, 'abc'));
+});
+
+test('resetPluginConfig restores defaults and parsePluginConfigsBackup rejects JSON arrays', () => {
+  const dirty = setPluginFieldValue('custom_llm_translator', 'api_url', 'http://bad.local', baseSettings);
+  const reset = resetPluginConfig('custom_llm_translator', dirty);
+  assert.equal(getPluginFieldValue('custom_llm_translator', 'api_url', reset), 'https://api.openai.com/v1');
+  assert.equal(parsePluginConfigsBackup('[{}]'), null);
+  assert.equal(parsePluginConfigsBackup('[]'), null);
+  assert.deepEqual(parsePluginConfigsBackup('{"deepl_translator":{"api_key":"abc"}}'), {
+    deepl_translator: { api_key: 'abc' },
+  });
 });
 
 

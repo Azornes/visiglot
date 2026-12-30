@@ -743,6 +743,32 @@ export function installTauriBrowserPolyfill(): void {
         }
         case 'export_subtitles':
           return null;
+        case 'translate_subtitle_chunk': {
+          const entries = Array.isArray(args.entries)
+            ? (args.entries as Array<{ index?: number; original_text?: string }>)
+            : [];
+          const sourceLang = String(args.fromLang || args.sourceLang || 'auto');
+          const targetLang = String(args.toLang || args.targetLang || 'Polish');
+          const translations: string[] = [];
+          const chunkIndices: number[] = [];
+          for (let i = 0; i < entries.length; i++) {
+            const entry = entries[i];
+            const translated = await browserTranslateText(
+              String(entry?.original_text || ''),
+              sourceLang,
+              targetLang
+            );
+            translations.push(translated);
+            chunkIndices.push(typeof entry?.index === 'number' ? entry.index : i + 1);
+          }
+          return {
+            success: true,
+            translations,
+            error_message: '',
+            raw_response: translations.map((t, i) => `${i + 1}. ${t}`).join('\n'),
+            chunk_indices: chunkIndices,
+          };
+        }
         case 'translate_text_multi': {
           const text = String(args.text || '');
           const sourceLang = String(args.fromLang || args.sourceLang || 'auto');

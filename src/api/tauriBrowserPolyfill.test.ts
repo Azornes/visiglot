@@ -49,3 +49,45 @@ test('browser polyfill synthesize_speech returns valid 22050Hz mono PCM16 RIFF/W
     }
   }
 });
+
+test('browser polyfill translate_subtitle_chunk returns structured ChunkTranslationResponse', async () => {
+  const origWindow = (globalThis as unknown as { window?: unknown }).window;
+  const mockWindow: Record<string, unknown> = {};
+  (globalThis as unknown as { window?: unknown }).window = mockWindow;
+
+  try {
+    installTauriBrowserPolyfill();
+    const internals = mockWindow.__TAURI_INTERNALS__ as {
+      invoke: (cmd: string, args?: Record<string, unknown>) => Promise<{
+        success: boolean;
+        translations: string[];
+        error_message: string;
+        raw_response: string;
+        chunk_indices: number[];
+      }>;
+    };
+    const res = await internals.invoke('translate_subtitle_chunk', {
+      entries: [
+        { index: 1, original_text: 'Ancient Dragon Shrine Gate' },
+        { index: 2, original_text: 'Critical Strike Damage +45%' },
+      ],
+      fromLang: 'en',
+      toLang: 'Polish',
+      promptProfile: 'general',
+    });
+    assert.equal(res.success, true);
+    assert.equal(res.error_message, '');
+    assert.deepEqual(res.chunk_indices, [1, 2]);
+    assert.equal(res.translations.length, 2);
+    assert.ok(res.translations[0].includes('Brama'));
+    assert.ok(res.translations[1].includes('Krytyczne'));
+    assert.ok(res.raw_response.includes('1. '));
+    assert.ok(res.raw_response.includes('2. '));
+  } finally {
+    if (origWindow !== undefined) {
+      (globalThis as unknown as { window?: unknown }).window = origWindow;
+    } else {
+      delete (globalThis as { window?: unknown }).window;
+    }
+  }
+});

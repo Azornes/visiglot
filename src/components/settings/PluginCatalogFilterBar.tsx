@@ -340,6 +340,7 @@ export function PluginCatalogFilterBar<TCategory extends string>({
         <div className="relative flex-1 min-w-[180px]">
           <input
             type="text"
+            aria-label={searchPlaceholder}
             placeholder={searchPlaceholder}
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
