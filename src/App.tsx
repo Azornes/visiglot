@@ -451,6 +451,7 @@ export function App() {
   }, [activeTab]);
 
   const [settings, setSettings] = useState<AppSettings>(() => createInitialSettingsWithCachedUi());
+  const settingsLoadedRef = useRef(false);
   const [showOnboardingModal, setShowOnboardingModal] = useState(false);
   const [showWhatsNewModal, setShowWhatsNewModal] = useState(false);
 
@@ -458,7 +459,9 @@ export function App() {
     saveCachedUiSettings(nextUi);
     setSettings((prev) => {
       const updated: AppSettings = { ...prev, ui: nextUi };
-      api.saveSettings(updated).catch(() => {});
+      if (settingsLoadedRef.current) {
+        api.saveSettings(updated).catch(() => {});
+      }
       return updated;
     });
   }, []);
@@ -513,6 +516,7 @@ export function App() {
     api
       .getSettings()
       .then((s) => {
+        settingsLoadedRef.current = true;
         saveCachedUiSettings(s.ui);
         setSettings((prev) => ({
           ...prev,
@@ -526,7 +530,10 @@ export function App() {
           setShowWhatsNewModal(true);
         }
       })
-      .catch((err) => logger.error('Settings', 'Failed to load settings', err));
+      .catch((err) => {
+        settingsLoadedRef.current = true;
+        logger.error('Settings', 'Failed to load settings', err);
+      });
   }, []);
 
   useEffect(() => {
@@ -696,6 +703,9 @@ export function App() {
   }, [showToast, t]);
 
   const handleUpdateSettings = useCallback((newSettings: AppSettings) => {
+    if (!settingsLoadedRef.current) {
+      return;
+    }
     saveCachedUiSettings(newSettings.ui);
     setSettings(newSettings);
     api.saveSettings(newSettings).catch((err) => {
