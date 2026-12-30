@@ -3049,12 +3049,12 @@ async function runFfmpegAdvancedAndAssetReportE2e(cdp) {
 
     const res = await cdp.evalValue(
       `(async () => {
-        // 1. split_dub_batch_audio_by_timestamps (snake_case fields start_time/end_time)
+        // 1. split_dub_batch_audio_by_timestamps (camelCase fields startTime/endTime)
         const splits = await window.__TAURI_INTERNALS__.invoke('split_dub_batch_audio_by_timestamps', {
           path: ${JSON.stringify(longWav)},
           segments: [
-            { start_time: 0.0, end_time: 0.8 },
-            { start_time: 1.0, end_time: 1.9 },
+            { startTime: 0.0, endTime: 0.8 },
+            { startTime: 1.0, endTime: 1.9 },
           ],
         });
 
@@ -3156,7 +3156,7 @@ async function runFfmpegAdvancedAndAssetReportE2e(cdp) {
     );
     createdBookId = res?.bookId || null;
     if (Array.isArray(res?.splits)) cleanupFiles.push(...res.splits);
-    if (res?.centerRes?.output_path) cleanupFiles.push(res.centerRes.output_path);
+    if (res?.centerRes?.outputPath) cleanupFiles.push(res.centerRes.outputPath);
 
     if (!Array.isArray(res?.splits) || res.splits.length !== 2) {
       throw new Error(`split_dub_batch_audio_by_timestamps failed: ${JSON.stringify(res?.splits)}`);
@@ -3167,8 +3167,8 @@ async function runFfmpegAdvancedAndAssetReportE2e(cdp) {
       }
     }
     if (
-      !res?.centerRes?.output_path ||
-      !fs.existsSync(res.centerRes.output_path) ||
+      !res?.centerRes?.outputPath ||
+      !fs.existsSync(res.centerRes.outputPath) ||
       res.centerRes.channels !== 6 ||
       fs.statSync(overlapOutWav).size < 1000 ||
       !res.missingFlagged ||
