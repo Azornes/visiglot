@@ -92,6 +92,7 @@
  *   - subtitles-extract-and-manual-a11y
  *   - settings-engine-tests-and-modals
  *   - forms-validation-and-edge-inputs
+ *   - light-theme-contrast-and-rtl-new-loops
  *
  * Usage:
  *   npm run test:e2e
@@ -190,6 +191,7 @@ import { spec as dragdropAndFileErrorGuardsSpec } from './e2e/specs/dragdrop-and
 import { spec as subtitlesExtractAndManualA11ySpec } from './e2e/specs/subtitles-extract-and-manual-a11y.mjs';
 import { spec as settingsEngineTestsAndModalsSpec } from './e2e/specs/settings-engine-tests-and-modals.mjs';
 import { spec as formsValidationAndEdgeInputsSpec } from './e2e/specs/forms-validation-and-edge-inputs.mjs';
+import { spec as lightThemeContrastAndRtlNewLoopsSpec } from './e2e/specs/light-theme-contrast-and-rtl-new-loops.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -311,6 +313,7 @@ async function main() {
     subtitlesExtractAndManualA11ySpec,
     settingsEngineTestsAndModalsSpec,
     formsValidationAndEdgeInputsSpec,
+    lightThemeContrastAndRtlNewLoopsSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
