@@ -811,6 +811,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 24. Real .stdpack ZIP security guards (non-ZIP, missing manifest, bad schema/app, traversal, duplicate, bad SHA-256) & audiobook export guards
   await runPackageSecurityAndAudiobookExportGuardsE2e(cdp);
+
+  // 25. Real uncovered IPC command contracts & guards (updater, plugin manifest update, split-by-silence, whisper verify/align, dubbing/audiobook generation guards, cancel dictation)
+  await runUncoveredIpcContractsAndGuardsE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -4178,6 +4181,149 @@ async function runPackageSecurityAndAudiobookExportGuardsE2e(cdp) {
     }
     console.log(
       `PASS: Section 24 .stdpack ZIP security (non-ZIP, no manifest, bad schema/app, traversal, dup, bad SHA-256, missing file), .stdproj & audiobook export guards verified`
+    );
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runUncoveredIpcContractsAndGuardsE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-desktop-e2e-sec25-'));
+  try {
+    // Build a 2.5s mono 24kHz WAV: 0.5s tone + 1.5s silence + 0.5s tone
+    const sampleRate = 24000;
+    const totalSamples = Math.round(2.5 * sampleRate);
+    const dataSize = totalSamples * 2;
+    const buf = Buffer.alloc(44 + dataSize);
+    buf.write('RIFF', 0);
+    buf.writeUInt32LE(36 + dataSize, 4);
+    buf.write('WAVE', 8);
+    buf.write('fmt ', 12);
+    buf.writeUInt32LE(16, 16);
+    buf.writeUInt16LE(1, 20);
+    buf.writeUInt16LE(1, 22);
+    buf.writeUInt32LE(sampleRate, 24);
+    buf.writeUInt32LE(sampleRate * 2, 28);
+    buf.writeUInt16LE(2, 32);
+    buf.writeUInt16LE(16, 34);
+    buf.write('data', 36);
+    buf.writeUInt32LE(dataSize, 40);
+    for (let i = 0; i < totalSamples; i += 1) {
+      const t = i / sampleRate;
+      const sample = t < 0.5 || t >= 2.0 ? 0.35 * Math.sin(2 * Math.PI * 440 * t) : 0;
+      buf.writeInt16LE(Math.round(sample * 32767), 44 + i * 2);
+    }
+    const splitWav = path.join(tempDir, 'two_segments.wav');
+    fs.writeFileSync(splitWav, buf);
+    const missingAudio = path.join(tempDir, 'missing_audio.wav');
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const mustThrow = async (label, fn) => {
+          try {
+            await fn();
+            return { label, threw: false };
+          } catch (err) {
+            return { label, threw: true, msg: String(err).slice(0, 160) };
+          }
+        };
+        const inv = window.__TAURI_INTERNALS__.invoke;
+
+        // Safe idempotent cancel
+        await inv('cancel_dictation_session');
+
+        // Real FFmpeg split_dub_batch_audio_source on two-tone WAV with 1.5s silence gap
+        const splitPaths = await inv('split_dub_batch_audio_source', {
+          path: ${JSON.stringify(splitWav)},
+          minSilenceDuration: 0.6,
+        });
+
+        const rejects = await Promise.all([
+          mustThrow('install_app_update_no_pubkey', () => inv('install_app_update')),
+          mustThrow('update_manifest_file_url', () => inv('update_plugin_from_manifest', { manifestUri: 'file:///C:/Windows/win.ini' })),
+          mustThrow('update_manifest_empty', () => inv('update_plugin_from_manifest', { manifestUri: '' })),
+          mustThrow('update_manifest_js_scheme', () => inv('update_plugin_from_manifest', { manifestUri: 'javascript:alert(1)' })),
+          mustThrow('split_batch_missing', () => inv('split_dub_batch_audio_source', { path: ${JSON.stringify(missingAudio)}, minSilenceDuration: 0.5 })),
+          mustThrow('verify_whisper_missing', () => inv('verify_audio_with_whisper', {
+            request: {
+              audioPath: ${JSON.stringify(missingAudio)},
+              expectedText: 'hello',
+              modelPath: 'missing-model.bin',
+              language: 'en',
+              useGpu: false,
+            },
+          })),
+          mustThrow('align_audio_missing', () => inv('align_audio', {
+            request: {
+              audioPath: ${JSON.stringify(missingAudio)},
+              text: 'hello',
+              modelPath: 'missing-aligner.bin',
+              language: 'en',
+              useGpu: false,
+            },
+          })),
+          mustThrow('gen_book_seg_empty', () => inv('generate_audiobook_segment_audio', {
+            request: {
+              projectId: 'sec25-missing-proj',
+              chapterId: 'ch-1',
+              segment: { id: 'seg-1', text: '   ' },
+            },
+          })),
+          mustThrow('postprocess_missing_audio', () => inv('postprocess_generated_dub_audio', {
+            entry: {
+              index: 1,
+              start_time: '00:00:00,000',
+              end_time: '00:00:02,000',
+              start_ms: 0,
+              end_ms: 2000,
+              original_text: 'Hi',
+              translated_text: 'Cześć',
+              is_translated: true,
+              audio_file: ${JSON.stringify(missingAudio)},
+            },
+            trimAudioSilence: false,
+          })),
+          mustThrow('gen_dub_batch_empty', () => inv('generate_dubbing_audio_batch', {
+            request: {
+              entries: [],
+              settings: {},
+            },
+          })),
+          mustThrow('gen_dub_empty_text', () => inv('generate_dubbing_audio', {
+            request: {
+              entry: {
+                index: 1,
+                start_time: '00:00:00,000',
+                end_time: '00:00:02,000',
+                start_ms: 0,
+                end_ms: 2000,
+                original_text: '   ',
+                translated_text: '',
+                is_translated: false,
+              },
+              settings: {},
+            },
+          })),
+        ]);
+
+        return {
+          splitCount: Array.isArray(splitPaths) ? splitPaths.length : -1,
+          rejects,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    if (!res || res.splitCount < 2) {
+      throw new Error(`split_dub_batch_audio_source expected >= 2 segments, got ${JSON.stringify(res?.splitCount)}`);
+    }
+    for (const r of res.rejects || []) {
+      if (!r?.threw) {
+        throw new Error(`Expected Section 25 IPC rejection for ${r?.label}, but it succeeded!`);
+      }
+    }
+    console.log(
+      `PASS: Section 25 uncovered IPC contracts (cancel_dictation, split_by_silence=${res.splitCount} segs, updater/manifest/whisper/align/dub/book guards) verified`
     );
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
