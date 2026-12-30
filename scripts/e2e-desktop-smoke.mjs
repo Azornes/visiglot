@@ -832,6 +832,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 31. Real valid EPUB/DOCX/PDF imports (nested div heading & PDF ET-in-string fixes), corrupt/empty PDF guards, .m4b export & idle cancel
   await runAudiobookBinaryFormatsAndM4bE2e(cdp);
+
+  // 32. Real subtitle .progress.json lifecycle/atomic guards, dual-sub styling/char-wrap regressions, CSV quotes/newlines & overlapping/zero-duration cues
+  await runSubtitleProgressAndDualSubEdgesE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -5415,6 +5418,191 @@ async function runAudiobookBinaryFormatsAndM4bE2e(cdp) {
         )
         .catch(() => {});
     }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runSubtitleProgressAndDualSubEdgesE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-sec32-'));
+  try {
+    const srtPath = path.join(tempDir, 'film_zażółć.srt');
+    const progPath = path.join(tempDir, 'film_zażółć.progress.json');
+    const dualTopAss = path.join(tempDir, 'dual_top.ass');
+    const dualBottomAss = path.join(tempDir, 'dual_bottom.ass');
+    const csvOut = path.join(tempDir, 'edges.csv');
+    const roundtripSrt = path.join(tempDir, 'roundtrip_overlap.srt');
+
+    const srtContent = [
+      '1',
+      '00:00:01,000 --> 00:00:01,000',
+      'Zażółć gęślą',
+      '',
+      '2',
+      '00:00:02,000 --> 00:00:04,000',
+      '- Hello, "world"!',
+      'Second line مرحبا',
+      '',
+      '3',
+      '00:00:03,000 --> 00:00:05,000',
+      'Overlapping cue text',
+      '',
+    ].join('\n');
+    fs.writeFileSync(srtPath, srtContent, 'utf8');
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const inv = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+        const mustThrow = async (label, fn) => {
+          try {
+            await fn();
+            return { label, threw: false, msg: '' };
+          } catch (err) {
+            return { label, threw: true, msg: String(err) };
+          }
+        };
+
+        const beforeProg = await inv('check_progress', { filePath: ${JSON.stringify(srtPath)} });
+        const missingProgErr = await mustThrow('missing_progress', () =>
+          inv('load_progress', { filePath: ${JSON.stringify(srtPath)} })
+        );
+
+        const proj = await inv('load_subtitles', { filePath: ${JSON.stringify(srtPath)} });
+        const emptySourceProj = structuredClone(proj);
+        emptySourceProj.source_file = '';
+        const emptySrcErr = await mustThrow('empty_source_progress', () =>
+          inv('save_progress', { project: emptySourceProj })
+        );
+
+        proj.entries[0].translated_text = 'Zażółć gęślą';
+        proj.entries[0].is_translated = true;
+        proj.entries[1].translated_text = '- Witaj, "świecie"!\\nDruga linia';
+        proj.entries[1].is_translated = true;
+        proj.entries[2].translated_text = 'Nakładający się napis';
+        proj.entries[2].is_translated = true;
+
+        await inv('save_progress', { project: proj });
+        const afterProg = await inv('check_progress', { filePath: ${JSON.stringify(srtPath)} });
+        const loadedProg = await inv('load_progress', { filePath: ${JSON.stringify(srtPath)} });
+
+        // Export dual-sub ASS (top & bottom) with char limit 14 (Polish 12 chars = 17 UTF-8 bytes)
+        await inv('export_subtitles', {
+          params: {
+            output_path: ${JSON.stringify(dualTopAss)},
+            project: proj,
+            use_translated: true,
+            merge_dual: true,
+            secondary_on_top: true,
+            secondary_scale: 70,
+            secondary_alpha: 40,
+            line_char_limit: 14,
+          },
+        });
+        await inv('export_subtitles', {
+          params: {
+            output_path: ${JSON.stringify(dualBottomAss)},
+            project: proj,
+            use_translated: true,
+            merge_dual: true,
+            secondary_on_top: false,
+            secondary_scale: 75,
+            secondary_alpha: 20,
+            line_char_limit: 14,
+          },
+        });
+        await inv('export_subtitles', {
+          params: {
+            output_path: ${JSON.stringify(csvOut)},
+            project: proj,
+            use_translated: true,
+            merge_dual: false,
+            secondary_on_top: false,
+            secondary_scale: 80,
+            secondary_alpha: 0,
+            line_char_limit: 0,
+          },
+        });
+        await inv('export_subtitles', {
+          params: {
+            output_path: ${JSON.stringify(roundtripSrt)},
+            project: proj,
+            use_translated: true,
+            merge_dual: false,
+            secondary_on_top: false,
+            secondary_scale: 80,
+            secondary_alpha: 0,
+            line_char_limit: 0,
+          },
+        });
+        const reimported = await inv('load_subtitles', { filePath: ${JSON.stringify(roundtripSrt)} });
+        return {
+          beforeProg,
+          missingProgErr,
+          emptySrcErr,
+          afterProg,
+          loadedEntry0: loadedProg?.entries?.[0]?.translated_text,
+          reimportedCount: reimported?.entries?.length,
+          zeroDur: [reimported?.entries?.[0]?.start_ms, reimported?.entries?.[0]?.end_ms],
+          overlap: [reimported?.entries?.[1]?.start_ms, reimported?.entries?.[1]?.end_ms, reimported?.entries?.[2]?.start_ms, reimported?.entries?.[2]?.end_ms],
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    // Corrupt .progress.json must reject cleanly
+    fs.writeFileSync(progPath, '{truncated corrupt json', 'utf8');
+    const corruptProgErr = await cdp.evalValue(
+      `(async () => {
+        try {
+          await window.__TAURI_INTERNALS__.invoke('load_progress', { filePath: ${JSON.stringify(srtPath)} });
+          return { threw: false };
+        } catch (err) {
+          return { threw: true, msg: String(err) };
+        }
+      })()`,
+      { awaitPromise: true }
+    );
+
+    const topAss = fs.readFileSync(dualTopAss, 'utf8');
+    const botAss = fs.readFileSync(dualBottomAss, 'utf8');
+    const csvTxt = fs.readFileSync(csvOut, 'utf8');
+
+    if (
+      res.beforeProg !== false ||
+      !res.missingProgErr?.threw ||
+      !res.emptySrcErr?.threw ||
+      res.afterProg !== true ||
+      res.loadedEntry0 !== 'Zażółć gęślą' ||
+      !corruptProgErr?.threw
+    ) {
+      throw new Error(`Section 32 progress lifecycle failed: ${JSON.stringify({ res, corruptProgErr })}`);
+    }
+    if (
+      !topAss.includes('{\\fscx70\\fscy70\\alpha&H') ||
+      !topAss.includes('Zażółć gęślą\\N{\\fscx100\\fscy100\\alpha&H00&}Zażółć gęślą') ||
+      topAss.includes('\\N\r\n') ||
+      topAss.includes('\\N\n')
+    ) {
+      throw new Error(`Section 32 dual-sub top ASS regression failed:\n${topAss}`);
+    }
+    if (!botAss.includes('Zażółć gęślą\\N{\\fscx75\\fscy75\\alpha&H') || !botAss.includes('{\\fscx100\\fscy100\\alpha&H00&}')) {
+      throw new Error(`Section 32 dual-sub bottom ASS regression failed:\n${botAss}`);
+    }
+    if (!csvTxt.includes('"- Hello, ""world""!') || !csvTxt.includes('"- Witaj, ""świecie""!')) {
+      throw new Error(`Section 32 CSV RFC-4180 escaping failed:\n${csvTxt}`);
+    }
+    if (
+      res.reimportedCount !== 3 ||
+      res.zeroDur[0] !== 1000 ||
+      res.zeroDur[1] !== 1000 ||
+      res.overlap[0] !== 2000 ||
+      res.overlap[2] !== 3000
+    ) {
+      throw new Error(`Section 32 overlapping/zero-duration round-trip failed: ${JSON.stringify(res)}`);
+    }
+    console.log(
+      'PASS: Section 32 subtitle .progress.json atomic/empty/corrupt guards, dual-sub styling & Unicode char-wrap, CSV RFC-4180 & overlap/zero-dur cues verified'
+    );
+  } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }

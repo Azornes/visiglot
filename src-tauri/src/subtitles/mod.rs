@@ -102,10 +102,18 @@ impl SubtitleService {
     }
 
     pub fn save_progress(project: &SubtitleProject) -> Result<(), String> {
+        if project.source_file.trim().is_empty() {
+            return Err("Source subtitle path cannot be empty".to_string());
+        }
         let progress_path = Self::get_progress_path(&project.source_file);
         let json = serde_json::to_string_pretty(project)
             .map_err(|e| format!("Serialization error: {}", e))?;
-        fs::write(progress_path, json).map_err(|e| format!("Cannot save progress: {}", e))
+        let tmp_path = progress_path.with_extension("json.tmp");
+        fs::write(&tmp_path, json).map_err(|e| format!("Cannot save progress: {}", e))?;
+        fs::rename(&tmp_path, &progress_path).map_err(|e| {
+            let _ = fs::remove_file(&tmp_path);
+            format!("Cannot finalize progress file: {}", e)
+        })
     }
 
     pub fn load_progress(sub_path: &str) -> Result<SubtitleProject, String> {
