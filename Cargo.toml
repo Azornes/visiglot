@@ -2,6 +2,7 @@
 members = [
     "ocr_translator_sdk",
     "src-tauri",
+    "crates/visiglot-launcher",
     "crates/plugins/deepl_translator",
     "crates/plugins/custom_llm_translator",
     "crates/plugins/opus_mt_translator",

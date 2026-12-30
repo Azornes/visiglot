@@ -68,7 +68,7 @@ enigo = "0.6.1"
 xcap = "0.11.0"
 
 [target.'cfg(windows)'.dependencies]
-velopack = "1.2.161"
+velopack = { version = "1.2.161", features = ["public-utils"] }
 window-vibrancy = "0.9.0"
 webview2-com = "0.39.1"
 windows-core = "0.62"

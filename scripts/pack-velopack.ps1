@@ -6,6 +6,7 @@
 param(
   [string]$Version = '',
   [string]$ExePath = '',
+  [string]$LauncherExe = '',
   [string]$StageDir = 'publish-win',
   [string]$OutputDir = 'Releases',
   [string]$GitHubRepo = 'Azornes/visiglot',
@@ -39,6 +40,30 @@ if (-not $ExePath) {
 if (-not $ExePath -or -not (Test-Path $ExePath)) {
   throw "visiglot.exe not found (checked target/release and src-tauri/target/release)."
 }
+
+if (-not $LauncherExe) {
+  $launcherCandidates = @(
+    'target/release/visiglot-launcher.exe',
+    'src-tauri/target/release/visiglot-launcher.exe'
+  )
+  foreach ($cand in $launcherCandidates) {
+    if (Test-Path $cand) {
+      $LauncherExe = $cand
+      break
+    }
+  }
+}
+if (-not $LauncherExe -or -not (Test-Path $LauncherExe)) {
+  throw "visiglot-launcher.exe not found (build with: cargo build --release -p visiglot-launcher)."
+}
+$resolvedLauncher = (Resolve-Path -LiteralPath $LauncherExe).Path
+$signScript = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'vpk-sign.ps1')).Path
+
+function Format-TemplateArg([string]$Value) {
+  if ($Value -match '\s') { return "`"$Value`"" }
+  return $Value
+}
+$signTemplate = "powershell -NoProfile -ExecutionPolicy Bypass -File $(Format-TemplateArg $signScript) $(Format-TemplateArg $resolvedLauncher) {{file}}"
 
 if (Test-Path $StageDir) { Remove-Item -Recurse -Force $StageDir }
 New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
@@ -79,7 +104,9 @@ $packArgs = @(
   '--packTitle', 'Visiglot',
   '--packAuthors', 'Azornes',
   '-i', 'src-tauri/icons/icon.ico',
-  '--splashProgressColor', '#d97757'
+  '--splashProgressColor', '#d97757',
+  '--signParallel', '1',
+  '--signTemplate', $signTemplate
 )
 if (Test-Path 'src-tauri/assets/update-splash.png') {
   $packArgs += @('-s', 'src-tauri/assets/update-splash.png')
@@ -89,6 +116,29 @@ Write-Host "Packing Visiglot v$Version with Velopack..."
 & vpk @packArgs
 if ($LASTEXITCODE -ne 0) {
   throw "vpk pack failed with exit code $LASTEXITCODE."
+}
+
+$portableZip = Join-Path $OutputDir 'Visiglot-win-Portable.zip'
+if (Test-Path -LiteralPath $portableZip) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $portableZip).Path)
+  $tmp = [IO.Path]::GetTempFileName()
+  try {
+    $entry = $zip.Entries | Where-Object { $_.FullName -eq 'visiglot.exe' } | Select-Object -First 1
+    if (-not $entry) {
+      throw "$portableZip is missing root visiglot.exe."
+    }
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $tmp, $true)
+    $packedHash = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash
+    $launcherHash = (Get-FileHash -LiteralPath $resolvedLauncher -Algorithm SHA256).Hash
+    if ($packedHash -ne $launcherHash) {
+      throw "$portableZip root visiglot.exe does not match visiglot-launcher.exe (Velopack stub would ship)."
+    }
+    Write-Host "Verified $portableZip root visiglot.exe matches visiglot-launcher.exe ($launcherHash)."
+  } finally {
+    $zip.Dispose()
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
+  }
 }
 
 Get-ChildItem $OutputDir | Select-Object Name, Length | Format-Table -AutoSize

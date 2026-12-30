@@ -8278,6 +8278,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "visiglot-launcher"
+version = "3.1.4"
+dependencies = [
+ "embed-resource",
+ "windows 0.101.0",
+]
+
+[[package]]
 name = "voracious_radix_sort"
 version = "1.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

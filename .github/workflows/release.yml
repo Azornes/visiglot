@@ -71,6 +71,9 @@ jobs:
           VISIGLOT_UPDATER_ENDPOINT: ${{ secrets.VISIGLOT_UPDATER_ENDPOINT }}
         run: npm run tauri build -- --no-bundle
 
+      - name: Build Visiglot Velopack launcher (replaces Velopack stub)
+        run: cargo build --release --locked -p visiglot-launcher
+
       - name: Install Velopack CLI (vpk 1.2.161)
         run: dotnet tool install -g vpk --version 1.2.161
 
@@ -216,6 +219,7 @@ jobs:
           set -euo pipefail
           cargo build --release --workspace \
             --exclude visiglot \
+            --exclude visiglot-launcher \
             --exclude ocr_translator_sdk \
             --exclude windows_ocr \
             --exclude text_hooker \

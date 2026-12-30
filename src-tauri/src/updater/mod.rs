@@ -18,6 +18,7 @@ use crate::config::SettingsManager;
 use crate::{cli, portable, speech};
 
 pub const REPO_URL: &str = "https://github.com/Azornes/visiglot";
+pub const PACK_ID: &str = "Visiglot";
 pub const DEFAULT_FALLBACK_ENDPOINT: &str =
     "https://github.com/Azornes/visiglot/releases/latest/download/latest.json";
 pub const UPDATE_EVENT_NAME: &str = "app-update-state";
@@ -164,13 +165,11 @@ fn state_cell() -> &'static Mutex<AppUpdateState> {
         let startup_channel = choices.update_channel.clone();
         let startup_dismissed = choices.dismissed_update_version.clone();
         #[cfg(windows)]
-        let accept_pre = channel_accepts_prerelease(&startup_channel, &current_version);
-        #[cfg(windows)]
         let (engine, installed, is_portable, phase, pending_ver) = {
-            match make_velopack_manager(accept_pre) {
+            match make_velopack_manager(&startup_channel) {
                 Some(um) => {
                     let portable_flag = um.get_is_portable() || portable::is_portable();
-                    if let Some(pending) = um.get_update_pending_restart() {
+                    if let Some(pending) = waiting_update(&um, &startup_channel, &current_version) {
                         log::info!("[Updater] Pending Velopack update found: {}", pending.Version);
                         (
                             "velopack".to_string(),
@@ -301,6 +300,220 @@ pub fn channel_accepts_prerelease(channel: &str, current_version: &str) -> bool 
     channel.trim().eq_ignore_ascii_case("beta") || is_prerelease(current_version)
 }
 
+/// Returns `true` when `candidate_version` is allowed on `channel` for a build at `current_version`.
+pub fn channel_accepts_version(
+    channel: &str,
+    current_version: &str,
+    candidate_version: &str,
+) -> bool {
+    channel_accepts_prerelease(channel, current_version) || !is_prerelease(candidate_version)
+}
+
+/// Validates a GitHub release tag (`vMAJOR.MINOR.PATCH[-pre][+build]`) per SemVer 2.0.0.
+pub fn parse_release_version(tag: &str) -> Option<&str> {
+    let ver = tag.strip_prefix('v')?;
+    let (without_build, build) = match ver.split_once('+') {
+        Some((s, b)) => (s, Some(b)),
+        None => (ver, None),
+    };
+    let (core, pre) = match without_build.split_once('-') {
+        Some((s, p)) => (s, Some(p)),
+        None => (without_build, None),
+    };
+    let mut core_it = core.split('.');
+    let major = core_it.next()?;
+    let minor = core_it.next()?;
+    let patch = core_it.next()?;
+    if core_it.next().is_some() {
+        return None;
+    }
+    let is_valid_core_num = |s: &str| {
+        !s.is_empty()
+            && s.bytes().all(|b| b.is_ascii_digit())
+            && (s.len() == 1 || !s.starts_with('0'))
+    };
+    if !is_valid_core_num(major) || !is_valid_core_num(minor) || !is_valid_core_num(patch) {
+        return None;
+    }
+    let valid_ids = |part: &str, prerelease: bool| {
+        !part.is_empty()
+            && part.split('.').all(|id| {
+                let leading_zero = id.len() > 1
+                    && id.starts_with('0')
+                    && id.bytes().all(|b| b.is_ascii_digit());
+                !id.is_empty()
+                    && !(prerelease && leading_zero)
+                    && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            })
+    };
+    if pre.is_some_and(|p| !valid_ids(p, true)) || build.is_some_and(|b| !valid_ids(b, false)) {
+        return None;
+    }
+    Some(ver)
+}
+
+/// Extracts valid release tags from a GitHub `releases.atom` feed.
+/// Inspects only each `<entry>` header before `<content>` so links inside release notes are ignored.
+pub fn atom_release_tags<'a>(repo: &str, atom: &'a str) -> Vec<&'a str> {
+    let prefix = format!("{}/releases/tag/", repo.trim_end_matches('/'));
+    let mut tags = Vec::new();
+    for entry in atom.split("<entry>").skip(1) {
+        let Some((entry, _)) = entry.split_once("</entry>") else {
+            continue;
+        };
+        let header = entry.split("<content").next().unwrap_or_default();
+        for link in header.split("<link ").skip(1) {
+            let Some((link, _)) = link.split_once('>') else {
+                continue;
+            };
+            let Some((_, href)) = link.split_once("href=") else {
+                continue;
+            };
+            let Some(quote @ ('"' | '\'')) = href.chars().next() else {
+                continue;
+            };
+            let Some((url, _)) = href[1..].split_once(quote) else {
+                continue;
+            };
+            if let Some(tag) = url
+                .strip_prefix(&prefix)
+                .filter(|t| parse_release_version(t).is_some())
+            {
+                if !tags.contains(&tag) {
+                    tags.push(tag);
+                }
+                break;
+            }
+        }
+    }
+    tags
+}
+
+/// Returns `true` for a safe single-segment `.nupkg` filename matching the release tag and pack ID.
+pub fn is_valid_nupkg_asset(tag: &str, version: &str, package_id: &str, file_name: &str) -> bool {
+    tag.strip_prefix('v') == Some(version)
+        && package_id.eq_ignore_ascii_case(PACK_ID)
+        && file_name.ends_with(".nupkg")
+        && !file_name.contains(['/', '\\', ':'])
+        && !file_name.contains("..")
+}
+
+/// Chooses release tags from GitHub REST API JSON, falling back to the public `releases.atom`
+/// feed when the API is rate-limited or returns an empty list (e.g. shared NAT IPs).
+pub fn select_release_tags(
+    repo: &str,
+    accept_prerelease: bool,
+    api_result: Result<Vec<serde_json::Value>, String>,
+    read_atom: impl FnOnce(&str) -> Result<String, String>,
+) -> Result<Vec<String>, String> {
+    let raw_tags = match api_result {
+        Ok(list) if !list.is_empty() => {
+            let mut tags = Vec::new();
+            for item in list {
+                if item["draft"] == true {
+                    continue;
+                }
+                if !accept_prerelease && item["prerelease"] == true {
+                    continue;
+                }
+                let tag = item["tag_name"]
+                    .as_str()
+                    .ok_or_else(|| "Unreadable GitHub release feed (missing tag_name).".to_string())?;
+                tags.push(tag.to_string());
+            }
+            tags
+        }
+        Err(err) if !is_rate_limit_error(&err) => return Err(err),
+        api_outcome => {
+            let limit_err = api_outcome.err();
+            let atom_url = format!("{}/releases.atom", repo.trim_end_matches('/'));
+            log::info!(
+                "[Updater] GitHub API {}. Falling back to {atom_url}",
+                if limit_err.is_some() {
+                    "rate limited"
+                } else {
+                    "returned no releases"
+                }
+            );
+            let atom = match read_atom(&atom_url) {
+                Ok(text) => text,
+                Err(atom_err) => {
+                    log::warn!("[Updater] Failed to read {atom_url}: {atom_err}");
+                    return Err(limit_err
+                        .unwrap_or_else(|| "Could not read GitHub releases feed.".to_string()));
+                }
+            };
+            let tags = atom_release_tags(repo, &atom);
+            if tags.is_empty() {
+                return Err(limit_err
+                    .unwrap_or_else(|| "Could not read GitHub releases feed.".to_string()));
+            }
+            tags.into_iter().map(str::to_string).collect()
+        }
+    };
+
+    let accepted = raw_tags
+        .into_iter()
+        .filter(|tag| {
+            let Some(version) = parse_release_version(tag) else {
+                return false;
+            };
+            accept_prerelease || !is_prerelease(version)
+        })
+        .collect();
+    Ok(accepted)
+}
+
+/// Fetches the newest matching release manifest first so a broken newest manifest surfaces as an
+/// error instead of looking "up to date". Missing intermediate manifests only disable deltas.
+pub fn select_release_assets<A>(
+    repo: &str,
+    channel: &str,
+    current_version: &str,
+    mut tags: Vec<String>,
+    fetch_manifest: impl Fn(&str) -> Result<Vec<A>, String>,
+    is_full: impl Fn(&A) -> bool,
+    is_delta: impl Fn(&A) -> bool,
+) -> Result<Vec<A>, String> {
+    tags.retain(|t| is_version_newer(t, current_version));
+    let Some(latest) = tags
+        .iter()
+        .reduce(|a, b| if is_version_newer(b, a) { b } else { a })
+        .cloned()
+    else {
+        return Ok(Vec::new());
+    };
+
+    let base = repo.trim_end_matches('/');
+    let manifest_url = |tag: &str| format!("{base}/releases/download/{tag}/releases.{channel}.json");
+
+    let mut assets = fetch_manifest(&manifest_url(&latest)).map_err(|e| {
+        log::warn!("[Updater] Cannot read manifest for {latest} ({channel}): {e}");
+        format!("Could not read release manifest for {latest}: {e}")
+    })?;
+    if !assets.iter().any(&is_full) {
+        return Err(format!(
+            "Release manifest for {latest} ({channel}) contains no Full package."
+        ));
+    }
+
+    if assets.iter().any(&is_delta) {
+        for tag in tags.iter().filter(|t| **t != latest) {
+            match fetch_manifest(&manifest_url(tag)) {
+                Ok(more) => assets.extend(more),
+                Err(e) => {
+                    log::info!(
+                        "[Updater] Missing {tag} in delta chain; falling back to full package: {e}"
+                    );
+                    assets.retain(&is_full);
+                    break;
+                }
+            }
+        }
+    }
+    Ok(assets)
+}
+
 /// Chooses delta packages only when their combined download size is strictly smaller than the full package.
 pub fn deltas_are_the_smaller_download(deltas: &[u64], full: u64) -> bool {
     if full == 0 || deltas.is_empty() {
@@ -403,11 +616,14 @@ pub fn is_version_newer(candidate: &str, current: &str) -> bool {
 /// Decides whether startup may auto-apply a waiting Velopack update.
 ///
 /// Never auto-apply during headless CLI calls, STT worker launches, minimized autostart,
-/// splash window launches, or when the user explicitly clicked "Later" for the exact waiting version.
+/// splash window launches, when the user explicitly clicked "Later" for the exact waiting version,
+/// or when the waiting package on disk does not match the active update channel.
 pub fn should_auto_apply_at_start(
     args: &[String],
     pending_version: Option<&str>,
     dismissed_version: Option<&str>,
+    channel: &str,
+    current_version: &str,
 ) -> bool {
     if splash::is_splash_process(args)
         || cli::is_headless_request(args)
@@ -417,12 +633,15 @@ pub fn should_auto_apply_at_start(
     {
         return false;
     }
-    if let (Some(pending), Some(dismissed)) = (
-        pending_version.map(str::trim).filter(|s| !s.is_empty()),
-        dismissed_version.map(str::trim).filter(|s| !s.is_empty()),
-    ) && pending == dismissed
-    {
-        return false;
+    if let Some(pending) = pending_version.map(str::trim).filter(|s| !s.is_empty()) {
+        if !channel_accepts_version(channel, current_version, pending) {
+            return false;
+        }
+        if let Some(dismissed) = dismissed_version.map(str::trim).filter(|s| !s.is_empty())
+            && pending == dismissed
+        {
+            return false;
+        }
     }
     true
 }
@@ -537,9 +756,120 @@ fn resolve_fallback_endpoint() -> String {
 }
 
 #[cfg(windows)]
-fn make_velopack_manager(prerelease: bool) -> Option<velopack::UpdateManager> {
-    let source = velopack::sources::GithubSource::new(REPO_URL, None, prerelease);
-    velopack::UpdateManager::new(source, None, None).ok()
+struct ChannelSource {
+    accept_prerelease: bool,
+}
+
+#[cfg(windows)]
+impl ChannelSource {
+    fn fetch_api_releases() -> Result<Vec<serde_json::Value>, String> {
+        let api_url = format!(
+            "https://api.github.com/repos/{}/releases?per_page=10&page=1",
+            REPO_URL
+                .trim_end_matches('/')
+                .strip_prefix("https://github.com/")
+                .unwrap_or("Azornes/visiglot")
+        );
+        let options = velopack::HttpOptions {
+            Headers: vec![velopack::HttpHeader {
+                Name: "Accept".to_string(),
+                Value: "application/vnd.github.v3+json".to_string(),
+            }],
+            TimeoutMilliseconds: CHECK_TIMEOUT.as_millis() as u64,
+        };
+        let body = velopack::download::download_url_as_string(&api_url, Some(&options))
+            .map_err(|e| e.to_string())?;
+        serde_json::from_str::<Vec<serde_json::Value>>(&body).map_err(|e| e.to_string())
+    }
+
+    fn read_public(url: &str) -> Result<String, String> {
+        let options = velopack::HttpOptions {
+            Headers: vec![],
+            TimeoutMilliseconds: CHECK_TIMEOUT.as_millis() as u64,
+        };
+        velopack::download::download_url_as_string(url, Some(&options)).map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(windows)]
+impl velopack::sources::UpdateSource for ChannelSource {
+    fn get_release_feed(
+        &self,
+        channel: &str,
+        app: &velopack::bundle::Manifest,
+        _staged_user_id: &str,
+    ) -> Result<velopack::VelopackAssetFeed, velopack::Error> {
+        let tags = select_release_tags(
+            REPO_URL,
+            self.accept_prerelease,
+            Self::fetch_api_releases(),
+            Self::read_public,
+        )
+        .map_err(velopack::Error::Other)?;
+
+        let current_ver = app.version.to_string();
+        let assets = select_release_assets(
+            REPO_URL,
+            channel,
+            &current_ver,
+            tags,
+            |url| {
+                let tag = url
+                    .rsplit('/')
+                    .nth(1)
+                    .unwrap_or_default();
+                let json = Self::read_public(url)?;
+                let mut feed: velopack::VelopackAssetFeed =
+                    serde_json::from_str(&json).map_err(|e| e.to_string())?;
+                feed.Assets
+                    .retain(|a| is_valid_nupkg_asset(tag, &a.Version, &a.PackageId, &a.FileName));
+                Ok(feed.Assets)
+            },
+            |a| a.Type.eq_ignore_ascii_case("Full"),
+            |a| a.Type.eq_ignore_ascii_case("Delta"),
+        )
+        .map_err(velopack::Error::Other)?;
+
+        Ok(velopack::VelopackAssetFeed { Assets: assets })
+    }
+
+    fn download_release_entry(
+        &self,
+        asset: &velopack::VelopackAsset,
+        local_file: &std::path::Path,
+        progress_sender: Option<std::sync::mpsc::Sender<i16>>,
+    ) -> Result<(), velopack::Error> {
+        let tag = format!("v{}", asset.Version);
+        if !is_valid_nupkg_asset(&tag, &asset.Version, &asset.PackageId, &asset.FileName) {
+            return Err(velopack::Error::Other(format!(
+                "Refusing to download invalid update asset '{}'",
+                asset.FileName
+            )));
+        }
+        let url = format!("{REPO_URL}/releases/download/{tag}/{}", asset.FileName);
+        velopack::download::download_url_to_file(&url, local_file, None, |pct| {
+            if let Some(tx) = &progress_sender {
+                let _ = tx.send(pct);
+            }
+        })
+    }
+}
+
+#[cfg(windows)]
+fn make_velopack_manager(channel: &str) -> Option<velopack::UpdateManager> {
+    let accept_prerelease = channel_accepts_prerelease(channel, env!("CARGO_PKG_VERSION"));
+    velopack::UpdateManager::new(ChannelSource { accept_prerelease }, None, None).ok()
+}
+
+/// Returns the downloaded update waiting on disk only if it belongs to `channel`.
+#[cfg(windows)]
+fn waiting_update(
+    um: &velopack::UpdateManager,
+    channel: &str,
+    current_version: &str,
+) -> Option<velopack::VelopackAsset> {
+    um.get_update_pending_restart()
+        .filter(|asset| channel_accepts_version(channel, current_version, &asset.Version))
 }
 
 /// Runs Velopack install/update/uninstall hooks as early as possible in `main()`.
@@ -552,17 +882,17 @@ pub fn startup_hooks() {
             return;
         }
         portable::init();
+        let current_version = env!("CARGO_PKG_VERSION");
         let choices = read_startup_choices();
-        let pending_ver = make_velopack_manager(channel_accepts_prerelease(
-            &choices.update_channel,
-            env!("CARGO_PKG_VERSION"),
-        ))
-        .and_then(|um| um.get_update_pending_restart().map(|a| a.Version));
+        let pending_ver = make_velopack_manager(&choices.update_channel)
+            .and_then(|um| um.get_update_pending_restart().map(|a| a.Version));
 
         let auto_apply = should_auto_apply_at_start(
             &args,
             pending_ver.as_deref(),
             choices.dismissed_update_version.as_deref(),
+            &choices.update_channel,
+            current_version,
         );
         velopack::VelopackApp::build()
             .set_auto_apply_on_startup(auto_apply)
@@ -756,8 +1086,8 @@ fn check_velopack_sync(
     dismissed: Option<&str>,
 ) -> Option<AppUpdateState> {
     invalidate_cached_info_for_channel(channel);
-    let prerelease = channel_accepts_prerelease(channel, env!("CARGO_PKG_VERSION"));
-    let um = make_velopack_manager(prerelease)?;
+    let current_version = env!("CARGO_PKG_VERSION");
+    let um = make_velopack_manager(channel)?;
 
     if let Some(remaining) = rate_limit_remaining(
         *RATE_LIMITED_AT
@@ -781,7 +1111,7 @@ fn check_velopack_sync(
         return Some(get_state());
     }
 
-    let pending_asset = um.get_update_pending_restart();
+    let pending_asset = waiting_update(&um, channel, current_version);
     if !quiet {
         update_state(app, |st| {
             st.engine = "velopack".to_string();
@@ -953,12 +1283,7 @@ pub async fn check_app_update(
         read_settings_snapshot(settings_manager);
 
     #[cfg(windows)]
-    if make_velopack_manager(channel_accepts_prerelease(
-        &channel,
-        env!("CARGO_PKG_VERSION"),
-    ))
-    .is_some()
-    {
+    if make_velopack_manager(&channel).is_some() {
         // Manual check re-surfaces previously dismissed updates when requested explicitly.
         if !dismissed.is_none()
             && let Some(sm) = settings_manager
@@ -1061,8 +1386,7 @@ pub async fn download_app_update(
     #[cfg(windows)]
     {
         invalidate_cached_info_for_channel(&channel);
-        let prerelease = channel_accepts_prerelease(&channel, env!("CARGO_PKG_VERSION"));
-        if let Some(um) = make_velopack_manager(prerelease) {
+        if let Some(um) = make_velopack_manager(&channel) {
             let app_clone = app.clone();
             let st = tokio::task::spawn_blocking(move || {
                 let norm = normalize_channel(&channel);
@@ -1099,9 +1423,9 @@ pub fn restart_to_apply_update(
     {
         let (_offline, _auto_check, _auto_dl, channel, _dismissed) =
             read_settings_snapshot(settings_manager);
+        let current_version = env!("CARGO_PKG_VERSION");
         invalidate_cached_info_for_channel(&channel);
-        let prerelease = channel_accepts_prerelease(&channel, env!("CARGO_PKG_VERSION"));
-        let Some(um) = make_velopack_manager(prerelease) else {
+        let Some(um) = make_velopack_manager(&channel) else {
             return Err("This Visiglot copy was not installed with the Velopack installer.".to_string());
         };
         let norm = normalize_channel(&channel);
@@ -1110,8 +1434,10 @@ pub fn restart_to_apply_update(
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
             .filter(|c| c.channel == norm)
-            .map(|c| c.info.TargetFullRelease);
-        let Some(asset) = cached_asset.or_else(|| um.get_update_pending_restart()) else {
+            .map(|c| c.info.TargetFullRelease)
+            .filter(|a| channel_accepts_version(&channel, current_version, &a.Version));
+        let Some(asset) = cached_asset.or_else(|| waiting_update(&um, &channel, current_version))
+        else {
             return Ok(false);
         };
 
@@ -1155,10 +1481,15 @@ pub async fn install_app_update(
     {
         let (_offline, _auto_check, _auto_dl, channel, _dismissed) =
             read_settings_snapshot(settings_manager);
-        let prerelease = channel_accepts_prerelease(&channel, env!("CARGO_PKG_VERSION"));
-        if make_velopack_manager(prerelease).is_some() {
+        let current_version = env!("CARGO_PKG_VERSION");
+        if make_velopack_manager(&channel).is_some() {
             let current = get_state();
-            if current.phase != UpdatePhase::Ready {
+            let ready_matches_channel = current.phase == UpdatePhase::Ready
+                && current
+                    .latest_version
+                    .as_deref()
+                    .is_some_and(|v| channel_accepts_version(&channel, current_version, v));
+            if !ready_matches_channel {
                 let st = download_app_update(app, settings_manager).await?;
                 if st.phase != UpdatePhase::Ready {
                     return Ok(false);
@@ -1312,31 +1643,238 @@ mod tests {
     #[test]
     fn auto_apply_guard_respects_flags_and_dismissed_version() {
         let normal = vec!["visiglot.exe".to_string()];
-        assert!(should_auto_apply_at_start(&normal, Some("3.2.0"), None));
+        assert!(should_auto_apply_at_start(
+            &normal,
+            Some("3.2.0"),
+            None,
+            "stable",
+            "3.1.4"
+        ));
         assert!(!should_auto_apply_at_start(
             &normal,
             Some("3.2.0"),
-            Some("3.2.0")
+            Some("3.2.0"),
+            "stable",
+            "3.1.4"
         ));
         assert!(should_auto_apply_at_start(
             &normal,
             Some("3.2.1"),
-            Some("3.2.0")
+            Some("3.2.0"),
+            "stable",
+            "3.1.4"
+        ));
+        // Off-channel prerelease waiting on disk must not auto-apply after switching to stable.
+        assert!(!should_auto_apply_at_start(
+            &normal,
+            Some("3.2.0-beta.1"),
+            None,
+            "stable",
+            "3.1.4"
+        ));
+        assert!(should_auto_apply_at_start(
+            &normal,
+            Some("3.2.0-beta.1"),
+            None,
+            "beta",
+            "3.1.4"
+        ));
+        assert!(should_auto_apply_at_start(
+            &normal,
+            Some("3.2.0-beta.2"),
+            None,
+            "stable",
+            "3.2.0-beta.1"
         ));
         assert!(!should_auto_apply_at_start(
             &["visiglot.exe".into(), "--minimized".into()],
             Some("3.2.0"),
-            None
+            None,
+            "stable",
+            "3.1.4"
         ));
         assert!(!should_auto_apply_at_start(
             &["visiglot.exe".into(), "--list-models".into()],
             Some("3.2.0"),
-            None
+            None,
+            "stable",
+            "3.1.4"
         ));
         assert!(!should_auto_apply_at_start(
             &["visiglot.exe".into(), splash::ARG.into()],
             Some("3.2.0"),
-            None
+            None,
+            "stable",
+            "3.1.4"
+        ));
+    }
+
+    #[test]
+    fn parses_release_tags_and_atom_feed_ignoring_notes_links() {
+        assert_eq!(parse_release_version("v3.2.0"), Some("3.2.0"));
+        assert_eq!(parse_release_version("v3.2.0-beta.1"), Some("3.2.0-beta.1"));
+        assert_eq!(parse_release_version("v3.2.0+build.5"), Some("3.2.0+build.5"));
+        assert_eq!(parse_release_version("3.2.0"), None);
+        assert_eq!(parse_release_version("v03.2.0"), None);
+        assert_eq!(parse_release_version("v3.2.0-beta.01"), None);
+        assert_eq!(parse_release_version("models-v1"), None);
+
+        let atom = r#"
+        <feed>
+          <entry>
+            <link rel="alternate" href="https://github.com/Azornes/visiglot/releases/tag/v3.2.0-beta.1"/>
+            <content type="html"><a href="https://github.com/Azornes/visiglot/releases/tag/v9.9.9">note</a></content>
+          </entry>
+          <entry>
+            <link rel="alternate" href='https://github.com/Azornes/visiglot/releases/tag/v3.1.5'/>
+          </entry>
+          <entry>
+            <link rel="alternate" href="https://github.com/Azornes/visiglot/releases/tag/not-a-version"/>
+          </entry>
+        </feed>"#;
+        assert_eq!(
+            atom_release_tags("https://github.com/Azornes/visiglot", atom),
+            vec!["v3.2.0-beta.1", "v3.1.5"]
+        );
+    }
+
+    #[test]
+    fn select_release_tags_falls_back_to_atom_on_rate_limit() {
+        let atom = r#"
+        <feed>
+          <entry>
+            <link rel="alternate" href="https://github.com/Azornes/visiglot/releases/tag/v3.2.0-beta.1"/>
+          </entry>
+          <entry>
+            <link rel="alternate" href="https://github.com/Azornes/visiglot/releases/tag/v3.1.5"/>
+          </entry>
+        </feed>"#;
+
+        let stable = select_release_tags(
+            REPO_URL,
+            false,
+            Err("HTTP 403 rate limit exceeded".to_string()),
+            |_| Ok(atom.to_string()),
+        )
+        .unwrap();
+        assert_eq!(stable, vec!["v3.1.5"]);
+
+        let beta = select_release_tags(
+            REPO_URL,
+            true,
+            Err("HTTP 429 Too Many Requests".to_string()),
+            |_| Ok(atom.to_string()),
+        )
+        .unwrap();
+        assert_eq!(beta, vec!["v3.2.0-beta.1", "v3.1.5"]);
+
+        // Non-rate-limit errors must not mask failure with an Atom fetch.
+        let mut atom_called = false;
+        let err = select_release_tags(
+            REPO_URL,
+            false,
+            Err("DNS lookup failed".to_string()),
+            |_| {
+                atom_called = true;
+                Ok(atom.to_string())
+            },
+        );
+        assert!(err.is_err());
+        assert!(!atom_called);
+
+        // API empty list falls back to Atom too.
+        let from_empty =
+            select_release_tags(REPO_URL, false, Ok(Vec::new()), |_| Ok(atom.to_string()))
+                .unwrap();
+        assert_eq!(from_empty, vec!["v3.1.5"]);
+
+        // If Atom also fails, return the original rate-limit error.
+        let both_fail = select_release_tags(
+            REPO_URL,
+            false,
+            Err("HTTP 403 rate limit exceeded".to_string()),
+            |_| Err("timeout".to_string()),
+        )
+        .unwrap_err();
+        assert!(both_fail.contains("403"));
+    }
+
+    #[test]
+    fn select_release_assets_checks_newest_and_drops_broken_deltas() {
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        struct FakeAsset {
+            tag: String,
+            kind: &'static str,
+        }
+
+        let assets = select_release_assets(
+            REPO_URL,
+            "win",
+            "3.1.4",
+            vec!["v3.1.5".into(), "v3.2.0".into(), "v3.1.3".into()],
+            |url| {
+                if url.contains("/v3.2.0/") {
+                    Ok(vec![
+                        FakeAsset {
+                            tag: "v3.2.0".into(),
+                            kind: "Full",
+                        },
+                        FakeAsset {
+                            tag: "v3.2.0".into(),
+                            kind: "Delta",
+                        },
+                    ])
+                } else {
+                    Err("missing intermediate release".into())
+                }
+            },
+            |a| a.kind == "Full",
+            |a| a.kind == "Delta",
+        )
+        .unwrap();
+        assert_eq!(
+            assets,
+            vec![FakeAsset {
+                tag: "v3.2.0".into(),
+                kind: "Full",
+            }]
+        );
+
+        let err = select_release_assets::<FakeAsset>(
+            REPO_URL,
+            "win",
+            "3.1.4",
+            vec!["v3.2.0".into()],
+            |_| Err("corrupt json".into()),
+            |a| a.kind == "Full",
+            |a| a.kind == "Delta",
+        )
+        .unwrap_err();
+        assert!(err.contains("v3.2.0"));
+
+        assert!(is_valid_nupkg_asset(
+            "v3.2.0",
+            "3.2.0",
+            "Visiglot",
+            "Visiglot-3.2.0-full.nupkg"
+        ));
+        assert!(!is_valid_nupkg_asset(
+            "v3.2.0",
+            "3.2.0",
+            "OtherApp",
+            "OtherApp-3.2.0-full.nupkg"
+        ));
+        assert!(!is_valid_nupkg_asset(
+            "v3.2.0",
+            "3.2.0",
+            "Visiglot",
+            "../evil.nupkg"
+        ));
+        assert!(!is_valid_nupkg_asset(
+            "v3.2.0",
+            "3.1.9",
+            "Visiglot",
+            "Visiglot-3.1.9-full.nupkg"
         ));
     }
 
