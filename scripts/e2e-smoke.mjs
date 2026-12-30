@@ -93,6 +93,7 @@
  *   - settings-engine-tests-and-modals
  *   - forms-validation-and-edge-inputs
  *   - light-theme-contrast-and-rtl-new-loops
+ *   - keyboard-a11y-and-cross-tab-workflows
  *
  * Usage:
  *   npm run test:e2e
@@ -192,6 +193,7 @@ import { spec as subtitlesExtractAndManualA11ySpec } from './e2e/specs/subtitles
 import { spec as settingsEngineTestsAndModalsSpec } from './e2e/specs/settings-engine-tests-and-modals.mjs';
 import { spec as formsValidationAndEdgeInputsSpec } from './e2e/specs/forms-validation-and-edge-inputs.mjs';
 import { spec as lightThemeContrastAndRtlNewLoopsSpec } from './e2e/specs/light-theme-contrast-and-rtl-new-loops.mjs';
+import { spec as keyboardA11yAndCrossTabWorkflowsSpec } from './e2e/specs/keyboard-a11y-and-cross-tab-workflows.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -314,6 +316,7 @@ async function main() {
     settingsEngineTestsAndModalsSpec,
     formsValidationAndEdgeInputsSpec,
     lightThemeContrastAndRtlNewLoopsSpec,
+    keyboardA11yAndCrossTabWorkflowsSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
