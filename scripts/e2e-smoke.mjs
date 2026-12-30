@@ -65,6 +65,7 @@
  *   - plugins-dropzone-filter-and-interactive-test
  *   - pronunciation-lexicon-and-audiobook-player
  *   - model-center-cache-inventory-and-runtime
+ *   - ocr-engine-pool-and-modes
  *
  * Usage:
  *   npm run test:e2e
@@ -136,6 +137,7 @@ import { spec as dubbingTimingQaAndVideoExtractSpec } from './e2e/specs/dubbing-
 import { spec as pluginsDropzoneFilterAndInteractiveTestSpec } from './e2e/specs/plugins-dropzone-filter-and-interactive-test.mjs';
 import { spec as pronunciationLexiconAndAudiobookPlayerSpec } from './e2e/specs/pronunciation-lexicon-and-audiobook-player.mjs';
 import { spec as modelCenterCacheInventoryAndRuntimeSpec } from './e2e/specs/model-center-cache-inventory-and-runtime.mjs';
+import { spec as ocrEnginePoolAndModesSpec } from './e2e/specs/ocr-engine-pool-and-modes.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -230,6 +232,7 @@ async function main() {
     pluginsDropzoneFilterAndInteractiveTestSpec,
     pronunciationLexiconAndAudiobookPlayerSpec,
     modelCenterCacheInventoryAndRuntimeSpec,
+    ocrEnginePoolAndModesSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

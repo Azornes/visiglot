@@ -43,6 +43,7 @@ export const EngineModeHeaderControls: React.FC<EngineModeHeaderControlsProps> =
   <div className="flex items-center gap-1.5">
     <button
       type="button"
+      aria-pressed={hideUnready}
       onClick={onToggleHideUnready}
       className={`px-1.5 py-0.5 rounded text-[11px] font-medium border flex items-center gap-1 transition-all cursor-pointer ${
         hideUnready
@@ -64,6 +65,7 @@ export const EngineModeHeaderControls: React.FC<EngineModeHeaderControlsProps> =
       <button
         type="button"
         data-testid={singleTestId}
+        aria-pressed={!isMulti}
         onClick={() => onSetMulti(false)}
         className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
           !isMulti
@@ -77,6 +79,7 @@ export const EngineModeHeaderControls: React.FC<EngineModeHeaderControlsProps> =
       <button
         type="button"
         data-testid={multiTestId}
+        aria-pressed={isMulti}
         onClick={() => onSetMulti(true)}
         className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
           isMulti
@@ -110,7 +113,7 @@ export const SelectedEnginePills: React.FC<SelectedEnginePillsProps> = ({
   if (items.length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-1 mt-1.5">
-      <span className="text-[10px] text-[var(--fg-dim)] font-medium mr-0.5">{activeListLabel}</span>
+      <span className="text-[10px] text-[var(--fg-dim)] font-medium me-0.5">{activeListLabel}</span>
       {items.map((item) => (
         <span
           key={item.id}
@@ -125,8 +128,9 @@ export const SelectedEnginePills: React.FC<SelectedEnginePillsProps> = ({
                 e.stopPropagation();
                 onRemove(item.id);
               }}
-              className="text-[var(--fg-dim)] hover:text-red-400 cursor-pointer ml-0.5 text-xs leading-none font-bold"
+              className="text-[var(--fg-dim)] hover:text-red-400 cursor-pointer ms-0.5 text-xs leading-none font-bold"
               title={removeTitle}
+              aria-label={removeTitle}
             >
               ×
             </button>

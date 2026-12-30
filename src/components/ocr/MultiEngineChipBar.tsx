@@ -30,7 +30,7 @@ export const MultiEngineChipBar: React.FC<MultiEngineChipBarProps> = ({
     data-testid={testId}
     className="px-3 py-1.5 bg-[var(--bg-card)] border-b border-[var(--border)] flex flex-wrap items-center gap-1 text-[11px]"
   >
-    <span className="text-[var(--fg-dim)] font-medium mr-1 flex items-center gap-1">
+    <span className="text-[var(--fg-dim)] font-medium me-1 flex items-center gap-1">
       <Layers size={11} color="var(--accent)" /> {label}
     </span>
     {items.map((item) => {
