@@ -691,6 +691,7 @@ export const ManualInputDialog = ({
               onClick={() => handleInsertRowAt(idx)}
               className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[var(--fg-dim)] cursor-pointer"
               title={insertLineHereTitle}
+              aria-label={insertLineHereTitle}
             >
               <Plus size={9} />
             </button>
@@ -700,6 +701,7 @@ export const ManualInputDialog = ({
                 onClick={() => handleDeleteRowAt(idx)}
                 className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--control-bg)] hover:bg-[var(--c-errored)] hover:text-white border border-[var(--border)] text-[var(--fg-dim)] cursor-pointer"
                 title={deleteLineHereTitle}
+                aria-label={deleteLineHereTitle}
               >
                 <Minus size={9} />
               </button>
@@ -835,6 +837,7 @@ export const ManualInputDialog = ({
                 data-testid="manual-mismatch-prev-btn"
                 onClick={() => jumpToMismatchAt(safeMismatchPos - 1)}
                 title={t('subtitles.manualMismatchPrevTooltip')}
+                aria-label={t('subtitles.manualMismatchPrevTooltip')}
                 className="px-1.5 h-full flex items-center text-[var(--c-awaiting_permission)] hover:bg-[var(--c-awaiting_permission)]/20 cursor-pointer"
               >
                 <ChevronUp size={13} />
@@ -844,6 +847,9 @@ export const ManualInputDialog = ({
                 data-testid="manual-mismatch-jump-btn"
                 onClick={() => jumpToMismatchAt(safeMismatchPos)}
                 title={t('subtitles.manualMismatchJumpTooltip', {
+                  line: (activeMismatchLine ?? 0) + 1,
+                })}
+                aria-label={t('subtitles.manualMismatchJumpTooltip', {
                   line: (activeMismatchLine ?? 0) + 1,
                 })}
                 className="px-2 h-full inline-flex items-center gap-1 border-x border-[var(--c-awaiting_permission)]/30 font-mono text-[var(--fg-heading)] hover:bg-[var(--c-awaiting_permission)]/20 cursor-pointer whitespace-nowrap"
@@ -862,6 +868,7 @@ export const ManualInputDialog = ({
                 data-testid="manual-mismatch-next-btn"
                 onClick={() => jumpToMismatchAt(safeMismatchPos + 1)}
                 title={t('subtitles.manualMismatchNextTooltip')}
+                aria-label={t('subtitles.manualMismatchNextTooltip')}
                 className="px-1.5 h-full flex items-center text-[var(--c-awaiting_permission)] hover:bg-[var(--c-awaiting_permission)]/20 cursor-pointer"
               >
                 <ChevronDown size={13} />

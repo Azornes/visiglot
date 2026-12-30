@@ -226,23 +226,28 @@ export const VideoExtractDialog = ({
     void handleExtract(track.track_index);
   };
 
+  const fileName = extractFileNameFromPath(videoPath);
+  const selectedTrack = tracks.find((t) => t.track_index === selectedTrackIndex);
+  const currentPreview = previewCache[selectedTrackIndex];
+  const isSelectedGraphic = Boolean(currentPreview?.isGraphic);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (!isExtracting) onCancel();
-      } else if (e.key === 'Enter' && !isExtracting && tracks.length > 0) {
+      } else if (e.key === 'Enter' && !isExtracting && tracks.length > 0 && !isSelectedGraphic) {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName;
+        if (tag === 'BUTTON' || tag === 'A' || tag === 'SELECT' || tag === 'TEXTAREA') {
+          return;
+        }
         e.preventDefault();
         void handleExtract();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isExtracting, tracks, handleExtract, onCancel]);
-
-  const fileName = extractFileNameFromPath(videoPath);
-  const selectedTrack = tracks.find((t) => t.track_index === selectedTrackIndex);
-  const currentPreview = previewCache[selectedTrackIndex];
-  const isSelectedGraphic = currentPreview?.isGraphic;
+  }, [isExtracting, tracks, isSelectedGraphic, handleExtract, onCancel]);
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-card)] shadow-md select-none">
@@ -391,9 +396,8 @@ export const VideoExtractDialog = ({
                   const cached = previewCache[tr.track_index];
 
                   return (
-                    <div
+                    <label
                       key={tr.track_index}
-                      onClick={() => handleSelectTrack(tr)}
                       onDoubleClick={() => handleTrackDoubleClick(tr)}
                       className={`flex flex-col gap-1.5 p-3 rounded-lg border text-xs cursor-pointer transition-all select-none ${
                         isSelected
@@ -447,7 +451,7 @@ export const VideoExtractDialog = ({
                           </span>
                         </div>
                       )}
-                    </div>
+                    </label>
                   );
                 })}
               </div>
@@ -544,7 +548,10 @@ export const VideoExtractDialog = ({
 
         {/* Global Error Banner */}
         {errorMessage && (
-          <div className="mt-3 p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-400 flex items-start gap-2 shrink-0">
+          <div
+            role="alert"
+            className="mt-3 p-3 bg-[var(--c-errored)]/10 border border-[var(--c-errored)]/35 rounded-lg text-xs text-[var(--c-errored)] flex items-start gap-2 shrink-0"
+          >
             <AlertCircle size={15} className="shrink-0 mt-0.5" />
             <span>{errorMessage}</span>
           </div>
