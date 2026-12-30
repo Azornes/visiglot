@@ -637,7 +637,7 @@
     "allTranslationsCleared": "Cleared all translations in project",
     "clearAllTranslations": "Clear all translations",
     "clearAllTranslationsConfirmTitle": "Clear all translations?",
-    "clearAllTranslationsConfirmMsg": "Are you sure you want to clear all translated texts in this project? Original lines and timestamps will remain intact. This cannot be undone.",
+    "clearAllTranslationsConfirmMsg": "Are you sure you want to clear all translated texts in this project? Original lines and timestamps will remain intact. You can revert this with Undo.",
     "deleteEntriesConfirmTitle": "Delete selected subtitles",
     "deleteEntriesConfirmMsg": "Are you sure you want to completely delete {{count}} selected subtitles (including timing and text)? Remaining subtitles will be renumbered.",
     "deletedEntriesMsg": "Completely deleted {{count}} subtitles",

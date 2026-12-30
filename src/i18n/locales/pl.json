@@ -637,7 +637,7 @@
     "allTranslationsCleared": "Wyczyszczono wszystkie tłumaczenia w projekcie",
     "clearAllTranslations": "Wyczyść wszystkie tłumaczenia",
     "clearAllTranslationsConfirmTitle": "Wyczyścić wszystkie tłumaczenia?",
-    "clearAllTranslationsConfirmMsg": "Czy na pewno chcesz wyczyścić wszystkie przetłumaczone teksty w tym projekcie? Oryginalne linie i znaczniki czasu pozostaną nienaruszone. Operacji nie można cofnąć.",
+    "clearAllTranslationsConfirmMsg": "Czy na pewno chcesz wyczyścić wszystkie przetłumaczone teksty w tym projekcie? Oryginalne linie i znaczniki czasu pozostaną nienaruszone. Operację możesz cofnąć przyciskiem Cofnij.",
     "deleteEntriesConfirmTitle": "Usuń zaznaczone napisy",
     "deleteEntriesConfirmMsg": "Czy na pewno chcesz całkowicie usunąć {{count}} zaznaczonych napisów (wraz z czasem i tekstem)? Pozostałe napisy zostaną przenumerowane.",
     "deletedEntriesMsg": "Usunięto całkowicie {{count}} napisów",

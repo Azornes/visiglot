@@ -4885,7 +4885,7 @@ async function runSerdeContractsTraversalAndAudioErrorGuardsE2e(cdp) {
         const updateInfo = await inv('check_app_update');
         const grokStatus = await inv('get_grok_web_status');
         const procMetrics = await inv('get_process_resource_metrics');
-        const cacheSummary = await inv('get_runtime_model_cache_summary');
+        const cacheSummary = await inv('runtime_model_cache_summary', { models: [] });
 
         const rejects = await Promise.all([
           mustThrow('dyn_missing_no_fallback', () => inv('translate_text', {
@@ -4928,7 +4928,7 @@ async function runSerdeContractsTraversalAndAudioErrorGuardsE2e(cdp) {
       ['check_app_update', res?.updateKeys, ['status', 'current_version', 'endpoint']],
       ['get_grok_web_status', res?.grokKeys, ['is_running', 'is_connected', 'is_logged_in', 'current_url', 'profile_dir', 'port']],
       ['get_process_resource_metrics', res?.metricsKeys, ['rss_mb', 'private_mb', 'peak_rss_mb', 'cpu_time_ms', 'source']],
-      ['get_runtime_model_cache_summary', res?.cacheKeys, ['totalBytes', 'reclaimableBytes', 'entries']],
+      ['runtime_model_cache_summary', res?.cacheKeys, ['totalBytes', 'reclaimableBytes', 'entries']],
     ];
     for (const [label, actual, required] of expectKeys) {
       const missing = required.filter((k) => !(actual || []).includes(k));

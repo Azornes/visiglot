@@ -78,6 +78,8 @@
  *   - settings-general-startup-mcp-and-updater
  *   - game-profiles-roi-and-autoswitch
  *   - dubbing-timeline-zoom-lanes-and-filters
+ *   - subtitles-dialogs-resume-delete-and-replace
+ *   - settings-model-center-modals-and-dragdrop
  *
  * Usage:
  *   npm run test:e2e
@@ -162,6 +164,8 @@ import { spec as globalCapsuleMiniplayerAndWhatsnewSpec } from './e2e/specs/glob
 import { spec as settingsGeneralStartupMcpAndUpdaterSpec } from './e2e/specs/settings-general-startup-mcp-and-updater.mjs';
 import { spec as gameProfilesRoiAndAutoswitchSpec } from './e2e/specs/game-profiles-roi-and-autoswitch.mjs';
 import { spec as dubbingTimelineZoomLanesAndFiltersSpec } from './e2e/specs/dubbing-timeline-zoom-lanes-and-filters.mjs';
+import { spec as subtitlesDialogsResumeDeleteAndReplaceSpec } from './e2e/specs/subtitles-dialogs-resume-delete-and-replace.mjs';
+import { spec as settingsModelCenterModalsAndDragdropSpec } from './e2e/specs/settings-model-center-modals-and-dragdrop.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -269,6 +273,8 @@ async function main() {
     settingsGeneralStartupMcpAndUpdaterSpec,
     gameProfilesRoiAndAutoswitchSpec,
     dubbingTimelineZoomLanesAndFiltersSpec,
+    subtitlesDialogsResumeDeleteAndReplaceSpec,
+    settingsModelCenterModalsAndDragdropSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

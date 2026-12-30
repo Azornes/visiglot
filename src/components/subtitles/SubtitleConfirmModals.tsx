@@ -71,7 +71,7 @@ export const SubtitleConfirmModals: React.FC<SubtitleConfirmModalsProps> = ({
         title={t('subtitles.clearAllTranslationsConfirmTitle', { defaultValue: 'Clear all translations?' })}
         description={t('subtitles.clearAllTranslationsConfirmMsg', {
           defaultValue:
-            'Are you sure you want to clear all translated text in this project? Original lines and timestamps will remain untouched. This action cannot be undone.',
+            'Are you sure you want to clear all translated text in this project? Original lines and timestamps will remain untouched. You can revert this with Undo.',
         })}
         cancelLabel={t('common.cancel', { defaultValue: 'Cancel' })}
         confirmLabel={t('subtitles.clearTranslations', { defaultValue: 'Clear translations' })}

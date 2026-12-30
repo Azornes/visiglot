@@ -60,6 +60,7 @@ export const FindDialog = ({ onFind, onClose }: FindDialogProps) => {
         <input
           type="text"
           data-testid="subtitles-find-input"
+          aria-label={t('subtitles.findPlaceholder', { defaultValue: 'Search phrase in subtitles...' })}
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
           onKeyDown={(e) => {

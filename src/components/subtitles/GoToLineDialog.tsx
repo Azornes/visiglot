@@ -42,7 +42,7 @@ export const GoToLineDialog = ({
       icon={<Hash size={16} color="var(--accent)" />}
       maxWidth="380px"
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
         <div className="form-group">
           <label className="form-label text-xs">
             {t('subtitles.goToLineLabel', { max: maxLine })}
@@ -52,6 +52,7 @@ export const GoToLineDialog = ({
             min={1}
             max={maxLine}
             autoFocus
+            aria-label={t('subtitles.goToLineLabel', { max: maxLine })}
             value={lineInput}
             onChange={(e) => {
               setLineInput(e.target.value);
@@ -60,7 +61,11 @@ export const GoToLineDialog = ({
             placeholder={t('subtitles.goToLinePlaceholder', { sample: Math.min(10, maxLine) })}
             className="form-input font-mono text-sm"
           />
-          {error && <span className="text-xs text-red-400 mt-1">{error}</span>}
+          {error && (
+            <span role="alert" className="text-xs text-[var(--c-errored)] mt-1">
+              {error}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border)]">

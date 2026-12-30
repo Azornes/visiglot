@@ -220,6 +220,7 @@ export const ModelCenterInventorySection: React.FC<ModelCenterInventorySectionPr
               />
               <input
                 type="text"
+                aria-label={t('modelCenter.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => onSearchQueryChange(e.target.value)}
                 placeholder={t('modelCenter.searchPlaceholder')}

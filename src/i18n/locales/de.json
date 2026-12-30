@@ -637,7 +637,7 @@
     "allTranslationsCleared": "Alle Übersetzungen im Projekt gelöscht",
     "clearAllTranslations": "Alle Übersetzungen löschen",
     "clearAllTranslationsConfirmTitle": "Alle Übersetzungen löschen?",
-    "clearAllTranslationsConfirmMsg": "Möchten Sie wirklich alle übersetzten Texte in diesem Projekt löschen? Originallinien und Zeitstempel bleiben erhalten. Dies kann nicht rückgängig gemacht werden.",
+    "clearAllTranslationsConfirmMsg": "Möchten Sie wirklich alle übersetzten Texte in diesem Projekt löschen? Originallinien und Zeitstempel bleiben erhalten. Sie können dies mit Rückgängig wiederherstellen.",
     "deleteEntriesConfirmTitle": "Ausgewählte Untertitel löschen",
     "deleteEntriesConfirmMsg": "Möchten Sie wirklich {{count}} ausgewählte Untertitel vollständig löschen (inklusive Zeiten und Text)? Verbleibende Zeilen werden neu nummeriert.",
     "deletedEntriesMsg": "{{count}} Untertitel vollständig gelöscht",
