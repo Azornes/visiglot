@@ -4029,20 +4029,43 @@ function writeStoredZip(filePath, entries) {
 async function runPackageSecurityAndAudiobookExportGuardsE2e(cdp) {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-desktop-e2e-sec24-'));
   try {
+    const baseEntry = {
+      id: 'sec24-e1',
+      index: 1,
+      start_time: '00:00:01,000',
+      end_time: '00:00:02,000',
+      start_ms: 1000,
+      end_ms: 2000,
+      original_text: 'Hello',
+      translated_text: '',
+      is_edited: false,
+      is_translated: false,
+      open_style: '',
+      close_style: '',
+      style_name: 'Default',
+    };
+    const baseProject = {
+      source_file: 'a.srt',
+      target_language: 'Polish',
+      chunk_size: 50,
+      format: 'srt',
+      headers: [],
+      entries: [baseEntry],
+    };
     const baseDoc = {
-      schema_version: 2,
+      schemaVersion: 2,
       app: 'Visiglot',
-      saved_at: '2026-01-01T00:00:00Z',
-      project: { source_file: 'a.srt', format: 'srt', entries: [] },
+      savedAt: '2026-01-01T00:00:00Z',
+      project: baseProject,
       settings: {},
-      model_profiles: [],
-      voice_profiles: [],
+      modelProfiles: [],
+      voiceProfiles: [],
     };
     const makeManifest = (overrides = {}) =>
       JSON.stringify({
-        schema_version: 1,
+        schemaVersion: 1,
         app: 'Visiglot',
-        created_at: '2026-01-01T00:00:00Z',
+        createdAt: '2026-01-01T00:00:00Z',
         document: baseDoc,
         files: [],
         ...overrides,
@@ -4055,7 +4078,7 @@ async function runPackageSecurityAndAudiobookExportGuardsE2e(cdp) {
     writeStoredZip(noManifest, [['hello.txt', 'hi']]);
 
     const badSchema = path.join(tempDir, 'bad_schema.stdpack');
-    writeStoredZip(badSchema, [['manifest.json', makeManifest({ schema_version: 99 })]]);
+    writeStoredZip(badSchema, [['manifest.json', makeManifest({ schemaVersion: 99 })]]);
 
     const wrongApp = path.join(tempDir, 'wrong_app.stdpack');
     writeStoredZip(wrongApp, [['manifest.json', makeManifest({ app: 'EvilApp' })]]);
@@ -4065,7 +4088,7 @@ async function runPackageSecurityAndAudiobookExportGuardsE2e(cdp) {
       [
         'manifest.json',
         makeManifest({
-          files: [{ item_index: 0, kind: 'audio', path: 'audio/../evil.wav', reference: null, size_bytes: 4, sha256: '' }],
+          files: [{ itemIndex: 0, kind: 'audio', path: 'audio/../evil.wav', reference: null, sizeBytes: 4, sha256: '' }],
         }),
       ],
       ['audio/../evil.wav', 'EVIL'],
@@ -4077,8 +4100,8 @@ async function runPackageSecurityAndAudiobookExportGuardsE2e(cdp) {
         'manifest.json',
         makeManifest({
           files: [
-            { item_index: 0, kind: 'audio', path: 'audio/0000_audio.wav', reference: null, size_bytes: 4, sha256: '' },
-            { item_index: 0, kind: 'audio', path: 'audio/0000_audio.wav', reference: null, size_bytes: 4, sha256: '' },
+            { itemIndex: 0, kind: 'audio', path: 'audio/0000_audio.wav', reference: null, sizeBytes: 4, sha256: '' },
+            { itemIndex: 0, kind: 'audio', path: 'audio/0000_audio.wav', reference: null, sizeBytes: 4, sha256: '' },
           ],
         }),
       ],
@@ -4092,11 +4115,11 @@ async function runPackageSecurityAndAudiobookExportGuardsE2e(cdp) {
         makeManifest({
           files: [
             {
-              item_index: 0,
+              itemIndex: 0,
               kind: 'audio',
               path: 'audio/0000_audio.wav',
               reference: null,
-              size_bytes: 4,
+              sizeBytes: 4,
               sha256: '0'.repeat(64),
             },
           ],
@@ -4110,7 +4133,7 @@ async function runPackageSecurityAndAudiobookExportGuardsE2e(cdp) {
       [
         'manifest.json',
         makeManifest({
-          files: [{ item_index: 0, kind: 'audio', path: 'audio/0000_audio.wav', reference: null, size_bytes: 4, sha256: '' }],
+          files: [{ itemIndex: 0, kind: 'audio', path: 'audio/0000_audio.wav', reference: null, sizeBytes: 4, sha256: '' }],
         }),
       ],
     ]);
@@ -4127,7 +4150,7 @@ async function runPackageSecurityAndAudiobookExportGuardsE2e(cdp) {
             await fn();
             return { label, threw: false };
           } catch (err) {
-            return { label, threw: true, msg: String(err).slice(0, 160) };
+            return { label, threw: true, msg: String(err).slice(0, 180) };
           }
         };
         const inv = window.__TAURI_INTERNALS__.invoke;
@@ -4145,13 +4168,8 @@ async function runPackageSecurityAndAudiobookExportGuardsE2e(cdp) {
           mustThrow('bad_save_schema', () => inv('save_dubbing_project', {
             path: ${JSON.stringify(path.join(tempDir, 'bad_save.stdproj'))},
             document: {
+              ...${JSON.stringify(baseDoc)},
               schemaVersion: 99,
-              app: 'Visiglot',
-              savedAt: '2026-01-01T00:00:00Z',
-              project: { source_file: 'a.srt', format: 'srt', entries: [] },
-              settings: {},
-              modelProfiles: [],
-              voiceProfiles: [],
             },
           })),
           mustThrow('export_book_bad_format', () => inv('export_audiobook', {
@@ -4161,11 +4179,9 @@ async function runPackageSecurityAndAudiobookExportGuardsE2e(cdp) {
                 metadata: { title: 'Test', author: '', language: 'en' },
                 chapters: [],
                 pronunciationRules: [],
-                voiceMap: {},
                 createdAt: '2026-01-01T00:00:00Z',
                 updatedAt: '2026-01-01T00:00:00Z',
                 sourceFormat: 'txt',
-                sourcePath: '',
               },
               outputPath: ${JSON.stringify(badBookOut)},
               format: 'nonexistent_fmt',
@@ -4177,12 +4193,30 @@ async function runPackageSecurityAndAudiobookExportGuardsE2e(cdp) {
       { awaitPromise: true }
     );
 
+    const expectedSubstr = {
+      non_zip: /ZIP/i,
+      no_manifest: /no manifest/i,
+      bad_schema: /schema version/i,
+      wrong_app: /different application/i,
+      traversal: /Invalid project package path/i,
+      dup_entry: /duplicate/i,
+      bad_sha: /checksum mismatch/i,
+      missing_file: /missing/i,
+      corrupt_stdproj: /JSON|expected|parse|key/i,
+      missing_stdproj: /not find|cannot|no such|exist|os error/i,
+      bad_save_schema: /schema/i,
+      export_book_bad_format: /format|unsupported|chapter|empty/i,
+    };
     for (const r of res?.rejects || []) {
       if (!r?.threw) {
         throw new Error(`Expected Section 24 IPC rejection for ${r?.label}, but it succeeded!`);
       }
       if (/invalid args|missing field/i.test(String(r.msg || ''))) {
         throw new Error(`Section 24 guard ${r.label} failed with serde arg mismatch instead of domain error: ${r.msg}`);
+      }
+      const rx = expectedSubstr[r.label];
+      if (rx && !rx.test(String(r.msg || ''))) {
+        throw new Error(`Section 24 guard ${r.label} threw unexpected error (wanted ${rx}): ${r.msg}`);
       }
     }
     console.log(

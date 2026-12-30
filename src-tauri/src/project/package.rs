@@ -896,36 +896,54 @@ mod tests {
         };
 
         let no_manifest = write_zip("no_manifest.stdpack", &[("other.txt", b"hi")]);
-        assert!(import_dubbing_package_from_path(&no_manifest.to_string_lossy()).is_err());
+        let err = import_dubbing_package_from_path(&no_manifest.to_string_lossy()).unwrap_err();
+        assert!(err.contains("no manifest"), "unexpected err: {err}");
 
+        let make_doc = || r#"{"schemaVersion":2,"app":"Visiglot","savedAt":"2026-01-01","project":{"source_file":"a.srt","target_language":"Polish","chunk_size":50,"format":"srt","headers":[],"entries":[{"id":"s1","index":1,"start_time":"00:00:01,000","end_time":"00:00:02,000","start_ms":1000,"end_ms":2000,"original_text":"Hi","translated_text":"","is_edited":false,"is_translated":false,"open_style":"","close_style":"","style_name":"Default"}]},"settings":{},"modelProfiles":[],"voiceProfiles":[]}"#;
+
+        let bad_schema_manifest = format!(
+            r#"{{"schemaVersion":99,"app":"Visiglot","createdAt":"2026-01-01","document":{},"files":[]}}"#,
+            make_doc()
+        );
         let bad_schema = write_zip(
             "bad_schema.stdpack",
-            &[(
-                "manifest.json",
-                br#"{"schema_version":99,"app":"Visiglot","created_at":"2026-01-01","document":{"schema_version":2,"app":"Visiglot","saved_at":"2026-01-01","project":{"source_file":"a.srt","format":"srt","entries":[]},"settings":{},"model_profiles":[],"voice_profiles":[]},"files":[]}"#,
-            )],
+            &[("manifest.json", bad_schema_manifest.as_bytes())],
         );
-        assert!(import_dubbing_package_from_path(&bad_schema.to_string_lossy()).is_err());
+        let err = import_dubbing_package_from_path(&bad_schema.to_string_lossy()).unwrap_err();
+        assert!(
+            err.contains("Unsupported project package schema version"),
+            "unexpected err: {err}"
+        );
 
+        let wrong_app_manifest = format!(
+            r#"{{"schemaVersion":1,"app":"OtherApp","createdAt":"2026-01-01","document":{},"files":[]}}"#,
+            make_doc()
+        );
         let wrong_app = write_zip(
             "wrong_app.stdpack",
-            &[(
-                "manifest.json",
-                br#"{"schema_version":1,"app":"OtherApp","created_at":"2026-01-01","document":{"schema_version":2,"app":"Visiglot","saved_at":"2026-01-01","project":{"source_file":"a.srt","format":"srt","entries":[]},"settings":{},"model_profiles":[],"voice_profiles":[]},"files":[]}"#,
-            )],
+            &[("manifest.json", wrong_app_manifest.as_bytes())],
         );
-        assert!(import_dubbing_package_from_path(&wrong_app.to_string_lossy()).is_err());
+        let err = import_dubbing_package_from_path(&wrong_app.to_string_lossy()).unwrap_err();
+        assert!(
+            err.contains("different application"),
+            "unexpected err: {err}"
+        );
 
+        let traversal_manifest = format!(
+            r#"{{"schemaVersion":1,"app":"Visiglot","createdAt":"2026-01-01","document":{},"files":[{{"itemIndex":0,"kind":"audio","path":"audio/../evil.wav","reference":null,"sizeBytes":4,"sha256":""}}]}}"#,
+            make_doc()
+        );
         let traversal = write_zip(
             "traversal.stdpack",
             &[
-                (
-                    "manifest.json",
-                    br#"{"schema_version":1,"app":"Visiglot","created_at":"2026-01-01","document":{"schema_version":2,"app":"Visiglot","saved_at":"2026-01-01","project":{"source_file":"a.srt","format":"srt","entries":[]},"settings":{},"model_profiles":[],"voice_profiles":[]},"files":[{"item_index":0,"kind":"audio","path":"audio/../evil.wav","reference":null,"size_bytes":4,"sha256":""}]}"#,
-                ),
+                ("manifest.json", traversal_manifest.as_bytes()),
                 ("audio/../evil.wav", b"EVIL"),
             ],
         );
-        assert!(import_dubbing_package_from_path(&traversal.to_string_lossy()).is_err());
+        let err = import_dubbing_package_from_path(&traversal.to_string_lossy()).unwrap_err();
+        assert!(
+            err.contains("Invalid project package path"),
+            "unexpected err: {err}"
+        );
     }
 }
