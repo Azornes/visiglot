@@ -74,9 +74,22 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
         setIsBackupMenuOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isBackupMenuOpen) {
+          setIsBackupMenuOpen(false);
+        } else if (showUrlInput) {
+          setShowUrlInput(false);
+        }
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isBackupMenuOpen, showUrlInput]);
 
   const finalizeDropResult = (
     installedNames: string[],
@@ -330,7 +343,7 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
             title={t('plugin.openNativeFolder')}
           >
             <FolderOpen size={13} />
-            <span>Folder DLL</span>
+            <span>{t('plugin.folderDllBtn')}</span>
           </button>
 
           <button
@@ -340,12 +353,14 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
             title={t('plugin.openDynamicFolder')}
           >
             <FolderOpen size={13} />
-            <span>Folder JS</span>
+            <span>{t('plugin.folderJsBtn')}</span>
           </button>
 
           <div ref={backupMenuRef} className="relative">
             <button
               type="button"
+              aria-haspopup="menu"
+              aria-expanded={isBackupMenuOpen}
               onClick={() => setIsBackupMenuOpen((prev) => !prev)}
               className={`btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 whitespace-nowrap ${
                 isBackupMenuOpen ? '!border-[var(--accent)] !text-[var(--accent)]' : ''

@@ -62,6 +62,7 @@
  *   - model-center-folders-checks-and-audiobook-import
  *   - subtitles-dual-export-manual-and-tm-crud
  *   - dubbing-timing-qa-and-video-extract
+ *   - plugins-dropzone-filter-and-interactive-test
  *
  * Usage:
  *   npm run test:e2e
@@ -130,6 +131,7 @@ import { spec as languagePresetsAndRtlNewModalsSpec } from './e2e/specs/language
 import { spec as modelCenterFoldersChecksAndAudiobookImportSpec } from './e2e/specs/model-center-folders-checks-and-audiobook-import.mjs';
 import { spec as subtitlesDualExportManualAndTmCrudSpec } from './e2e/specs/subtitles-dual-export-manual-and-tm-crud.mjs';
 import { spec as dubbingTimingQaAndVideoExtractSpec } from './e2e/specs/dubbing-timing-qa-and-video-extract.mjs';
+import { spec as pluginsDropzoneFilterAndInteractiveTestSpec } from './e2e/specs/plugins-dropzone-filter-and-interactive-test.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -221,6 +223,7 @@ async function main() {
     modelCenterFoldersChecksAndAudiobookImportSpec,
     subtitlesDualExportManualAndTmCrudSpec,
     dubbingTimingQaAndVideoExtractSpec,
+    pluginsDropzoneFilterAndInteractiveTestSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
