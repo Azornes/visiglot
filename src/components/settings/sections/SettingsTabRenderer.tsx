@@ -5,8 +5,10 @@ import {
   Download,
   Info,
   Keyboard,
+  Loader2,
   Mic,
   RefreshCw,
+  RotateCw,
   Sparkles,
   Square,
 } from 'lucide-react';
@@ -192,6 +194,8 @@ export interface SettingsTabRendererProps {
   updateCheckState: SettingsUpdateCheckState;
   handleCheckAppUpdate: () => Promise<void>;
   handleInstallAppUpdate: () => Promise<void>;
+  handleDownloadAppUpdate: () => Promise<void>;
+  handleRestartToApplyUpdate: () => Promise<void>;
 }
 
 export function SettingsTabRenderer({
@@ -300,6 +304,8 @@ export function SettingsTabRenderer({
   updateCheckState,
   handleCheckAppUpdate,
   handleInstallAppUpdate,
+  handleDownloadAppUpdate,
+  handleRestartToApplyUpdate,
 }: SettingsTabRendererProps) {
   return (
     <>
@@ -859,22 +865,57 @@ export function SettingsTabRenderer({
                 : t('settings.aboutCheckUpdateBtn')}
             </span>
           </button>
-          {updateCheckState.info?.status === 'available' && (
+          {updateCheckState.info?.status === 'available' &&
+            updateCheckState.liveState?.phase !== 'ready' && (
+              <button
+                type="button"
+                data-testid="about-install-update-btn"
+                disabled={updateCheckState.installing}
+                onClick={() => {
+                  void handleInstallAppUpdate();
+                }}
+                className="btn-primary inline-flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Download size={14} />
+                <span>
+                  {t('settings.aboutInstallUpdateBtn', {
+                    version: updateCheckState.info.latest_version ?? '',
+                  })}
+                </span>
+              </button>
+            )}
+          {updateCheckState.liveState?.phase === 'available' &&
+            !updateCheckState.info &&
+            updateCheckState.liveState.engine === 'velopack' && (
+              <button
+                type="button"
+                data-testid="about-download-update-btn"
+                disabled={updateCheckState.installing}
+                onClick={() => {
+                  void handleDownloadAppUpdate();
+                }}
+                className="btn-primary inline-flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Download size={14} />
+                <span>{t('updater.downloadBtn')}</span>
+              </button>
+            )}
+          {updateCheckState.liveState?.phase === 'ready' && (
             <button
               type="button"
-              data-testid="about-install-update-btn"
+              data-testid="about-restart-update-btn"
               disabled={updateCheckState.installing}
               onClick={() => {
-                void handleInstallAppUpdate();
+                void handleRestartToApplyUpdate();
               }}
               className="btn-primary inline-flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer disabled:opacity-60"
             >
-              <Download size={14} />
-              <span>
-                {t('settings.aboutInstallUpdateBtn', {
-                  version: updateCheckState.info.latest_version ?? '',
-                })}
-              </span>
+              {updateCheckState.installing ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <RotateCw size={14} />
+              )}
+              <span>{t('updater.restartBtn')}</span>
             </button>
           )}
         </div>
@@ -903,6 +944,113 @@ export function SettingsTabRenderer({
                   : t('settings.aboutUpdateUnconfigured')}
           </div>
         )}
+
+        <div className="mt-6">
+          <SettingSection title={t('updater.sectionTitle')}>
+            <SettingRow
+              label={t('updater.engineLabel')}
+              description={(() => {
+                const st = updateCheckState.liveState;
+                if (!st) return t('updater.phaseIdle');
+                const ver = (st.latest_version ?? st.current_version).replace(/^v/i, '');
+                switch (st.phase) {
+                  case 'checking':
+                    return t('updater.phaseChecking');
+                  case 'up_to_date':
+                    return t('updater.phaseUpToDate', { version: ver });
+                  case 'available':
+                    return t('updater.phaseAvailable', { version: ver });
+                  case 'downloading':
+                    return t('updater.phaseDownloading', {
+                      version: ver,
+                      percent: Math.round(st.progress ?? 0),
+                    });
+                  case 'preparing':
+                    return t('updater.phasePreparing', { version: ver });
+                  case 'ready':
+                    return t('updater.phaseReady', { version: ver });
+                  case 'failed':
+                    return t('updater.phaseFailed', { error: st.error ?? '' });
+                  case 'not_installed':
+                    return t('updater.notInstalledNote');
+                  default:
+                    return t('updater.phaseIdle');
+                }
+              })()}
+              control={
+                <span className="pill calm text-[11px] px-2.5 py-1 rounded font-mono font-medium">
+                  {updateCheckState.liveState?.engine === 'velopack'
+                    ? updateCheckState.liveState.is_portable
+                      ? t('updater.engineVelopackPortable')
+                      : t('updater.engineVelopack')
+                    : updateCheckState.liveState?.engine === 'tauri'
+                      ? t('updater.engineTauri')
+                      : t('updater.engineNone')}
+                </span>
+              }
+            />
+            {(updateCheckState.liveState?.phase === 'downloading' ||
+              updateCheckState.liveState?.phase === 'preparing') && (
+              <div className="px-4 pb-3">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--control-bg)]">
+                  {updateCheckState.liveState.phase === 'preparing' ? (
+                    <div className="h-full w-1/2 rounded-full bg-[var(--accent)] animate-pulse" />
+                  ) : (
+                    <div
+                      className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-200 ease-out"
+                      style={{
+                        width: `${Math.max(4, Math.min(100, Math.round(updateCheckState.liveState.progress ?? 0)))}%`,
+                      }}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+            <SettingRow
+              label={t('updater.autoCheckLabel')}
+              description={t('updater.autoCheckDesc')}
+              control={
+                <Switch
+                  checked={formData.ui.auto_check_updates ?? true}
+                  onChange={(checked) => updateSetting('ui', 'auto_check_updates', checked)}
+                  ariaLabel={t('updater.autoCheckLabel')}
+                />
+              }
+            />
+            <SettingRow
+              label={t('updater.autoDownloadLabel')}
+              description={t('updater.autoDownloadDesc')}
+              control={
+                <Switch
+                  checked={formData.ui.auto_download_updates ?? true}
+                  onChange={(checked) => updateSetting('ui', 'auto_download_updates', checked)}
+                  ariaLabel={t('updater.autoDownloadLabel')}
+                />
+              }
+            />
+            <SettingRow
+              label={t('updater.channelLabel')}
+              description={t('updater.channelDesc')}
+              control={
+                <select
+                  aria-label={t('updater.channelLabel')}
+                  value={formData.ui.update_channel ?? 'stable'}
+                  onChange={(e) =>
+                    updateSetting(
+                      'ui',
+                      'update_channel',
+                      e.target.value === 'beta' ? 'beta' : 'stable'
+                    )
+                  }
+                  className="input-control text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)]"
+                >
+                  <option value="stable">{t('updater.channelStable')}</option>
+                  <option value="beta">{t('updater.channelBeta')}</option>
+                </select>
+              }
+            />
+          </SettingSection>
+        </div>
       </KeepAliveTabPanel>
     </>
   );

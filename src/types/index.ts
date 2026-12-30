@@ -756,6 +756,10 @@ export interface UiSettings {
   last_seen_version?: string;
   commercial_safe_mode?: boolean;
   offline_mode?: boolean;
+  auto_check_updates?: boolean;
+  auto_download_updates?: boolean;
+  update_channel?: 'stable' | 'beta';
+  dismissed_update_version?: string;
 }
 
 export interface ClipboardCapturedPayload {
@@ -1975,6 +1979,33 @@ export interface TurnDetectionResult {
   threshold: number;
 }
 
+export type AppUpdatePhase =
+  | 'not_installed'
+  | 'idle'
+  | 'checking'
+  | 'up_to_date'
+  | 'available'
+  | 'downloading'
+  | 'preparing'
+  | 'ready'
+  | 'failed';
+
+export interface AppUpdateState {
+  phase: AppUpdatePhase;
+  engine: 'velopack' | 'tauri' | 'none' | string;
+  installed: boolean;
+  is_portable: boolean;
+  current_version: string;
+  latest_version?: string | null;
+  release_notes?: string | null;
+  date?: string | null;
+  progress?: number | null;
+  channel: string;
+  endpoint: string;
+  error?: string | null;
+  dismissed_version?: string | null;
+}
+
 export interface AppUpdateInfo {
   status: 'unconfigured' | 'up_to_date' | 'available';
   current_version: string;
@@ -1982,6 +2013,12 @@ export interface AppUpdateInfo {
   release_notes?: string | null;
   date?: string | null;
   endpoint: string;
+  engine?: string;
+  phase?: AppUpdatePhase;
+  installed?: boolean;
+  is_portable?: boolean;
+  progress?: number | null;
+  channel?: string;
 }
 
 

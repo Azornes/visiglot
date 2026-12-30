@@ -98,6 +98,18 @@ pub struct UiSettings {
     pub commercial_safe_mode: bool,
     #[serde(default = "default_false")]
     pub offline_mode: bool,
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
+    #[serde(default = "default_true")]
+    pub auto_download_updates: bool,
+    #[serde(default = "default_update_channel")]
+    pub update_channel: String,
+    #[serde(default)]
+    pub dismissed_update_version: String,
+}
+
+fn default_update_channel() -> String {
+    "stable".to_string()
 }
 
 fn default_app_language() -> String {
@@ -219,6 +231,10 @@ impl Default for UiSettings {
             last_seen_version: String::new(),
             commercial_safe_mode: false,
             offline_mode: false,
+            auto_check_updates: true,
+            auto_download_updates: true,
+            update_channel: default_update_channel(),
+            dismissed_update_version: String::new(),
         }
     }
 }

@@ -63,50 +63,78 @@ jobs:
             echo "VISIGLOT_NOTES_EOF"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Build Tauri app
-        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
+      - name: Build Tauri Windows binary (for Velopack)
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           VISIGLOT_UPDATER_PUBKEY: ${{ secrets.VISIGLOT_UPDATER_PUBKEY }}
           VISIGLOT_UPDATER_ENDPOINT: ${{ secrets.VISIGLOT_UPDATER_ENDPOINT }}
-        with:
-          tagName: v__VERSION__
-          releaseName: Visiglot v__VERSION__
-          releaseBody: ${{ steps.notes.outputs.body }}
-          releaseDraft: true
-          prerelease: false
+        run: npm run tauri build -- --no-bundle
 
-      - name: Generate and upload Windows checksums
+      - name: Install Velopack CLI (vpk 1.2.161)
+        run: dotnet tool install -g vpk --version 1.2.161
+
+      - name: Pack Windows release with Velopack (Setup, Portable, Full & Delta)
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
+        run: |
+          $version = node -p "require('./src-tauri/tauri.conf.json').version"
+          $isPre = $version -match '-'
+          $params = @{
+            Version     = $version
+            GitHubRepo  = $env:GITHUB_REPO
+            GitHubToken = $env:GITHUB_TOKEN
+            OutputDir   = 'Releases'
+          }
+          if ($isPre) { $params.Prerelease = $true }
+          ./scripts/pack-velopack.ps1 @params
+
+      - name: Create or update draft release and upload Windows Velopack artifacts
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_NOTES: ${{ steps.notes.outputs.body }}
         run: |
           set -euo pipefail
           VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           TAG="v${VERSION}"
           OUT="SHA256SUMS-windows.txt"
           : > "$OUT"
-          BUNDLE_DIRS=()
-          [[ -d target/release/bundle ]] && BUNDLE_DIRS+=(target/release/bundle)
-          [[ -d src-tauri/target/release/bundle ]] && BUNDLE_DIRS+=(src-tauri/target/release/bundle)
-          if [[ ${#BUNDLE_DIRS[@]} -eq 0 ]]; then
-            echo "::error::No bundle directory found under target/release/bundle or src-tauri/target/release/bundle."
+          if [[ ! -d Releases ]]; then
+            echo "::error::Missing Velopack Releases output directory."
             exit 1
           fi
           while IFS= read -r -d '' file; do
             dir="$(dirname "$file")"
             base="$(basename "$file")"
             (cd "$dir" && sha256sum "$base") >> "$OUT"
-          done < <(find "${BUNDLE_DIRS[@]}" -type f \( -name '*.exe' -o -name '*.msi' \) -print0)
+          done < <(find Releases -maxdepth 1 -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.nupkg' \) -print0)
           if [[ ! -s "$OUT" ]]; then
-            echo "::error::No installer artifacts found to checksum."
+            echo "::error::No Velopack Windows artifacts found to checksum."
             exit 1
           fi
           sort -k2 "$OUT" -o "$OUT"
           cat "$OUT"
-          gh release upload "$TAG" "$OUT" --clobber
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            PRERELEASE_FLAG=()
+            if [[ "$VERSION" == *-* ]]; then
+              PRERELEASE_FLAG+=(--prerelease)
+            fi
+            gh release create "$TAG" \
+              --draft \
+              "${PRERELEASE_FLAG[@]}" \
+              --title "Visiglot ${TAG}" \
+              --notes "$RELEASE_NOTES"
+          fi
+
+          UPLOAD_FILES=()
+          while IFS= read -r -d '' f; do
+            UPLOAD_FILES+=("$f")
+          done < <(find Releases -maxdepth 1 -type f -print0)
+          gh release upload "$TAG" "${UPLOAD_FILES[@]}" "$OUT" --clobber
 
   build-unix:
     name: Build & Publish ${{ matrix.platform }} Release

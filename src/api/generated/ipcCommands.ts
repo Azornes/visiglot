@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   AppSettings,
   AppUpdateInfo,
+  AppUpdateState,
   AudioCppGgufEntry,
   AudioCppStatusResponse,
   AudioCppVersionInfo,
@@ -90,7 +91,7 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 190 as const;
+export const IPC_COMMAND_COUNT = 194 as const;
 
 export interface IpcCommandMap {
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
@@ -175,6 +176,10 @@ export interface IpcCommandMap {
   detect_speech_turn: { args: { audioBase64: string; format: string; modelId?: string | null; threshold?: number | null }; return: TurnDetectionResult };
   check_app_update: { args: Record<string, never>; return: AppUpdateInfo };
   install_app_update: { args: Record<string, never>; return: boolean };
+  get_app_update_state: { args: Record<string, never>; return: AppUpdateState };
+  download_app_update: { args: Record<string, never>; return: AppUpdateState };
+  restart_to_apply_update: { args: Record<string, never>; return: boolean };
+  dismiss_app_update: { args: { version: string }; return: void };
   read_audio_cue_data_url: { args: { filePath: string }; return: string };
   start_chrome_speech: { args: { lang: string }; return: void };
   stop_chrome_speech: { args: Record<string, never>; return: void };
@@ -372,6 +377,10 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'detect_speech_turn',
   'check_app_update',
   'install_app_update',
+  'get_app_update_state',
+  'download_app_update',
+  'restart_to_apply_update',
+  'dismiss_app_update',
   'read_audio_cue_data_url',
   'start_chrome_speech',
   'stop_chrome_speech',

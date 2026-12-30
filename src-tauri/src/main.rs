@@ -2,6 +2,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if app_lib::updater::splash::run_if_requested(&args) {
+        return;
+    }
+
+    // Velopack install/update/uninstall hooks and silent startup auto-apply on Windows.
+    app_lib::updater::startup_hooks();
+
     println!("[Visiglot::Main] Process started (+0ms)");
 
     #[cfg(target_os = "windows")]

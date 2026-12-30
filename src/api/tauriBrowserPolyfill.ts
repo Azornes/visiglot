@@ -997,15 +997,46 @@ export function installTauriBrowserPolyfill(): void {
         case 'check_app_update': {
           return {
             status: 'unconfigured',
-            current_version: '3.1.0',
+            current_version: '3.1.4',
             latest_version: null,
             release_notes: null,
             date: null,
-            endpoint: 'https://github.com/Azornes/visiglot/releases/latest/download/latest.json',
+            endpoint: 'https://github.com/Azornes/visiglot',
+            engine: 'velopack',
+            phase: 'not_installed',
+            installed: false,
+            is_portable: false,
+            channel: 'stable',
           };
         }
         case 'install_app_update': {
           return false;
+        }
+        case 'get_app_update_state': {
+          return {
+            phase: 'not_installed',
+            engine: 'velopack',
+            installed: false,
+            is_portable: false,
+            current_version: '3.1.4',
+            latest_version: null,
+            release_notes: null,
+            date: null,
+            progress: null,
+            channel: 'stable',
+            endpoint: 'https://github.com/Azornes/visiglot',
+            error: null,
+            dismissed_version: null,
+          };
+        }
+        case 'download_app_update': {
+          throw new Error('Delta auto-updater is only active in Windows Velopack-installed builds.');
+        }
+        case 'restart_to_apply_update': {
+          return false;
+        }
+        case 'dismiss_app_update': {
+          return null;
         }
         case 'start_native_recording':
         case 'start_native_mic_test':

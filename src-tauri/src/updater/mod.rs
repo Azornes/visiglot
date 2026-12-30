@@ -1,0 +1,1287 @@
+//! Application auto-updater powered by Velopack (Windows) with delta `.nupkg` packages,
+//! silent background checking, progress events, update channels (`stable`/`beta`),
+//! "Later" dismissal persistence, and a native Win32 animated splash window on apply.
+//!
+//! On non-Windows platforms (or when a Windows binary was not installed via Velopack Setup.exe),
+//! the manager gracefully falls back to `tauri-plugin-updater` if `VISIGLOT_UPDATER_PUBKEY` is
+//! configured, or reports `not_installed` / `unconfigured` without panicking.
+
+pub mod splash;
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter};
+
+use crate::config::SettingsManager;
+use crate::{cli, portable, speech};
+
+pub const REPO_URL: &str = "https://github.com/Azornes/visiglot";
+pub const DEFAULT_FALLBACK_ENDPOINT: &str =
+    "https://github.com/Azornes/visiglot/releases/latest/download/latest.json";
+pub const UPDATE_EVENT_NAME: &str = "app-update-state";
+
+const INITIAL_CHECK_DELAY: Duration = Duration::from_secs(30);
+const PERIODIC_CHECK_INTERVAL: Duration = Duration::from_secs(2 * 3600);
+const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
+const RATE_LIMIT_WAIT: Duration = Duration::from_secs(15 * 60);
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdatePhase {
+    NotInstalled,
+    Idle,
+    Checking,
+    UpToDate,
+    Available,
+    Downloading,
+    Preparing,
+    Ready,
+    Failed,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppUpdateState {
+    pub phase: UpdatePhase,
+    /// `"velopack"` on Windows Velopack installs, `"tauri"` on fallback updater builds, or `"none"`.
+    pub engine: String,
+    pub installed: bool,
+    pub is_portable: bool,
+    pub current_version: String,
+    pub latest_version: Option<String>,
+    pub release_notes: Option<String>,
+    pub date: Option<String>,
+    /// Download percentage `0..=100` while `phase == Downloading`.
+    pub progress: Option<u8>,
+    pub channel: String,
+    pub endpoint: String,
+    pub error: Option<String>,
+    pub dismissed_version: Option<String>,
+}
+
+/// Legacy-compatible response returned by `check_app_update`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppUpdateInfo {
+    /// One of `"unconfigured"`, `"up_to_date"`, `"available"` (kept compatible with existing E2E contracts).
+    pub status: String,
+    pub current_version: String,
+    pub latest_version: Option<String>,
+    pub release_notes: Option<String>,
+    pub date: Option<String>,
+    pub endpoint: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phase: Option<UpdatePhase>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub installed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_portable: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<String>,
+}
+
+impl AppUpdateInfo {
+    pub fn from_state(st: &AppUpdateState) -> Self {
+        let status = match st.phase {
+            UpdatePhase::Available
+            | UpdatePhase::Downloading
+            | UpdatePhase::Preparing
+            | UpdatePhase::Ready => "available",
+            UpdatePhase::UpToDate => "up_to_date",
+            UpdatePhase::NotInstalled
+            | UpdatePhase::Idle
+            | UpdatePhase::Checking
+            | UpdatePhase::Failed => "unconfigured",
+        };
+        Self {
+            status: status.to_string(),
+            current_version: st.current_version.clone(),
+            latest_version: st.latest_version.clone(),
+            release_notes: st.release_notes.clone(),
+            date: st.date.clone(),
+            endpoint: st.endpoint.clone(),
+            engine: Some(st.engine.clone()),
+            phase: Some(st.phase.clone()),
+            installed: Some(st.installed),
+            is_portable: Some(st.is_portable),
+            progress: st.progress,
+            channel: Some(st.channel.clone()),
+        }
+    }
+}
+
+static STATE: OnceLock<Mutex<AppUpdateState>> = OnceLock::new();
+static RATE_LIMITED_AT: Mutex<Option<Instant>> = Mutex::new(None);
+static CHECK_IN_PROGRESS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static BG_LOOP_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(windows)]
+static PENDING_INFO: Mutex<Option<velopack::UpdateInfo>> = Mutex::new(None);
+#[cfg(windows)]
+static AVAILABLE_INFO: Mutex<Option<velopack::UpdateInfo>> = Mutex::new(None);
+
+fn state_cell() -> &'static Mutex<AppUpdateState> {
+    STATE.get_or_init(|| {
+        let current_version = env!("CARGO_PKG_VERSION").to_string();
+        #[cfg(windows)]
+        let (engine, installed, is_portable, phase) = {
+            match make_velopack_manager(false) {
+                Some(um) => {
+                    let portable_flag = um.get_is_portable() || portable::is_portable();
+                    let initial_phase = if let Some(pending) = um.get_update_pending_restart() {
+                        log::info!("[Updater] Pending Velopack update found: {}", pending.Version);
+                        UpdatePhase::Ready
+                    } else {
+                        UpdatePhase::Idle
+                    };
+                    ("velopack".to_string(), true, portable_flag, initial_phase)
+                }
+                None => {
+                    let has_fallback = resolve_updater_pubkey().is_some();
+                    (
+                        if has_fallback {
+                            "tauri".to_string()
+                        } else {
+                            "velopack".to_string()
+                        },
+                        false,
+                        portable::is_portable(),
+                        UpdatePhase::NotInstalled,
+                    )
+                }
+            }
+        };
+        #[cfg(not(windows))]
+        let (engine, installed, is_portable, phase) = {
+            let has_fallback = resolve_updater_pubkey().is_some();
+            (
+                if has_fallback {
+                    "tauri".to_string()
+                } else {
+                    "none".to_string()
+                },
+                has_fallback,
+                portable::is_portable(),
+                if has_fallback {
+                    UpdatePhase::Idle
+                } else {
+                    UpdatePhase::NotInstalled
+                },
+            )
+        };
+
+        let mut st = AppUpdateState {
+            phase,
+            engine,
+            installed,
+            is_portable,
+            current_version,
+            latest_version: None,
+            release_notes: None,
+            date: None,
+            progress: None,
+            channel: "stable".to_string(),
+            endpoint: REPO_URL.to_string(),
+            error: None,
+            dismissed_version: None,
+        };
+        #[cfg(windows)]
+        if st.phase == UpdatePhase::Ready
+            && let Some(um) = make_velopack_manager(false)
+            && let Some(pending) = um.get_update_pending_restart()
+        {
+            st.latest_version = Some(pending.Version);
+        }
+        Mutex::new(st)
+    })
+}
+
+pub fn get_state() -> AppUpdateState {
+    state_cell()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+fn set_state(app: Option<&AppHandle>, mut next: AppUpdateState) {
+    if next.phase != UpdatePhase::Downloading {
+        next.progress = None;
+    }
+    if next.phase != UpdatePhase::Failed {
+        next.error = None;
+    }
+    {
+        let mut guard = state_cell().lock().unwrap_or_else(PoisonError::into_inner);
+        *guard = next.clone();
+    }
+    if let Some(app_handle) = app {
+        let _ = app_handle.emit(UPDATE_EVENT_NAME, &next);
+    }
+}
+
+fn update_state(app: Option<&AppHandle>, f: impl FnOnce(&mut AppUpdateState)) -> AppUpdateState {
+    let snapshot = {
+        let mut guard = state_cell().lock().unwrap_or_else(PoisonError::into_inner);
+        f(&mut guard);
+        if guard.phase != UpdatePhase::Downloading {
+            guard.progress = None;
+        }
+        if guard.phase != UpdatePhase::Failed {
+            guard.error = None;
+        }
+        guard.clone()
+    };
+    if let Some(app_handle) = app {
+        let _ = app_handle.emit(UPDATE_EVENT_NAME, &snapshot);
+    }
+    snapshot
+}
+
+/// Returns `true` when `version` carries a SemVer pre-release tag (e.g. `3.2.0-beta.1`).
+/// Build metadata after `+` does not count.
+pub fn is_prerelease(version: &str) -> bool {
+    version
+        .trim()
+        .trim_start_matches(['v', 'V'])
+        .split('+')
+        .next()
+        .unwrap_or("")
+        .contains('-')
+}
+
+/// Returns `true` when the selected channel (or running prerelease build) accepts prerelease updates.
+pub fn channel_accepts_prerelease(channel: &str, current_version: &str) -> bool {
+    channel.trim().eq_ignore_ascii_case("beta") || is_prerelease(current_version)
+}
+
+/// Chooses delta packages only when their combined download size is strictly smaller than the full package.
+pub fn deltas_are_the_smaller_download(deltas: &[u64], full: u64) -> bool {
+    if full == 0 || deltas.is_empty() {
+        return false;
+    }
+    let sum = deltas
+        .iter()
+        .fold(0u64, |acc, size| acc.saturating_add(*size));
+    sum < full
+}
+
+/// Maps a Velopack download callback percentage (`0..=100`, or `< 0` for patching) to UI phase and percent.
+pub fn progress_phase_and_pct(raw_pct: i16) -> (UpdatePhase, Option<u8>) {
+    if !(0..100).contains(&raw_pct) {
+        (UpdatePhase::Preparing, None)
+    } else {
+        (UpdatePhase::Downloading, Some(raw_pct.clamp(0, 99) as u8))
+    }
+}
+
+/// Lightweight SemVer 2.0.0 comparator returning `true` when `candidate` is strictly newer than `current`.
+pub fn is_version_newer(candidate: &str, current: &str) -> bool {
+    #[derive(Debug, PartialEq, Eq)]
+    struct Parsed<'a> {
+        core: [u64; 3],
+        pre: Vec<&'a str>,
+    }
+
+    fn parse(raw: &str) -> Option<Parsed<'_>> {
+        let stripped = raw
+            .trim()
+            .trim_start_matches(['v', 'V'])
+            .split('+')
+            .next()?;
+        if stripped.is_empty() {
+            return None;
+        }
+        let (core_s, pre_s) = match stripped.split_once('-') {
+            Some((c, p)) => (c, Some(p)),
+            None => (stripped, None),
+        };
+        let mut core_it = core_s.split('.');
+        let major = core_it.next()?.parse::<u64>().ok()?;
+        let minor = core_it.next().unwrap_or("0").parse::<u64>().ok()?;
+        let patch = core_it.next().unwrap_or("0").parse::<u64>().ok()?;
+        if core_it.next().is_some() {
+            return None;
+        }
+        let pre = match pre_s {
+            Some(p) => {
+                if p.is_empty() {
+                    return None;
+                }
+                let parts: Vec<&str> = p.split('.').collect();
+                if parts.iter().any(|s| s.is_empty()) {
+                    return None;
+                }
+                parts
+            }
+            None => Vec::new(),
+        };
+        Some(Parsed {
+            core: [major, minor, patch],
+            pre,
+        })
+    }
+
+    let (Some(a), Some(b)) = (parse(candidate), parse(current)) else {
+        return false;
+    };
+    if a.core != b.core {
+        return a.core > b.core;
+    }
+    match (a.pre.is_empty(), b.pre.is_empty()) {
+        (true, true) => false,
+        (true, false) => true,
+        (false, true) => false,
+        (false, false) => {
+            for (pa, pb) in a.pre.iter().zip(b.pre.iter()) {
+                if pa == pb {
+                    continue;
+                }
+                match (pa.parse::<u64>(), pb.parse::<u64>()) {
+                    (Ok(na), Ok(nb)) => return na > nb,
+                    (Ok(_), Err(_)) => return false,
+                    (Err(_), Ok(_)) => return true,
+                    (Err(_), Err(_)) => return pa > pb,
+                }
+            }
+            a.pre.len() > b.pre.len()
+        }
+    }
+}
+
+/// Decides whether startup may auto-apply a waiting Velopack update.
+///
+/// Never auto-apply during headless CLI calls, STT worker launches, minimized autostart,
+/// splash window launches, or when the user explicitly clicked "Later" for the exact waiting version.
+pub fn should_auto_apply_at_start(
+    args: &[String],
+    pending_version: Option<&str>,
+    dismissed_version: Option<&str>,
+) -> bool {
+    if splash::is_splash_process(args)
+        || cli::is_headless_request(args)
+        || args
+            .iter()
+            .any(|a| a == speech::transcribe_worker::WORKER_FLAG || a == "--minimized")
+    {
+        return false;
+    }
+    if let (Some(pending), Some(dismissed)) = (
+        pending_version.map(str::trim).filter(|s| !s.is_empty()),
+        dismissed_version.map(str::trim).filter(|s| !s.is_empty()),
+    ) && pending == dismissed
+    {
+        return false;
+    }
+    true
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct StartupUpdateChoices {
+    pub dismissed_update_version: Option<String>,
+    pub update_channel: String,
+}
+
+pub fn parse_update_choices_json(raw: &str) -> StartupUpdateChoices {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return StartupUpdateChoices {
+            dismissed_update_version: None,
+            update_channel: "stable".to_string(),
+        };
+    };
+    let ui = val.get("ui");
+    let dismissed = ui
+        .and_then(|u| u.get("dismissed_update_version"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let channel = ui
+        .and_then(|u| u.get("update_channel"))
+        .and_then(|v| v.as_str())
+        .map(|s| {
+            if s.trim().eq_ignore_ascii_case("beta") {
+                "beta".to_string()
+            } else {
+                "stable".to_string()
+            }
+        })
+        .unwrap_or_else(|| "stable".to_string());
+    StartupUpdateChoices {
+        dismissed_update_version: dismissed,
+        update_channel: channel,
+    }
+}
+
+fn read_startup_choices() -> StartupUpdateChoices {
+    let mut candidates = Vec::new();
+    if let Some(p) = portable::data_dir() {
+        candidates.push(p.join("settings.json"));
+    }
+    if let Some(cfg) = dirs::config_dir() {
+        candidates.push(cfg.join("com.azornes.visiglot").join("settings.json"));
+    }
+    if let Some(data) = dirs::data_dir() {
+        candidates.push(data.join("com.azornes.visiglot").join("settings.json"));
+    }
+    for path in candidates {
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            return parse_update_choices_json(&raw);
+        }
+    }
+    StartupUpdateChoices {
+        dismissed_update_version: None,
+        update_channel: "stable".to_string(),
+    }
+}
+
+pub fn is_rate_limit_error(msg: &str) -> bool {
+    let lower = msg.to_ascii_lowercase();
+    lower.contains("rate limit") || lower.contains("429") || lower.contains("403")
+}
+
+pub fn rate_limit_remaining(recorded_at: Option<Instant>, now: Instant) -> Option<Duration> {
+    let at = recorded_at?;
+    let elapsed = now.saturating_duration_since(at);
+    RATE_LIMIT_WAIT.checked_sub(elapsed).filter(|d| !d.is_zero())
+}
+
+fn within_timeout<T: Send + 'static>(
+    timeout: Duration,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("visiglot-update-check".into())
+        .spawn(move || {
+            let _ = tx.send(f());
+        })
+        .ok()?;
+    rx.recv_timeout(timeout).ok()
+}
+
+fn resolve_updater_pubkey() -> Option<String> {
+    let env_key = std::env::var("VISIGLOT_UPDATER_PUBKEY").ok();
+    let compiled_key = option_env!("VISIGLOT_UPDATER_PUBKEY").map(str::to_string);
+    env_key
+        .or(compiled_key)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn resolve_fallback_endpoint() -> String {
+    std::env::var("VISIGLOT_UPDATER_ENDPOINT")
+        .ok()
+        .or_else(|| option_env!("VISIGLOT_UPDATER_ENDPOINT").map(str::to_string))
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| DEFAULT_FALLBACK_ENDPOINT.to_string())
+}
+
+#[cfg(windows)]
+fn make_velopack_manager(prerelease: bool) -> Option<velopack::UpdateManager> {
+    let source = velopack::sources::GithubSource::new(REPO_URL, None, prerelease);
+    velopack::UpdateManager::new(source, None, None).ok()
+}
+
+/// Runs Velopack install/update/uninstall hooks as early as possible in `main()`.
+/// Must NOT be called when `--update-splash` is present.
+pub fn startup_hooks() {
+    #[cfg(windows)]
+    {
+        let args: Vec<String> = std::env::args().collect();
+        if splash::is_splash_process(&args) {
+            return;
+        }
+        portable::init();
+        let choices = read_startup_choices();
+        let pending_ver = make_velopack_manager(channel_accepts_prerelease(
+            &choices.update_channel,
+            env!("CARGO_PKG_VERSION"),
+        ))
+        .and_then(|um| um.get_update_pending_restart().map(|a| a.Version));
+
+        let auto_apply = should_auto_apply_at_start(
+            &args,
+            pending_ver.as_deref(),
+            choices.dismissed_update_version.as_deref(),
+        );
+        velopack::VelopackApp::build()
+            .set_auto_apply_on_startup(auto_apply)
+            .run();
+    }
+}
+
+fn read_settings_snapshot(settings_manager: Option<&Arc<SettingsManager>>) -> (bool, bool, bool, String, Option<String>) {
+    if let Some(sm) = settings_manager {
+        let ui = sm.get().ui;
+        let dismissed = (!ui.dismissed_update_version.trim().is_empty())
+            .then(|| ui.dismissed_update_version.trim().to_string());
+        let channel = if ui.update_channel.trim().eq_ignore_ascii_case("beta") {
+            "beta".to_string()
+        } else {
+            "stable".to_string()
+        };
+        return (
+            ui.offline_mode,
+            ui.auto_check_updates,
+            ui.auto_download_updates,
+            channel,
+            dismissed,
+        );
+    }
+    let choices = read_startup_choices();
+    (
+        false,
+        true,
+        true,
+        choices.update_channel,
+        choices.dismissed_update_version,
+    )
+}
+
+/// Starts the quiet background updater loop (30s initial delay, then every 2 hours).
+pub fn start_background_checker(app: AppHandle, settings_manager: Arc<SettingsManager>) {
+    if std::env::var("VISIGLOT_DISABLE_UPDATER")
+        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+    {
+        return;
+    }
+    if BG_LOOP_STARTED.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
+
+    // Hydrate initial channel & dismissal info immediately so frontend gets accurate state on mount
+    let (_offline, _auto_check, _auto_dl, channel, dismissed) =
+        read_settings_snapshot(Some(&settings_manager));
+    let _ = update_state(Some(&app), |st| {
+        st.channel = channel;
+        st.dismissed_version = dismissed;
+    });
+
+    let _ = std::thread::Builder::new()
+        .name("visiglot-update-scheduler".into())
+        .spawn(move || {
+            let mut wait = INITIAL_CHECK_DELAY;
+            loop {
+                std::thread::sleep(wait);
+                wait = PERIODIC_CHECK_INTERVAL;
+
+                let (offline, auto_check, auto_dl, channel, dismissed) =
+                    read_settings_snapshot(Some(&settings_manager));
+                let _ = update_state(Some(&app), |st| {
+                    st.channel = channel.clone();
+                    st.dismissed_version = dismissed.clone();
+                });
+
+                if offline || !auto_check {
+                    continue;
+                }
+                let _ = check_sync(Some(&app), &channel, auto_dl, true, dismissed.as_deref());
+            }
+        });
+}
+
+#[cfg(windows)]
+fn download_with_velopack(
+    app: Option<&AppHandle>,
+    um: &velopack::UpdateManager,
+    mut info: velopack::UpdateInfo,
+    channel: &str,
+    dismissed: Option<&str>,
+) -> AppUpdateState {
+    let target_ver = info.TargetFullRelease.Version.clone();
+    let release_notes = (!info.TargetFullRelease.NotesMarkdown.trim().is_empty())
+        .then(|| info.TargetFullRelease.NotesMarkdown.clone())
+        .or_else(|| {
+            (!info.TargetFullRelease.NotesHtml.trim().is_empty())
+                .then(|| info.TargetFullRelease.NotesHtml.clone())
+        });
+
+    let delta_sizes: Vec<u64> = info.DeltasToTarget.iter().map(|d| d.Size).collect();
+    if !delta_sizes.is_empty()
+        && !deltas_are_the_smaller_download(&delta_sizes, info.TargetFullRelease.Size)
+    {
+        log::info!(
+            "[Updater] {} delta(s) exceed full package size ({} bytes); downloading full package",
+            delta_sizes.len(),
+            info.TargetFullRelease.Size
+        );
+        info.DeltasToTarget.clear();
+        info.BaseRelease = None;
+    }
+
+    update_state(app, |st| {
+        st.engine = "velopack".to_string();
+        st.installed = true;
+        st.is_portable = um.get_is_portable() || portable::is_portable();
+        st.phase = UpdatePhase::Downloading;
+        st.latest_version = Some(target_ver.clone());
+        st.release_notes = release_notes.clone();
+        st.progress = Some(0);
+        st.channel = channel.to_string();
+        st.endpoint = REPO_URL.to_string();
+        st.dismissed_version = dismissed.map(str::to_string);
+    });
+
+    let (tx, rx) = std::sync::mpsc::channel::<i16>();
+    let app_clone = app.cloned();
+    let progress_ver = target_ver.clone();
+    let forwarder = std::thread::Builder::new()
+        .name("visiglot-update-progress".into())
+        .spawn(move || {
+            let mut last_phase = UpdatePhase::Downloading;
+            let mut last_pct: Option<u8> = Some(0);
+            while let Ok(raw) = rx.recv() {
+                let (phase, pct) = progress_phase_and_pct(raw);
+                if phase == last_phase && pct == last_pct {
+                    continue;
+                }
+                last_phase = phase.clone();
+                last_pct = pct;
+                let _ = update_state(app_clone.as_ref(), |st| {
+                    if st.latest_version.as_deref() == Some(progress_ver.as_str()) {
+                        st.phase = phase.clone();
+                        st.progress = pct;
+                    }
+                });
+            }
+        })
+        .ok();
+
+    let result = um.download_updates(&info, Some(tx));
+    if let Some(handle) = forwarder {
+        let _ = handle.join();
+    }
+
+    match result {
+        Ok(()) => {
+            *PENDING_INFO.lock().unwrap_or_else(PoisonError::into_inner) = Some(info);
+            *AVAILABLE_INFO
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = None;
+            update_state(app, |st| {
+                st.phase = UpdatePhase::Ready;
+                st.latest_version = Some(target_ver.clone());
+                st.release_notes = release_notes.clone();
+                st.progress = None;
+            })
+        }
+        Err(err) => {
+            let msg = err.to_string();
+            log::warn!("[Updater] Download failed: {msg}");
+            *AVAILABLE_INFO
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some(info);
+            update_state(app, |st| {
+                st.phase = UpdatePhase::Failed;
+                st.error = Some(msg);
+            })
+        }
+    }
+}
+
+#[cfg(windows)]
+fn check_velopack_sync(
+    app: Option<&AppHandle>,
+    channel: &str,
+    auto_download: bool,
+    quiet: bool,
+    dismissed: Option<&str>,
+) -> Option<AppUpdateState> {
+    let prerelease = channel_accepts_prerelease(channel, env!("CARGO_PKG_VERSION"));
+    let um = make_velopack_manager(prerelease)?;
+
+    if let Some(remaining) = rate_limit_remaining(
+        *RATE_LIMITED_AT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner),
+        Instant::now(),
+    ) {
+        let mins = remaining.as_secs().div_ceil(60).max(1);
+        let msg = format!("GitHub API rate limit active; retry in ~{mins} min.");
+        if !quiet {
+            return Some(update_state(app, |st| {
+                st.engine = "velopack".to_string();
+                st.installed = true;
+                st.is_portable = um.get_is_portable() || portable::is_portable();
+                st.channel = channel.to_string();
+                st.endpoint = REPO_URL.to_string();
+                st.phase = UpdatePhase::Failed;
+                st.error = Some(msg);
+            }));
+        }
+        return Some(get_state());
+    }
+
+    let pending_asset = um.get_update_pending_restart();
+    if !quiet {
+        update_state(app, |st| {
+            st.engine = "velopack".to_string();
+            st.installed = true;
+            st.is_portable = um.get_is_portable() || portable::is_portable();
+            st.channel = channel.to_string();
+            st.endpoint = REPO_URL.to_string();
+            st.dismissed_version = dismissed.map(str::to_string);
+            st.phase = UpdatePhase::Checking;
+        });
+    }
+
+    let um_for_check = um.clone();
+    let check_res = within_timeout(CHECK_TIMEOUT, move || um_for_check.check_for_updates());
+    match check_res {
+        Some(Ok(velopack::UpdateCheck::UpdateAvailable(info))) => {
+            let new_ver = info.TargetFullRelease.Version.clone();
+            // If an already-downloaded update is equal or newer than the feed version, stay Ready
+            if let Some(pending) = pending_asset.as_ref()
+                && !is_version_newer(&new_ver, &pending.Version)
+            {
+                return Some(update_state(app, |st| {
+                    st.phase = UpdatePhase::Ready;
+                    st.latest_version = Some(pending.Version.clone());
+                    st.channel = channel.to_string();
+                }));
+            }
+            if !auto_download {
+                let notes = (!info.TargetFullRelease.NotesMarkdown.trim().is_empty())
+                    .then(|| info.TargetFullRelease.NotesMarkdown.clone())
+                    .or_else(|| {
+                        (!info.TargetFullRelease.NotesHtml.trim().is_empty())
+                            .then(|| info.TargetFullRelease.NotesHtml.clone())
+                    });
+                *AVAILABLE_INFO
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(*info);
+                return Some(update_state(app, |st| {
+                    st.phase = UpdatePhase::Available;
+                    st.latest_version = Some(new_ver);
+                    st.release_notes = notes;
+                    st.channel = channel.to_string();
+                    st.dismissed_version = dismissed.map(str::to_string);
+                }));
+            }
+            Some(download_with_velopack(app, &um, *info, channel, dismissed))
+        }
+        Some(Ok(_)) => {
+            if let Some(pending) = pending_asset {
+                Some(update_state(app, |st| {
+                    st.phase = UpdatePhase::Ready;
+                    st.latest_version = Some(pending.Version);
+                    st.channel = channel.to_string();
+                }))
+            } else {
+                Some(update_state(app, |st| {
+                    st.phase = UpdatePhase::UpToDate;
+                    st.latest_version = Some(st.current_version.clone());
+                    st.release_notes = None;
+                    st.channel = channel.to_string();
+                }))
+            }
+        }
+        Some(Err(err)) => {
+            let msg = err.to_string();
+            if is_rate_limit_error(&msg) {
+                *RATE_LIMITED_AT
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+            }
+            log::warn!("[Updater] Check failed: {msg}");
+            if let Some(pending) = pending_asset {
+                return Some(update_state(app, |st| {
+                    st.phase = UpdatePhase::Ready;
+                    st.latest_version = Some(pending.Version);
+                }));
+            }
+            if !quiet {
+                return Some(update_state(app, |st| {
+                    st.phase = UpdatePhase::Failed;
+                    st.error = Some(msg);
+                }));
+            }
+            Some(get_state())
+        }
+        None => {
+            let msg = "GitHub did not respond within 20 seconds; check your connection.".to_string();
+            log::warn!("[Updater] {msg}");
+            if let Some(pending) = pending_asset {
+                return Some(update_state(app, |st| {
+                    st.phase = UpdatePhase::Ready;
+                    st.latest_version = Some(pending.Version);
+                }));
+            }
+            if !quiet {
+                return Some(update_state(app, |st| {
+                    st.phase = UpdatePhase::Failed;
+                    st.error = Some(msg);
+                }));
+            }
+            Some(get_state())
+        }
+    }
+}
+
+fn check_sync(
+    app: Option<&AppHandle>,
+    channel: &str,
+    auto_download: bool,
+    quiet: bool,
+    dismissed: Option<&str>,
+) -> AppUpdateState {
+    if CHECK_IN_PROGRESS.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return get_state();
+    }
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            CHECK_IN_PROGRESS.store(false, std::sync::atomic::Ordering::Release);
+        }
+    }
+    let _guard = Guard;
+
+    #[cfg(windows)]
+    if let Some(res) = check_velopack_sync(app, channel, auto_download, quiet, dismissed) {
+        return res;
+    }
+
+    let _ = (channel, auto_download, quiet, dismissed);
+    // Not installed via Velopack (or non-Windows): check fallback Tauri pubkey configuration
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let endpoint = resolve_fallback_endpoint();
+    if resolve_updater_pubkey().is_none() {
+        let st = AppUpdateState {
+            phase: UpdatePhase::NotInstalled,
+            engine: if cfg!(windows) {
+                "velopack".to_string()
+            } else {
+                "tauri".to_string()
+            },
+            installed: false,
+            is_portable: portable::is_portable(),
+            current_version,
+            latest_version: None,
+            release_notes: None,
+            date: None,
+            progress: None,
+            channel: channel.to_string(),
+            endpoint,
+            error: None,
+            dismissed_version: dismissed.map(str::to_string),
+        };
+        set_state(app, st.clone());
+        return st;
+    }
+
+    get_state()
+}
+
+pub async fn check_app_update(
+    app: &AppHandle,
+    settings_manager: Option<&Arc<SettingsManager>>,
+) -> Result<AppUpdateInfo, String> {
+    let (_offline, _auto_check, auto_dl, channel, dismissed) =
+        read_settings_snapshot(settings_manager);
+
+    #[cfg(windows)]
+    if make_velopack_manager(channel_accepts_prerelease(
+        &channel,
+        env!("CARGO_PKG_VERSION"),
+    ))
+    .is_some()
+    {
+        let app_clone = app.clone();
+        let st = tokio::task::spawn_blocking(move || {
+            check_sync(Some(&app_clone), &channel, auto_dl, false, dismissed.as_deref())
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        if st.phase == UpdatePhase::Failed {
+            return Err(st.error.unwrap_or_else(|| "Update check failed".to_string()));
+        }
+        return Ok(AppUpdateInfo::from_state(&st));
+    }
+
+    // Fallback: Tauri plugin updater (Linux/macOS or non-Velopack build with VISIGLOT_UPDATER_PUBKEY)
+    let _ = auto_dl;
+    let current_version = app.package_info().version.to_string();
+    let endpoint = resolve_fallback_endpoint();
+    let Some(pubkey) = resolve_updater_pubkey() else {
+        let st = AppUpdateState {
+            phase: UpdatePhase::NotInstalled,
+            engine: if cfg!(windows) {
+                "velopack".to_string()
+            } else {
+                "tauri".to_string()
+            },
+            installed: false,
+            is_portable: portable::is_portable(),
+            current_version: current_version.clone(),
+            latest_version: None,
+            release_notes: None,
+            date: None,
+            progress: None,
+            channel,
+            endpoint: endpoint.clone(),
+            error: None,
+            dismissed_version: dismissed,
+        };
+        set_state(Some(app), st.clone());
+        return Ok(AppUpdateInfo::from_state(&st));
+    };
+
+    use tauri_plugin_updater::UpdaterExt;
+    let parsed_url: reqwest::Url = endpoint
+        .parse()
+        .map_err(|e| format!("Invalid update endpoint '{endpoint}': {e}"))?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![parsed_url])
+        .map_err(|e| format!("Failed to configure update endpoint: {e}"))?
+        .pubkey(pubkey)
+        .build()
+        .map_err(|e| format!("Failed to initialize updater: {e}"))?;
+
+    match updater
+        .check()
+        .await
+        .map_err(|e| format!("Failed to check for updates: {e}"))?
+    {
+        Some(update) => {
+            let st = update_state(Some(app), |s| {
+                s.engine = "tauri".to_string();
+                s.installed = true;
+                s.phase = UpdatePhase::Available;
+                s.current_version = current_version;
+                s.latest_version = Some(update.version.clone());
+                s.release_notes = update.body.clone();
+                s.date = update.date.map(|d| d.to_string());
+                s.endpoint = endpoint;
+            });
+            Ok(AppUpdateInfo::from_state(&st))
+        }
+        None => {
+            let st = update_state(Some(app), |s| {
+                s.engine = "tauri".to_string();
+                s.installed = true;
+                s.phase = UpdatePhase::UpToDate;
+                s.current_version = current_version.clone();
+                s.latest_version = Some(current_version);
+                s.release_notes = None;
+                s.date = None;
+                s.endpoint = endpoint;
+            });
+            Ok(AppUpdateInfo::from_state(&st))
+        }
+    }
+}
+
+pub async fn download_app_update(
+    app: &AppHandle,
+    settings_manager: Option<&Arc<SettingsManager>>,
+) -> Result<AppUpdateState, String> {
+    let (_offline, _auto_check, _auto_dl, channel, dismissed) =
+        read_settings_snapshot(settings_manager);
+
+    #[cfg(windows)]
+    {
+        let prerelease = channel_accepts_prerelease(&channel, env!("CARGO_PKG_VERSION"));
+        if let Some(um) = make_velopack_manager(prerelease) {
+            let app_clone = app.clone();
+            let st = tokio::task::spawn_blocking(move || {
+                let cached = AVAILABLE_INFO
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take();
+                if let Some(info) = cached {
+                    download_with_velopack(Some(&app_clone), &um, info, &channel, dismissed.as_deref())
+                } else {
+                    check_sync(Some(&app_clone), &channel, true, false, dismissed.as_deref())
+                }
+            })
+            .await
+            .map_err(|e| e.to_string())?;
+            if st.phase == UpdatePhase::Failed {
+                return Err(st.error.unwrap_or_else(|| "Update download failed".to_string()));
+            }
+            return Ok(st);
+        }
+    }
+
+    let _ = (app, channel, dismissed);
+    Err("Delta auto-updater is only active in Windows Velopack-installed builds.".to_string())
+}
+
+pub fn restart_to_apply_update(
+    app: &AppHandle,
+    settings_manager: Option<&Arc<SettingsManager>>,
+) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        let (_offline, _auto_check, _auto_dl, channel, _dismissed) =
+            read_settings_snapshot(settings_manager);
+        let prerelease = channel_accepts_prerelease(&channel, env!("CARGO_PKG_VERSION"));
+        let Some(um) = make_velopack_manager(prerelease) else {
+            return Err("This Visiglot copy was not installed with the Velopack installer.".to_string());
+        };
+        let cached_asset = PENDING_INFO
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .map(|info| info.TargetFullRelease);
+        let Some(asset) = cached_asset.or_else(|| um.get_update_pending_restart()) else {
+            return Ok(false);
+        };
+
+        let target_version = asset.Version.clone();
+        crate::tray::mark_exiting();
+        crate::cleanup_before_exit(app);
+
+        let splash_proc = splash::launch(Some(&target_version));
+        let silent = splash_proc.is_some();
+        match um.wait_exit_then_apply_updates(&asset, silent, true, Vec::<String>::new()) {
+            Ok(()) => {
+                std::process::exit(0);
+            }
+            Err(err) => {
+                if let Some(mut child) = splash_proc {
+                    let _ = child.kill();
+                }
+                let msg = err.to_string();
+                let _ = update_state(Some(app), |st| {
+                    st.phase = UpdatePhase::Failed;
+                    st.error = Some(msg.clone());
+                });
+                Err(format!("Failed to apply update: {msg}"))
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = (app, settings_manager);
+        Err("Velopack silent restart-to-update is currently enabled on Windows installs.".to_string())
+    }
+}
+
+pub async fn install_app_update(
+    app: &AppHandle,
+    settings_manager: Option<&Arc<SettingsManager>>,
+) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        let (_offline, _auto_check, _auto_dl, channel, _dismissed) =
+            read_settings_snapshot(settings_manager);
+        let prerelease = channel_accepts_prerelease(&channel, env!("CARGO_PKG_VERSION"));
+        if make_velopack_manager(prerelease).is_some() {
+            let current = get_state();
+            if current.phase != UpdatePhase::Ready {
+                let st = download_app_update(app, settings_manager).await?;
+                if st.phase != UpdatePhase::Ready {
+                    return Ok(false);
+                }
+            }
+            return restart_to_apply_update(app, settings_manager);
+        }
+    }
+
+    // Fallback Tauri updater path (with live progress events!)
+    let endpoint = resolve_fallback_endpoint();
+    let Some(pubkey) = resolve_updater_pubkey() else {
+        return Err(
+            "In-app updater is not configured for this build (install via Setup.exe or set VISIGLOT_UPDATER_PUBKEY)."
+                .to_string(),
+        );
+    };
+
+    use tauri_plugin_updater::UpdaterExt;
+    let parsed_url: reqwest::Url = endpoint
+        .parse()
+        .map_err(|e| format!("Invalid update endpoint '{endpoint}': {e}"))?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![parsed_url])
+        .map_err(|e| format!("Failed to configure update endpoint: {e}"))?
+        .pubkey(pubkey)
+        .build()
+        .map_err(|e| format!("Failed to initialize updater: {e}"))?;
+
+    let Some(update) = updater
+        .check()
+        .await
+        .map_err(|e| format!("Failed to check for updates: {e}"))?
+    else {
+        return Ok(false);
+    };
+
+    let target_ver = update.version.clone();
+    let mut downloaded = 0u64;
+    let app_prog = app.clone();
+    let app_prep = app.clone();
+    let mut last_pct: u8 = 0;
+
+    update_state(Some(app), |s| {
+        s.phase = UpdatePhase::Downloading;
+        s.latest_version = Some(target_ver.clone());
+        s.progress = Some(0);
+    });
+
+    update
+        .download_and_install(
+            move |chunk_len, content_len| {
+                downloaded = downloaded.saturating_add(chunk_len as u64);
+                if let Some(total) = content_len.filter(|t| *t > 0) {
+                    let pct = ((downloaded as f64 / total as f64) * 100.0).clamp(0.0, 99.0) as u8;
+                    if pct != last_pct {
+                        last_pct = pct;
+                        let _ = update_state(Some(&app_prog), |s| {
+                            s.phase = UpdatePhase::Downloading;
+                            s.progress = Some(pct);
+                        });
+                    }
+                }
+            },
+            move || {
+                let _ = update_state(Some(&app_prep), |s| {
+                    s.phase = UpdatePhase::Preparing;
+                });
+            },
+        )
+        .await
+        .map_err(|e| format!("Failed to download or install update: {e}"))?;
+
+    crate::tray::mark_exiting();
+    crate::cleanup_before_exit(app);
+    app.restart();
+}
+
+pub fn dismiss_update(
+    app: &AppHandle,
+    settings_manager: &Arc<SettingsManager>,
+    version: String,
+) -> Result<(), String> {
+    let trimmed = version.trim().to_string();
+    let mut next = settings_manager.get();
+    next.ui.dismissed_update_version = trimmed.clone();
+    settings_manager.save(next.clone())?;
+    let _ = app.emit("settings-updated-from-backend", next);
+    let _ = update_state(Some(app), |st| {
+        st.dismissed_version = (!trimmed.is_empty()).then_some(trimmed);
+    });
+    Ok(())
+}
+
+#[allow(dead_code)]
+fn _settings_dir_unused_check() -> Option<PathBuf> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prerelease_and_channel_detection() {
+        assert!(is_prerelease("3.2.0-beta.1"));
+        assert!(is_prerelease("v3.2.0-rc.2"));
+        assert!(!is_prerelease("3.2.0"));
+        assert!(!is_prerelease("3.2.0+build.123"));
+        assert!(!channel_accepts_prerelease("stable", "3.1.4"));
+        assert!(channel_accepts_prerelease("beta", "3.1.4"));
+        assert!(channel_accepts_prerelease("stable", "3.2.0-beta.1"));
+    }
+
+    #[test]
+    fn deltas_chosen_only_when_smaller_than_full() {
+        assert!(deltas_are_the_smaller_download(&[12, 10], 45));
+        assert!(!deltas_are_the_smaller_download(&[25, 25], 45));
+        assert!(!deltas_are_the_smaller_download(&[45], 45));
+        assert!(!deltas_are_the_smaller_download(&[], 45));
+        assert!(!deltas_are_the_smaller_download(&[5], 0));
+        assert!(!deltas_are_the_smaller_download(&[u64::MAX, 1], u64::MAX));
+    }
+
+    #[test]
+    fn semver_ordering_handles_stable_and_prerelease() {
+        assert!(is_version_newer("3.2.0", "3.1.4"));
+        assert!(is_version_newer("v3.2.0", "3.1.4"));
+        assert!(is_version_newer("3.2.0", "3.2.0-beta.5"));
+        assert!(is_version_newer("3.2.0-beta.10", "3.2.0-beta.2"));
+        assert!(is_version_newer("3.2.0-rc.1", "3.2.0-beta.9"));
+        assert!(!is_version_newer("3.2.0-beta.1", "3.2.0"));
+        assert!(!is_version_newer("3.1.4", "3.1.4"));
+        assert!(!is_version_newer("3.1.4+new", "3.1.4+old"));
+        assert!(!is_version_newer("invalid", "3.1.4"));
+    }
+
+    #[test]
+    fn progress_mapping_enters_preparing_at_patch_stage() {
+        assert_eq!(
+            progress_phase_and_pct(0),
+            (UpdatePhase::Downloading, Some(0))
+        );
+        assert_eq!(
+            progress_phase_and_pct(42),
+            (UpdatePhase::Downloading, Some(42))
+        );
+        assert_eq!(
+            progress_phase_and_pct(100),
+            (UpdatePhase::Preparing, None)
+        );
+        assert_eq!(progress_phase_and_pct(-1), (UpdatePhase::Preparing, None));
+    }
+
+    #[test]
+    fn auto_apply_guard_respects_flags_and_dismissed_version() {
+        let normal = vec!["visiglot.exe".to_string()];
+        assert!(should_auto_apply_at_start(&normal, Some("3.2.0"), None));
+        assert!(!should_auto_apply_at_start(
+            &normal,
+            Some("3.2.0"),
+            Some("3.2.0")
+        ));
+        assert!(should_auto_apply_at_start(
+            &normal,
+            Some("3.2.1"),
+            Some("3.2.0")
+        ));
+        assert!(!should_auto_apply_at_start(
+            &["visiglot.exe".into(), "--minimized".into()],
+            Some("3.2.0"),
+            None
+        ));
+        assert!(!should_auto_apply_at_start(
+            &["visiglot.exe".into(), "--list-models".into()],
+            Some("3.2.0"),
+            None
+        ));
+        assert!(!should_auto_apply_at_start(
+            &["visiglot.exe".into(), splash::ARG.into()],
+            Some("3.2.0"),
+            None
+        ));
+    }
+
+    #[test]
+    fn parses_startup_choices_and_rate_limits() {
+        let parsed = parse_update_choices_json(
+            r#"{"ui":{"dismissed_update_version":"3.2.0","update_channel":"beta"}}"#,
+        );
+        assert_eq!(parsed.dismissed_update_version.as_deref(), Some("3.2.0"));
+        assert_eq!(parsed.update_channel, "beta");
+
+        let fallback = parse_update_choices_json("not json");
+        assert_eq!(fallback.dismissed_update_version, None);
+        assert_eq!(fallback.update_channel, "stable");
+
+        assert!(is_rate_limit_error("GitHub API rate limit exceeded"));
+        assert!(is_rate_limit_error("HTTP 429 Too Many Requests"));
+        assert!(!is_rate_limit_error("connection reset"));
+
+        let now = Instant::now();
+        assert!(rate_limit_remaining(Some(now), now).is_some());
+        assert!(rate_limit_remaining(Some(now), now + RATE_LIMIT_WAIT).is_none());
+    }
+}

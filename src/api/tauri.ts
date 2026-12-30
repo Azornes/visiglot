@@ -74,6 +74,7 @@ import type {
   SpeakerSegment,
   TurnDetectionResult,
   AppUpdateInfo,
+  AppUpdateState,
   WaveformPeaksResult,
 } from '../types';
 import { registerDynamicTranslatorDetails, registerDynamicOcrDetails } from '../utils/translatorDetails.ts';
@@ -1465,5 +1466,21 @@ export const api = {
 
   async installAppUpdate(): Promise<boolean> {
     return await invokeTyped('install_app_update');
+  },
+
+  async getAppUpdateState(): Promise<AppUpdateState> {
+    return await invokeTyped('get_app_update_state');
+  },
+
+  async downloadAppUpdate(): Promise<AppUpdateState> {
+    return await invokeTyped('download_app_update');
+  },
+
+  async restartToApplyUpdate(): Promise<boolean> {
+    return await invokeTyped('restart_to_apply_update');
+  },
+
+  async dismissAppUpdate(version: string): Promise<void> {
+    return await invokeTyped('dismiss_app_update', { version });
   },
 };

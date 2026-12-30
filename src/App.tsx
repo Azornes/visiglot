@@ -65,6 +65,8 @@ import {
 import { useTranslation, normalizeLocale } from './i18n';
 import { AppLogo } from './components/common/AppLogo';
 import { GlobalTaskCapsule } from './components/common/GlobalTaskCapsule';
+import { UpdateNotificationBanner } from './components/common/UpdateNotificationBanner';
+import { useAppUpdater } from './hooks/useAppUpdater';
 import {
   createInitialSettingsWithCachedUi,
   saveCachedUiSettings,
@@ -454,6 +456,7 @@ export function App() {
   const settingsLoadedRef = useRef(false);
   const [showOnboardingModal, setShowOnboardingModal] = useState(false);
   const [showWhatsNewModal, setShowWhatsNewModal] = useState(false);
+  const appUpdater = useAppUpdater();
 
   const handleUpdateThemeUi = useCallback((nextUi: AppSettings['ui']) => {
     saveCachedUiSettings(nextUi);
@@ -1315,6 +1318,24 @@ export function App() {
         </AppErrorBoundary>
       </main>
       <GlobalTaskCapsule activeTab={renderedTab} onJumpToTab={handleSelectTab} />
+      <UpdateNotificationBanner
+        updateState={appUpdater.updateState}
+        dismissedVersion={settings.ui?.dismissed_update_version}
+        applying={appUpdater.applying}
+        onDownload={() => {
+          void appUpdater.downloadUpdate();
+        }}
+        onRestart={() => {
+          void appUpdater.restartToApply();
+        }}
+        onLater={(version) => {
+          void appUpdater.dismissUpdate(version);
+          setSettings((prev) => ({
+            ...prev,
+            ui: { ...prev.ui, dismissed_update_version: version },
+          }));
+        }}
+      />
     </AppShell>
   );
 }

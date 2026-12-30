@@ -321,7 +321,13 @@ export const SettingsView = memo(({
   const [showOnboardingModal, setShowOnboardingModal] = useState(false);
   const [showWhatsNewModal, setShowWhatsNewModal] = useState(false);
 
-  const { updateCheckState, handleCheckAppUpdate, handleInstallAppUpdate } = useSettingsUpdater();
+  const {
+    updateCheckState,
+    handleCheckAppUpdate,
+    handleInstallAppUpdate,
+    handleDownloadAppUpdate,
+    handleRestartToApplyUpdate,
+  } = useSettingsUpdater();
 
   const [isCapturingHandyHotkey, setIsCapturingHandyHotkey] = useState<'primary' | 'post_process' | null>(null);
   const [handyHotkeyFeedback, setHandyHotkeyFeedback] = useState<{
@@ -928,6 +934,8 @@ export const SettingsView = memo(({
             updateCheckState={updateCheckState}
             handleCheckAppUpdate={handleCheckAppUpdate}
             handleInstallAppUpdate={handleInstallAppUpdate}
+            handleDownloadAppUpdate={handleDownloadAppUpdate}
+            handleRestartToApplyUpdate={handleRestartToApplyUpdate}
           />
         </SettingsLayout>
       </div>

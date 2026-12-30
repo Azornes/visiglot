@@ -24,6 +24,7 @@ pub mod time_utils;
 pub mod translation;
 pub mod tray;
 pub mod tts;
+pub mod updater;
 
 use config::SettingsManager;
 use std::sync::Arc;
@@ -1066,6 +1067,9 @@ pub fn run() {
                     .ok();
             }
 
+            // Background auto-update check (Velopack delta updates on Windows; quiet 30s delay, then 2h cadence)
+            updater::start_background_checker(app.handle().clone(), settings_manager.clone());
+
             log::info!("[Startup] Backend initialized in {:?}", t_setup.elapsed());
             Ok(())
         })
@@ -1175,6 +1179,10 @@ pub fn run() {
             commands::detect_speech_turn,
             commands::check_app_update,
             commands::install_app_update,
+            commands::get_app_update_state,
+            commands::download_app_update,
+            commands::restart_to_apply_update,
+            commands::dismiss_app_update,
             commands::read_audio_cue_data_url,
             commands::start_chrome_speech,
             commands::stop_chrome_speech,
