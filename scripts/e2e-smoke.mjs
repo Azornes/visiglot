@@ -77,6 +77,7 @@
  *   - global-capsule-miniplayer-and-whatsnew
  *   - settings-general-startup-mcp-and-updater
  *   - game-profiles-roi-and-autoswitch
+ *   - dubbing-timeline-zoom-lanes-and-filters
  *
  * Usage:
  *   npm run test:e2e
@@ -160,6 +161,7 @@ import { spec as pluginConfigRendererAndTestsSpec } from './e2e/specs/plugin-con
 import { spec as globalCapsuleMiniplayerAndWhatsnewSpec } from './e2e/specs/global-capsule-miniplayer-and-whatsnew.mjs';
 import { spec as settingsGeneralStartupMcpAndUpdaterSpec } from './e2e/specs/settings-general-startup-mcp-and-updater.mjs';
 import { spec as gameProfilesRoiAndAutoswitchSpec } from './e2e/specs/game-profiles-roi-and-autoswitch.mjs';
+import { spec as dubbingTimelineZoomLanesAndFiltersSpec } from './e2e/specs/dubbing-timeline-zoom-lanes-and-filters.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -266,6 +268,7 @@ async function main() {
     globalCapsuleMiniplayerAndWhatsnewSpec,
     settingsGeneralStartupMcpAndUpdaterSpec,
     gameProfilesRoiAndAutoswitchSpec,
+    dubbingTimelineZoomLanesAndFiltersSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

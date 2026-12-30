@@ -861,6 +861,7 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
               <button
                 key={item.id}
                 type="button"
+                aria-pressed={filterMode === item.id}
                 onClick={() => setFilterMode(item.id)}
                 className={`px-1.5 py-0.5 rounded transition cursor-pointer ${
                   filterMode === item.id
@@ -888,6 +889,7 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
           {speakerLanes.length > 1 && (
             <button
               type="button"
+              aria-pressed={viewMode === 'lanes'}
               onClick={() => setViewModeOverride(viewMode === 'lanes' ? 'compact' : 'lanes')}
               className={`btn-secondary !py-0.5 !px-1.5 text-[10px] inline-flex items-center gap-1 ${
                 viewMode === 'lanes' ? '!border-[var(--accent)] text-[var(--fg-heading)]' : ''
@@ -904,6 +906,7 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
 
           <button
             type="button"
+            aria-pressed={autoFollow}
             onClick={() => setAutoFollow((prev) => !prev)}
             title={t('subtitles.dubbingTimelineFollowTooltip')}
             className={`btn-secondary !py-0.5 !px-1.5 text-[10px] inline-flex items-center gap-1 ${
@@ -931,6 +934,7 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
               type="button"
               onClick={() => applyZoom(1.45)}
               disabled={!isZoomed}
+              aria-label={t('subtitles.dubbingTimelineZoomOut')}
               title={t('subtitles.dubbingTimelineZoomOut')}
               className="px-1.5 py-0.5 text-[var(--fg-dim)] hover:text-[var(--fg)] disabled:opacity-35 cursor-pointer"
             >
@@ -943,6 +947,7 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
               type="button"
               onClick={() => applyZoom(0.65)}
               disabled={viewSpanSec <= Math.min(totalDurationSec, 2.05)}
+              aria-label={t('subtitles.dubbingTimelineZoomIn')}
               title={t('subtitles.dubbingTimelineZoomIn')}
               className="px-1.5 py-0.5 text-[var(--fg-dim)] hover:text-[var(--fg)] disabled:opacity-35 cursor-pointer"
             >
@@ -952,6 +957,7 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => setViewport(null)}
+                aria-label={t('subtitles.dubbingTimelineResetZoom')}
                 title={t('subtitles.dubbingTimelineResetZoom')}
                 className="px-1.5 py-0.5 border-s border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer"
               >
@@ -966,6 +972,7 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
       <div dir="ltr" className="relative rounded border border-[var(--border)] bg-[var(--control-bg)] overflow-hidden">
         <canvas
           ref={minimapCanvasRef}
+          aria-label={t('subtitles.dubbingTimelineTitle')}
           onPointerDown={handleMinimapPointerDown}
           onDoubleClick={() => setViewport(null)}
           className="block w-full h-[22px] cursor-pointer"
