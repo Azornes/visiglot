@@ -71,6 +71,7 @@
  *   - chat-actions-and-subtitle-timeshift-queue
  *   - windows-deep-edge-cases-and-csp
  *   - keyboard-onboarding-palette-and-context
+ *   - rtl-ar-and-compact-remaining-surfaces
  *
  * Usage:
  *   npm run test:e2e
@@ -148,6 +149,7 @@ import { spec as speechSettingsAndTtsAdvancedRuntimeSpec } from './e2e/specs/spe
 import { spec as chatActionsAndSubtitleTimeshiftQueueSpec } from './e2e/specs/chat-actions-and-subtitle-timeshift-queue.mjs';
 import { buildWindowsDeepEdgeCasesSpec } from './e2e/specs/windows-deep-edge-cases-and-csp.mjs';
 import { spec as keyboardOnboardingPaletteAndContextSpec } from './e2e/specs/keyboard-onboarding-palette-and-context.mjs';
+import { spec as rtlArAndCompactRemainingSurfacesSpec } from './e2e/specs/rtl-ar-and-compact-remaining-surfaces.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -248,6 +250,7 @@ async function main() {
     chatActionsAndSubtitleTimeshiftQueueSpec,
     buildWindowsDeepEdgeCasesSpec(BASE_URL),
     keyboardOnboardingPaletteAndContextSpec,
+    rtlArAndCompactRemainingSurfacesSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
