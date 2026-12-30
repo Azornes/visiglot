@@ -4,7 +4,7 @@ import type { SettingsTabId } from '../../../utils/tabHistory';
 export const VISIGLOT_APP_VERSION =
   typeof __VISIGLOT_APP_VERSION__ === 'string' && __VISIGLOT_APP_VERSION__.length > 0
     ? __VISIGLOT_APP_VERSION__
-    : '3.1.3';
+    : '3.1.4';
 
 const loadGeneralSettingsTab = () =>
   import('../tabs/GeneralSettingsTab').then((m) => ({ default: m.GeneralSettingsTab }));

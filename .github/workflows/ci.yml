@@ -169,10 +169,10 @@ jobs:
       - name: Test ocr_translator_sdk (--all-features)
         run: cargo test -p ocr_translator_sdk --all-features --lib
 
-      - name: Clippy all 27 native plugin crates
+      - name: Clippy all 23 native plugin crates
         run: cargo clippy --workspace --exclude visiglot --exclude ocr_translator_sdk --all-targets --no-deps -- -D warnings
 
-      - name: Test all 27 native plugin crates
+      - name: Test all 23 native plugin crates
         run: cargo test --workspace --exclude visiglot --exclude ocr_translator_sdk --lib
 
   e2e:
