@@ -54,6 +54,7 @@
  *   - benchmarks-labs-deep-and-liverunner
  *   - ocr-text-clipboard-and-selection
  *   - audiobooks-nav-segments-and-export-presets
+ *   - dubbing-tools-and-video-mux
  *
  * Usage:
  *   npm run test:e2e
@@ -114,6 +115,7 @@ import { spec as benchmarksAdvisorAndDrilldownSpec } from './e2e/specs/benchmark
 import { spec as benchmarksLabsDeepAndLiverunnerSpec } from './e2e/specs/benchmarks-labs-deep-and-liverunner.mjs';
 import { spec as ocrTextClipboardAndSelectionSpec } from './e2e/specs/ocr-text-clipboard-and-selection.mjs';
 import { spec as audiobooksNavSegmentsAndExportPresetsSpec } from './e2e/specs/audiobooks-nav-segments-and-export-presets.mjs';
+import { spec as dubbingToolsAndVideoMuxSpec } from './e2e/specs/dubbing-tools-and-video-mux.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -197,6 +199,7 @@ async function main() {
     benchmarksLabsDeepAndLiverunnerSpec,
     ocrTextClipboardAndSelectionSpec,
     audiobooksNavSegmentsAndExportPresetsSpec,
+    dubbingToolsAndVideoMuxSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
