@@ -1380,6 +1380,7 @@ export const OcrView = memo(({
                 isFetchingProcesses={isFetchingProcesses}
                 onRefreshProcesses={refreshHookableProcesses}
                 onAttachProcess={handleAttachProcess}
+                onAntiCheatWarning={(proc) => setAntiCheatWarningProc(proc)}
                 onDetachProcess={handleDetachProcess}
                 onOpenFullModal={() => {
                   setShowHookModal(true);
@@ -2024,6 +2025,7 @@ export const OcrView = memo(({
         <Suspense fallback={null}>
           <TextHookerModal
             isOpen={showHookModal}
+            closeOnEscape={antiCheatWarningProc === null}
             onClose={() => setShowHookModal(false)}
             hookableProcesses={hookableProcesses}
             hookStatus={hookStatus}

@@ -12,6 +12,7 @@ export interface MiddleCardGameHookProps {
   isFetchingProcesses: boolean;
   onRefreshProcesses: () => void;
   onAttachProcess: (proc: HookProcessInfo) => void;
+  onAntiCheatWarning?: (proc: HookProcessInfo) => void;
   onDetachProcess: () => void;
   onOpenFullModal: () => void;
   ocrText: string;
@@ -27,6 +28,7 @@ export const MiddleCardGameHook: React.FC<MiddleCardGameHookProps> = ({
   isFetchingProcesses,
   onRefreshProcesses,
   onAttachProcess,
+  onAntiCheatWarning,
   onDetachProcess,
   onOpenFullModal,
   ocrText,
@@ -54,7 +56,11 @@ export const MiddleCardGameHook: React.FC<MiddleCardGameHookProps> = ({
     const pid = Number(val);
     const proc = hookableProcesses.find((p) => p.pid === pid);
     if (proc) {
-      onAttachProcess(proc);
+      if (proc.is_anticheat_protected && onAntiCheatWarning) {
+        onAntiCheatWarning(proc);
+      } else {
+        onAttachProcess(proc);
+      }
     }
   };
 
@@ -131,7 +137,7 @@ export const MiddleCardGameHook: React.FC<MiddleCardGameHookProps> = ({
                 aria-label={t('ocr.middleCard.gameProcessAria', { defaultValue: 'Game process' })}
                 value={isAttached && currentPid ? String(currentPid) : ''}
                 onChange={handleProcessSelect}
-                className="w-full h-[32px] pl-2.5 pr-8 bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-md text-[11px] text-[var(--fg)] outline-none focus:border-[var(--accent)] cursor-pointer truncate"
+                className="w-full h-[32px] ps-2.5 pe-8 bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-md text-[11px] text-[var(--fg)] outline-none focus:border-[var(--accent)] cursor-pointer truncate"
               >
                 <option value="">
                   {isAttached
@@ -248,6 +254,7 @@ export const MiddleCardGameHook: React.FC<MiddleCardGameHookProps> = ({
           {/* Remove duplicate chars */}
           <button
             type="button"
+            aria-pressed={removeDuplicateChars}
             onClick={() =>
               onUpdateSettings({
                 ...settings,

@@ -6,6 +6,7 @@ import { useTranslation } from '../../i18n';
 
 export interface TextHookerModalProps {
   isOpen: boolean;
+  closeOnEscape?: boolean;
   onClose: () => void;
   hookableProcesses: HookProcessInfo[];
   hookStatus: HookStatus;
@@ -17,6 +18,7 @@ export interface TextHookerModalProps {
 
 export const TextHookerModal: React.FC<TextHookerModalProps> = ({
   isOpen,
+  closeOnEscape = true,
   onClose,
   hookableProcesses,
   hookStatus,
@@ -40,6 +42,7 @@ export const TextHookerModal: React.FC<TextHookerModalProps> = ({
   return (
     <Modal
       isOpen={isOpen}
+      closeOnEscape={closeOnEscape}
       onClose={onClose}
       title={t('textHooker.title', { defaultValue: 'Select Game Process (Text Hooker)' })}
       icon={<Gamepad2 size={16} color="var(--accent)" />}
@@ -61,15 +64,19 @@ export const TextHookerModal: React.FC<TextHookerModalProps> = ({
       {/* Search and Refresh Bar */}
       <div className="p-3 border-b border-[var(--border)] bg-[var(--bg)]/50 flex items-center gap-2">
         <div className="relative flex-1">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]" />
+          <Search size={13} className="absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]" />
           <input
             type="text"
+            data-testid="text-hooker-search-input"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('textHooker.filterPlaceholder', {
               defaultValue: 'Filter processes (e.g. visual_novel, yuzu, unity)...',
             })}
-            className="w-full pl-8 pr-2.5 py-1.5 bg-[var(--bg)] border border-[var(--border)] rounded-md text-xs text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+            aria-label={t('textHooker.filterPlaceholder', {
+              defaultValue: 'Filter processes (e.g. visual_novel, yuzu, unity)...',
+            })}
+            className="w-full ps-8 pe-2.5 py-1.5 bg-[var(--bg)] border border-[var(--border)] rounded-md text-xs text-[var(--fg)] outline-none focus:border-[var(--accent)]"
           />
         </div>
         <button
@@ -110,23 +117,25 @@ export const TextHookerModal: React.FC<TextHookerModalProps> = ({
         ) : (
           filtered.map((proc) => {
             const isCurrent = hookStatus.pid === proc.pid;
+            const handleActivate = () => {
+              if (proc.is_anticheat_protected) {
+                onAntiCheatWarning(proc);
+              } else {
+                onAttachProcess(proc);
+              }
+            };
             return (
               <div
                 key={proc.pid}
-                onClick={() => {
-                  if (proc.is_anticheat_protected) {
-                    onAntiCheatWarning(proc);
-                  } else {
-                    onAttachProcess(proc);
-                  }
-                }}
+                data-testid={`text-hooker-proc-${proc.pid}`}
+                onClick={handleActivate}
                 className={`flex items-center justify-between p-2 rounded-lg border cursor-pointer transition-all ${
                   isCurrent
                     ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)]'
                     : 'bg-[var(--bg-input)]/40 border-[var(--border)] hover:bg-[var(--bg-input)] hover:border-[var(--accent)]/60'
                 }`}
               >
-                <div className="flex-1 min-w-0 mr-2">
+                <div className="flex-1 min-w-0 me-2">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="font-semibold text-xs text-[var(--fg)] truncate">
                       {proc.title || proc.name}
@@ -155,7 +164,11 @@ export const TextHookerModal: React.FC<TextHookerModalProps> = ({
                 </div>
                 <button
                   type="button"
-                  className={`text-xs font-semibold px-2.5 py-1 rounded transition-colors ${
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleActivate();
+                  }}
+                  className={`text-xs font-semibold px-2.5 py-1 rounded transition-colors cursor-pointer ${
                     isCurrent
                       ? 'bg-emerald-500 text-white'
                       : proc.is_anticheat_protected

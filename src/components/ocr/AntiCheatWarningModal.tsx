@@ -47,6 +47,7 @@ export const AntiCheatWarningModal: React.FC<AntiCheatWarningModalProps> = ({
         <div className="p-1 flex flex-col gap-2 w-full">
           <button
             type="button"
+            data-testid="anti-cheat-switch-ocr-btn"
             onClick={() => onSwitchToScreenOcr(proc)}
             className="btn-primary w-full py-2 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-md hover:brightness-110 active:scale-98 cursor-pointer"
           >
@@ -69,6 +70,7 @@ export const AntiCheatWarningModal: React.FC<AntiCheatWarningModalProps> = ({
 
             <button
               type="button"
+              data-testid="anti-cheat-proceed-btn"
               onClick={() => onProceedAttach(proc)}
               className="text-[11px] text-red-400/80 hover:text-red-400 hover:underline px-2 py-1 transition-colors cursor-pointer"
             >
@@ -80,7 +82,7 @@ export const AntiCheatWarningModal: React.FC<AntiCheatWarningModalProps> = ({
         </div>
       }
     >
-      <p className="text-[var(--fg)]">
+      <p data-testid="anti-cheat-warning-body" className="text-[var(--fg)]">
         {t('antiCheat.gameUsesProtection', {
           game: proc.title || proc.name,
           system: proc.anticheat_name || 'Anti-Cheat',
