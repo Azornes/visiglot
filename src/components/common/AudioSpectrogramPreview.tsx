@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/tauri';
+import { useTranslation } from '../../i18n';
 
 export interface AudioSpectrogramPreviewProps {
   path: string;
@@ -13,6 +14,7 @@ export const AudioSpectrogramPreview: React.FC<AudioSpectrogramPreviewProps> = (
   path,
   height = 36,
 }) => {
+  const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failedPath, setFailedPath] = useState<string | null>(null);
 
@@ -57,7 +59,9 @@ export const AudioSpectrogramPreview: React.FC<AudioSpectrogramPreviewProps> = (
       ref={canvasRef}
       style={{ height }}
       className="w-full rounded border border-[var(--border)] bg-[var(--bg)]/80"
-      aria-label="Audio spectrum preview"
+      aria-label={t('audiobooks.spectrumPreviewAria', {
+        defaultValue: 'Audio spectrum preview',
+      })}
     />
   );
 };

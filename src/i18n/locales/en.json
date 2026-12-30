@@ -5022,6 +5022,8 @@
     "deleteRule": "Delete rule",
     "pronunciationImportBtn": "Import",
     "pronunciationImportEmpty": "No valid rules found in selected file.",
+    "pronunciationInvalidRegex": "Invalid regular expression: {{error}}",
+    "spectrumPreviewAria": "Audio spectrum preview",
     "pronunciationImportDone": "Imported {{count}} new rule(s).",
     "licenseWarningTooltip": "Model {{model}} uses license: {{license}}",
     "licenseConditionalShort": "License",

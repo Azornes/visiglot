@@ -5022,6 +5022,8 @@
     "deleteRule": "Regel löschen",
     "pronunciationImportBtn": "Importieren",
     "pronunciationImportEmpty": "Keine gültigen Regeln in der ausgewählten Datei gefunden.",
+    "pronunciationInvalidRegex": "Ungültiger regulärer Ausdruck: {{error}}",
+    "spectrumPreviewAria": "Audiospektrum-Vorschau",
     "pronunciationImportDone": "{{count}} neue Regel(n) importiert.",
     "licenseWarningTooltip": "Modell {{model}} nutzt Lizenz: {{license}}",
     "licenseConditionalShort": "Lizenz",

@@ -136,6 +136,7 @@ export const AudiobookMiniPlayer: React.FC<AudiobookMiniPlayerProps> = ({
         {peaks ? (
           <button
             type="button"
+            dir="ltr"
             data-testid="audiobook-mini-player-waveform"
             onClick={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();

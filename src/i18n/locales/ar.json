@@ -5022,6 +5022,8 @@
     "deleteRule": "حذف القاعدة",
     "pronunciationImportBtn": "استيراد",
     "pronunciationImportEmpty": "لم يتم العثور على قواعد صالحة في الملف المحدد.",
+    "pronunciationInvalidRegex": "تعبير نمطي غير صالح: {{error}}",
+    "spectrumPreviewAria": "معاينة طيف الصوت",
     "pronunciationImportDone": "تم استيراد {{count}} قاعدة جديدة.",
     "licenseWarningTooltip": "النموذج {{model}} يستخدم الترخيص: {{license}}",
     "licenseConditionalShort": "ترخيص",

@@ -33,11 +33,26 @@ export const PronunciationRulesEditor: React.FC<PronunciationRulesEditorProps> =
   const [newIsRegex, setNewIsRegex] = useState(false);
   const [newCaseSensitive, setNewCaseSensitive] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [statusIsError, setStatusIsError] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleAddRule = () => {
     const term = newTerm.trim();
     if (!term) return;
+    if (newIsRegex) {
+      try {
+        new RegExp(term, newCaseSensitive ? 'g' : 'gi');
+      } catch (err) {
+        setStatusIsError(true);
+        setStatusMsg(
+          t('audiobooks.pronunciationInvalidRegex', {
+            error: err instanceof Error ? err.message : String(err),
+            defaultValue: 'Invalid regular expression: {{error}}',
+          })
+        );
+        return;
+      }
+    }
     const nextRule: PronunciationRule = {
       id: `pr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       term,
@@ -50,6 +65,7 @@ export const PronunciationRulesEditor: React.FC<PronunciationRulesEditorProps> =
     setNewTerm('');
     setNewSpoken('');
     setStatusMsg(null);
+    setStatusIsError(false);
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -60,6 +76,7 @@ export const PronunciationRulesEditor: React.FC<PronunciationRulesEditorProps> =
       const text = await file.text();
       const parsed = parsePronunciationRulesImport(text);
       if (parsed.length === 0) {
+        setStatusIsError(true);
         setStatusMsg(
           t('audiobooks.pronunciationImportEmpty', {
             defaultValue: 'No valid rules found in selected file.',
@@ -70,6 +87,7 @@ export const PronunciationRulesEditor: React.FC<PronunciationRulesEditorProps> =
       const merged = mergePronunciationRules(rules, parsed);
       const added = merged.length - rules.length;
       onChange(merged);
+      setStatusIsError(false);
       setStatusMsg(
         t('audiobooks.pronunciationImportDone', {
           count: added,
@@ -77,6 +95,7 @@ export const PronunciationRulesEditor: React.FC<PronunciationRulesEditorProps> =
         })
       );
     } catch {
+      setStatusIsError(true);
       setStatusMsg(
         t('audiobooks.pronunciationImportEmpty', {
           defaultValue: 'No valid rules found in selected file.',
@@ -202,7 +221,14 @@ export const PronunciationRulesEditor: React.FC<PronunciationRulesEditorProps> =
       </div>
 
       {statusMsg && (
-        <div className="text-[10.5px] text-[var(--c-working)]">{statusMsg}</div>
+        <div
+          role={statusIsError ? 'alert' : 'status'}
+          className={`text-[10.5px] ${
+            statusIsError ? 'text-[var(--c-errored)]' : 'text-[var(--c-working)]'
+          }`}
+        >
+          {statusMsg}
+        </div>
       )}
 
       {rules.length > 0 && (
