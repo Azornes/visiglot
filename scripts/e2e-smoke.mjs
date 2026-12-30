@@ -57,6 +57,7 @@
  *   - dubbing-tools-and-video-mux
  *   - subtitles-bulkpaste-shift-find-undo
  *   - settings-glossary-cleanup-file-import
+ *   - overlay-inspector-and-snapshot-upload
  *
  * Usage:
  *   npm run test:e2e
@@ -120,6 +121,7 @@ import { spec as audiobooksNavSegmentsAndExportPresetsSpec } from './e2e/specs/a
 import { spec as dubbingToolsAndVideoMuxSpec } from './e2e/specs/dubbing-tools-and-video-mux.mjs';
 import { spec as subtitlesBulkpasteShiftFindUndoSpec } from './e2e/specs/subtitles-bulkpaste-shift-find-undo.mjs';
 import { spec as settingsGlossaryCleanupFileImportSpec } from './e2e/specs/settings-glossary-cleanup-file-import.mjs';
+import { spec as overlayInspectorAndSnapshotUploadSpec } from './e2e/specs/overlay-inspector-and-snapshot-upload.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -206,6 +208,7 @@ async function main() {
     dubbingToolsAndVideoMuxSpec,
     subtitlesBulkpasteShiftFindUndoSpec,
     settingsGlossaryCleanupFileImportSpec,
+    overlayInspectorAndSnapshotUploadSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

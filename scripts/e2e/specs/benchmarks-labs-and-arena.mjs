@@ -11,6 +11,42 @@ export const spec = {
   preambleOptions: { seedHistory: false },
   buildBody() {
     return `
+      // Stub external OCR.space & Google Translate endpoints for deterministic, rate-limit-free CI runs
+      await page.route('https://api.ocr.space/**', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            IsErroredOnProcessing: false,
+            ParsedResults: [
+              {
+                ParsedText: 'Zażółć gęślą jaźń — Müller Straße',
+                TextOverlay: {
+                  Lines: [
+                    {
+                      LineText: 'Zażółć gęślą jaźń — Müller Straße',
+                      MinTop: 10,
+                      MaxHeight: 16,
+                      Words: [
+                        { WordText: 'Zażółć', Left: 4, Top: 10, Width: 45, Height: 14 },
+                        { WordText: 'gęślą', Left: 54, Top: 10, Width: 40, Height: 14 },
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        });
+      });
+      await page.route('https://translate.googleapis.com/**', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([[['Przetłumaczony tekst testowy', 'Sample source', null, null, 1]]]),
+        });
+      });
+
       await page.locator('[data-testid="sidebar-nav-benchmarks"]').first().click();
       await page.locator('[data-testid="benchmark-tab-runner"]').waitFor({ state: 'visible', timeout: 10000 });
       await page.locator('[data-testid="benchmark-tab-runner"]').click();
