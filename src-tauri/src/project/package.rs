@@ -18,7 +18,27 @@ use crate::subtitles::models::{
 
 const PROJECT_PACKAGE_SCHEMA_VERSION: u32 = 1;
 const PROJECT_PACKAGE_MAX_BYTES: u64 = 512 * 1024 * 1024;
+const PROJECT_PACKAGE_MAX_MANIFEST_BYTES: u64 = 50 * 1024 * 1024;
 const PROJECT_PACKAGE_MAX_EMBEDDED_BYTES: u64 = 384 * 1024 * 1024;
+
+fn read_zip_entry_bounded<R: Read>(
+    reader: R,
+    max_bytes: u64,
+    label: &str,
+) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    let limit = max_bytes
+        .checked_add(1)
+        .ok_or_else(|| format!("{label} limit overflowed"))?;
+    reader
+        .take(limit)
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(format!("{label} exceeds the safety size limit"));
+    }
+    Ok(bytes)
+}
 
 struct EmbeddedPackageFile {
     manifest: DubbingPackageFile,
@@ -480,35 +500,52 @@ fn package_payloads_from_file(
 
     let file = File::open(package_path).map_err(|error| error.to_string())?;
     let mut archive = ZipArchive::new(file).map_err(|error| error.to_string())?;
-    let mut manifest_raw = Vec::new();
-    {
-        let mut manifest = archive
+    let manifest_raw = {
+        let manifest = archive
             .by_name("manifest.json")
             .map_err(|error| format!("Project package has no manifest: {error}"))?;
-        if manifest.size() > PROJECT_PACKAGE_MAX_BYTES {
+        if manifest.size() > PROJECT_PACKAGE_MAX_MANIFEST_BYTES {
             return Err("Project package manifest is too large to open safely".to_string());
         }
-        manifest
-            .read_to_end(&mut manifest_raw)
-            .map_err(|error| error.to_string())?;
-    }
+        read_zip_entry_bounded(
+            manifest,
+            PROJECT_PACKAGE_MAX_MANIFEST_BYTES,
+            "Project package manifest",
+        )?
+    };
     let package: DubbingProjectPackage = serde_json::from_slice(&manifest_raw)
         .map_err(|error| format!("Invalid project package manifest: {error}"))?;
     let mut payloads = HashMap::new();
+    let mut total_read_bytes: u64 = 0;
     for file in &package.files {
         let expected_folder = package_folder_for_kind(&file.kind)
             .ok_or_else(|| format!("Unknown project package file kind: {}", file.kind))?;
         validate_package_relative_path(&file.path, expected_folder)?;
-        let mut entry = archive
+        if payloads.contains_key(&file.path) {
+            return Err(format!(
+                "Project package contains duplicate file path: {}",
+                file.path
+            ));
+        }
+        let remaining_bytes = PROJECT_PACKAGE_MAX_EMBEDDED_BYTES
+            .checked_sub(total_read_bytes)
+            .ok_or_else(|| {
+                "The embedded project package files exceed the 384 MB safety limit".to_string()
+            })?;
+        let entry = archive
             .by_name(&file.path)
             .map_err(|error| format!("Project package is missing {}: {error}", file.path))?;
-        if entry.size() > PROJECT_PACKAGE_MAX_EMBEDDED_BYTES {
+        if entry.size() > PROJECT_PACKAGE_MAX_EMBEDDED_BYTES || entry.size() > remaining_bytes {
             return Err(format!("Project package file is too large: {}", file.path));
         }
-        let mut bytes = Vec::new();
-        entry
-            .read_to_end(&mut bytes)
-            .map_err(|error| error.to_string())?;
+        let bytes = read_zip_entry_bounded(
+            entry,
+            remaining_bytes,
+            &format!("Project package file '{}'", file.path),
+        )?;
+        total_read_bytes = total_read_bytes
+            .checked_add(bytes.len() as u64)
+            .ok_or_else(|| "Project package size overflowed".to_string())?;
         payloads.insert(file.path.clone(), bytes);
     }
     Ok((package, payloads))
@@ -828,5 +865,67 @@ mod tests {
         assert!(Path::new(extracted_take).is_file());
         assert_eq!(std::fs::read(extracted_take).unwrap(), b"FAKE_TAKE");
         assert!(!imported.extracted_files.is_empty());
+    }
+
+    #[test]
+    fn read_zip_entry_bounded_rejects_oversized_stream() {
+        let payload = vec![b'A'; 1024];
+        assert!(read_zip_entry_bounded(payload.as_slice(), 1024, "test").is_ok());
+        let err = read_zip_entry_bounded(payload.as_slice(), 1023, "test").unwrap_err();
+        assert!(err.contains("safety size limit"));
+    }
+
+    #[test]
+    fn import_dubbing_package_rejects_invalid_archives_and_traversal() {
+        let dir = tempfile::tempdir().unwrap();
+        let non_zip = dir.path().join("fake.stdpack");
+        std::fs::write(&non_zip, b"not a zip file").unwrap();
+        assert!(import_dubbing_package_from_path(&non_zip.to_string_lossy()).is_err());
+
+        let write_zip = |name: &str, entries: &[(&str, &[u8])]| {
+            let p = dir.path().join(name);
+            let f = File::create(&p).unwrap();
+            let mut z = ZipWriter::new(f);
+            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+            for (entry_name, data) in entries {
+                z.start_file(*entry_name, opts).unwrap();
+                z.write_all(data).unwrap();
+            }
+            z.finish().unwrap();
+            p
+        };
+
+        let no_manifest = write_zip("no_manifest.stdpack", &[("other.txt", b"hi")]);
+        assert!(import_dubbing_package_from_path(&no_manifest.to_string_lossy()).is_err());
+
+        let bad_schema = write_zip(
+            "bad_schema.stdpack",
+            &[(
+                "manifest.json",
+                br#"{"schema_version":99,"app":"Visiglot","created_at":"2026-01-01","document":{"schema_version":2,"app":"Visiglot","saved_at":"2026-01-01","project":{"source_file":"a.srt","format":"srt","entries":[]},"settings":{},"model_profiles":[],"voice_profiles":[]},"files":[]}"#,
+            )],
+        );
+        assert!(import_dubbing_package_from_path(&bad_schema.to_string_lossy()).is_err());
+
+        let wrong_app = write_zip(
+            "wrong_app.stdpack",
+            &[(
+                "manifest.json",
+                br#"{"schema_version":1,"app":"OtherApp","created_at":"2026-01-01","document":{"schema_version":2,"app":"Visiglot","saved_at":"2026-01-01","project":{"source_file":"a.srt","format":"srt","entries":[]},"settings":{},"model_profiles":[],"voice_profiles":[]},"files":[]}"#,
+            )],
+        );
+        assert!(import_dubbing_package_from_path(&wrong_app.to_string_lossy()).is_err());
+
+        let traversal = write_zip(
+            "traversal.stdpack",
+            &[
+                (
+                    "manifest.json",
+                    br#"{"schema_version":1,"app":"Visiglot","created_at":"2026-01-01","document":{"schema_version":2,"app":"Visiglot","saved_at":"2026-01-01","project":{"source_file":"a.srt","format":"srt","entries":[]},"settings":{},"model_profiles":[],"voice_profiles":[]},"files":[{"item_index":0,"kind":"audio","path":"audio/../evil.wav","reference":null,"size_bytes":4,"sha256":""}]}"#,
+                ),
+                ("audio/../evil.wav", b"EVIL"),
+            ],
+        );
+        assert!(import_dubbing_package_from_path(&traversal.to_string_lossy()).is_err());
     }
 }

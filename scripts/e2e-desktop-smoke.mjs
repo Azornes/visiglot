@@ -808,6 +808,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 23. Real OCR ROI/availability guards, audiobook corrupt-format & HTML entity/UTF-8 BOM tests, runtime delete/version & speech job guards
   await runOcrAudiobookFormatsRuntimeAndSpeechGuardsE2e(cdp);
+
+  // 24. Real .stdpack ZIP security guards (non-ZIP, missing manifest, bad schema/app, traversal, duplicate, bad SHA-256) & audiobook export guards
+  await runPackageSecurityAndAudiobookExportGuardsE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -3944,6 +3947,239 @@ async function runOcrAudiobookFormatsRuntimeAndSpeechGuardsE2e(cdp) {
         )
         .catch(() => {});
     }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+function crc32Bytes(buf) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buf.length; i += 1) {
+    crc ^= buf[i];
+    for (let j = 0; j < 8; j += 1) {
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function writeStoredZip(filePath, entries) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const [rawName, rawData] of entries) {
+    const nameBuf = Buffer.from(rawName, 'utf8');
+    const dataBuf = Buffer.isBuffer(rawData) ? rawData : Buffer.from(rawData, 'utf8');
+    const crc = crc32Bytes(dataBuf);
+
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 6);
+    local.writeUInt16LE(0, 8); // stored
+    local.writeUInt16LE(0, 10);
+    local.writeUInt16LE(0, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(dataBuf.length, 18);
+    local.writeUInt32LE(dataBuf.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    local.writeUInt16LE(0, 28);
+    localParts.push(local, nameBuf, dataBuf);
+
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0, 8);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt16LE(0, 12);
+    central.writeUInt16LE(0, 14);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(dataBuf.length, 20);
+    central.writeUInt32LE(dataBuf.length, 24);
+    central.writeUInt16LE(nameBuf.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE(0, 38);
+    central.writeUInt32LE(offset, 42);
+    centralParts.push(central, nameBuf);
+
+    offset += local.length + nameBuf.length + dataBuf.length;
+  }
+  const centralSize = centralParts.reduce((s, b) => s + b.length, 0);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(centralSize, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+  fs.writeFileSync(filePath, Buffer.concat([...localParts, ...centralParts, eocd]));
+}
+
+async function runPackageSecurityAndAudiobookExportGuardsE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-desktop-e2e-sec24-'));
+  try {
+    const baseDoc = {
+      schema_version: 2,
+      app: 'Visiglot',
+      saved_at: '2026-01-01T00:00:00Z',
+      project: { source_file: 'a.srt', format: 'srt', entries: [] },
+      settings: {},
+      model_profiles: [],
+      voice_profiles: [],
+    };
+    const makeManifest = (overrides = {}) =>
+      JSON.stringify({
+        schema_version: 1,
+        app: 'Visiglot',
+        created_at: '2026-01-01T00:00:00Z',
+        document: baseDoc,
+        files: [],
+        ...overrides,
+      });
+
+    const nonZip = path.join(tempDir, 'non_zip.stdpack');
+    fs.writeFileSync(nonZip, 'not a zip archive', 'utf8');
+
+    const noManifest = path.join(tempDir, 'no_manifest.stdpack');
+    writeStoredZip(noManifest, [['hello.txt', 'hi']]);
+
+    const badSchema = path.join(tempDir, 'bad_schema.stdpack');
+    writeStoredZip(badSchema, [['manifest.json', makeManifest({ schema_version: 99 })]]);
+
+    const wrongApp = path.join(tempDir, 'wrong_app.stdpack');
+    writeStoredZip(wrongApp, [['manifest.json', makeManifest({ app: 'EvilApp' })]]);
+
+    const traversal = path.join(tempDir, 'traversal.stdpack');
+    writeStoredZip(traversal, [
+      [
+        'manifest.json',
+        makeManifest({
+          files: [{ item_index: 0, kind: 'audio', path: 'audio/../evil.wav', reference: null, size_bytes: 4, sha256: '' }],
+        }),
+      ],
+      ['audio/../evil.wav', 'EVIL'],
+    ]);
+
+    const dupEntry = path.join(tempDir, 'dup_entry.stdpack');
+    writeStoredZip(dupEntry, [
+      [
+        'manifest.json',
+        makeManifest({
+          files: [
+            { item_index: 0, kind: 'audio', path: 'audio/0000_audio.wav', reference: null, size_bytes: 4, sha256: '' },
+            { item_index: 0, kind: 'audio', path: 'audio/0000_audio.wav', reference: null, size_bytes: 4, sha256: '' },
+          ],
+        }),
+      ],
+      ['audio/0000_audio.wav', 'TEST'],
+    ]);
+
+    const badSha = path.join(tempDir, 'bad_sha.stdpack');
+    writeStoredZip(badSha, [
+      [
+        'manifest.json',
+        makeManifest({
+          files: [
+            {
+              item_index: 0,
+              kind: 'audio',
+              path: 'audio/0000_audio.wav',
+              reference: null,
+              size_bytes: 4,
+              sha256: '0'.repeat(64),
+            },
+          ],
+        }),
+      ],
+      ['audio/0000_audio.wav', 'TEST'],
+    ]);
+
+    const missingFile = path.join(tempDir, 'missing_file.stdpack');
+    writeStoredZip(missingFile, [
+      [
+        'manifest.json',
+        makeManifest({
+          files: [{ item_index: 0, kind: 'audio', path: 'audio/0000_audio.wav', reference: null, size_bytes: 4, sha256: '' }],
+        }),
+      ],
+    ]);
+
+    const corruptProj = path.join(tempDir, 'corrupt.stdproj');
+    fs.writeFileSync(corruptProj, '{broken json', 'utf8');
+    const missingProj = path.join(tempDir, 'does_not_exist.stdproj');
+    const badBookOut = path.join(tempDir, 'out.unknown');
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const mustThrow = async (label, fn) => {
+          try {
+            await fn();
+            return { label, threw: false };
+          } catch (err) {
+            return { label, threw: true, msg: String(err).slice(0, 160) };
+          }
+        };
+        const inv = window.__TAURI_INTERNALS__.invoke;
+        const rejects = await Promise.all([
+          mustThrow('non_zip', () => inv('import_dubbing_package', { path: ${JSON.stringify(nonZip)} })),
+          mustThrow('no_manifest', () => inv('import_dubbing_package', { path: ${JSON.stringify(noManifest)} })),
+          mustThrow('bad_schema', () => inv('import_dubbing_package', { path: ${JSON.stringify(badSchema)} })),
+          mustThrow('wrong_app', () => inv('import_dubbing_package', { path: ${JSON.stringify(wrongApp)} })),
+          mustThrow('traversal', () => inv('import_dubbing_package', { path: ${JSON.stringify(traversal)} })),
+          mustThrow('dup_entry', () => inv('import_dubbing_package', { path: ${JSON.stringify(dupEntry)} })),
+          mustThrow('bad_sha', () => inv('import_dubbing_package', { path: ${JSON.stringify(badSha)} })),
+          mustThrow('missing_file', () => inv('import_dubbing_package', { path: ${JSON.stringify(missingFile)} })),
+          mustThrow('corrupt_stdproj', () => inv('load_dubbing_project', { path: ${JSON.stringify(corruptProj)} })),
+          mustThrow('missing_stdproj', () => inv('load_dubbing_project', { path: ${JSON.stringify(missingProj)} })),
+          mustThrow('bad_save_schema', () => inv('save_dubbing_project', {
+            path: ${JSON.stringify(path.join(tempDir, 'bad_save.stdproj'))},
+            document: {
+              schemaVersion: 99,
+              app: 'Visiglot',
+              savedAt: '2026-01-01T00:00:00Z',
+              project: { source_file: 'a.srt', format: 'srt', entries: [] },
+              settings: {},
+              modelProfiles: [],
+              voiceProfiles: [],
+            },
+          })),
+          mustThrow('export_book_bad_format', () => inv('export_audiobook', {
+            request: {
+              project: {
+                id: 'sec24-book',
+                metadata: { title: 'Test', author: '', language: 'en' },
+                chapters: [],
+                pronunciationRules: [],
+                voiceMap: {},
+                createdAt: '2026-01-01T00:00:00Z',
+                updatedAt: '2026-01-01T00:00:00Z',
+                sourceFormat: 'txt',
+                sourcePath: '',
+              },
+              outputPath: ${JSON.stringify(badBookOut)},
+              format: 'nonexistent_fmt',
+            },
+          })),
+        ]);
+        return { rejects };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    for (const r of res?.rejects || []) {
+      if (!r?.threw) {
+        throw new Error(`Expected Section 24 IPC rejection for ${r?.label}, but it succeeded!`);
+      }
+    }
+    console.log(
+      `PASS: Section 24 .stdpack ZIP security (non-ZIP, no manifest, bad schema/app, traversal, dup, bad SHA-256, missing file), .stdproj & audiobook export guards verified`
+    );
+  } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }

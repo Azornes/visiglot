@@ -76,15 +76,38 @@ pub const PRIMARY_PLUGIN_SCRIPT_FILE: &str = "provider.js";
 pub const FALLBACK_PLUGIN_SCRIPT_FILE: &str = "index.js";
 
 /// Resolves the script entrypoint path inside a dynamic extension directory.
-/// When `explicit_entrypoint` is provided and non-empty, only that relative path is checked;
+/// When `explicit_entrypoint` is provided and non-empty, only a safe relative path staying
+/// inside `dir` (no absolute paths, drive prefixes, `..` traversal, or backslashes) is allowed;
 /// otherwise `provider.js` takes priority over the legacy `index.js` fallback.
 pub fn resolve_plugin_script_path(
     dir: &Path,
     explicit_entrypoint: Option<&str>,
 ) -> Option<PathBuf> {
     if let Some(entrypoint) = explicit_entrypoint.map(str::trim).filter(|s| !s.is_empty()) {
-        let candidate = dir.join(entrypoint);
-        return candidate.exists().then_some(candidate);
+        if entrypoint.contains('\0') || entrypoint.contains('\\') {
+            return None;
+        }
+        let rel = Path::new(entrypoint);
+        if rel.is_absolute()
+            || rel.components().any(|c| {
+                !matches!(
+                    c,
+                    std::path::Component::Normal(_) | std::path::Component::CurDir
+                )
+            })
+        {
+            return None;
+        }
+        let candidate = dir.join(rel);
+        if !candidate.exists() {
+            return None;
+        }
+        if let (Ok(canon_dir), Ok(canon_file)) = (dir.canonicalize(), candidate.canonicalize())
+            && !canon_file.starts_with(&canon_dir)
+        {
+            return None;
+        }
+        return Some(candidate);
     }
     for filename in [PRIMARY_PLUGIN_SCRIPT_FILE, FALLBACK_PLUGIN_SCRIPT_FILE] {
         let candidate = dir.join(filename);
@@ -157,5 +180,29 @@ mod tests {
         let loaded = load_single_extension(dir.path()).unwrap();
         assert_eq!(loaded.manifest.id, "ext_a");
         assert_eq!(loaded.script_code, "export default {};");
+    }
+
+    #[test]
+    fn resolve_plugin_script_path_blocks_traversal_and_absolute_paths() {
+        let parent = tempfile::tempdir().unwrap();
+        let ext_dir = parent.path().join("ext");
+        fs::create_dir_all(ext_dir.join("sub")).unwrap();
+        fs::write(parent.path().join("secret.txt"), "top-secret").unwrap();
+        fs::write(ext_dir.join("provider.js"), "ok").unwrap();
+        fs::write(ext_dir.join("sub").join("main.js"), "sub-ok").unwrap();
+
+        assert!(resolve_plugin_script_path(&ext_dir, Some("../secret.txt")).is_none());
+        assert!(resolve_plugin_script_path(&ext_dir, Some("..\\secret.txt")).is_none());
+        assert!(resolve_plugin_script_path(&ext_dir, Some("sub/../../secret.txt")).is_none());
+        assert!(
+            resolve_plugin_script_path(
+                &ext_dir,
+                Some(&parent.path().join("secret.txt").to_string_lossy())
+            )
+            .is_none()
+        );
+        assert!(resolve_plugin_script_path(&ext_dir, Some("provider.js\0.txt")).is_none());
+        assert!(resolve_plugin_script_path(&ext_dir, Some("provider.js")).is_some());
+        assert!(resolve_plugin_script_path(&ext_dir, Some("sub/main.js")).is_some());
     }
 }
