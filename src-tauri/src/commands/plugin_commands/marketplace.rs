@@ -221,15 +221,33 @@ pub async fn fetch_marketplace_plugins(
     })
 }
 
+fn validate_export_plugin_id(raw: &str) -> Result<String, String> {
+    let clean = raw
+        .trim()
+        .strip_prefix("dynamic:")
+        .unwrap_or_else(|| raw.trim())
+        .trim();
+    if clean.is_empty() {
+        return Err("Brak identyfikatora wtyczki do wyeksportowania".to_string());
+    }
+    if clean.contains("..")
+        || clean.contains('/')
+        || clean.contains('\\')
+        || !clean
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Err(format!("Nieprawidłowy identyfikator wtyczki: {}", clean));
+    }
+    Ok(clean.to_string())
+}
+
 #[tauri::command]
 pub async fn export_plugin_bundle(
     plugin_id: String,
     category: Option<String>,
 ) -> Result<String, String> {
-    let clean_id = plugin_id.replace("dynamic:", "").trim().to_string();
-    if clean_id.is_empty() {
-        return Err("Brak identyfikatora wtyczki do wyeksportowania".to_string());
-    }
+    let clean_id = validate_export_plugin_id(&plugin_id)?;
 
     let is_ocr =
         category.as_deref().map(|c| c == "ocr").unwrap_or(false) || clean_id.contains("ocr");
@@ -239,16 +257,16 @@ pub async fn export_plugin_bundle(
     let def_dir = crate::dynamic_extensions::default_extensions_dir(subfolder);
 
     let mut plugin_dir = None;
-    if let Some(p) = proj_dir {
-        let candidate = p.join(&clean_id);
-        if candidate.exists() {
-            plugin_dir = Some(candidate);
-        }
-    }
-    if plugin_dir.is_none() {
-        let candidate = def_dir.join(&clean_id);
-        if candidate.exists() {
-            plugin_dir = Some(candidate);
+    for base in [proj_dir, Some(def_dir)].into_iter().flatten() {
+        let candidate = base.join(&clean_id);
+        if candidate.exists()
+            && let (Ok(canon_base), Ok(canon_cand)) =
+                (base.canonicalize(), candidate.canonicalize())
+            && canon_cand.starts_with(&canon_base)
+            && canon_cand != canon_base
+        {
+            plugin_dir = Some(canon_cand);
+            break;
         }
     }
 

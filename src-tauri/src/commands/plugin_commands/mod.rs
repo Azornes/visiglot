@@ -106,6 +106,44 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_export_plugin_bundle_blocks_path_traversal() {
+        for malicious in [
+            "../secret",
+            "../../etc",
+            "..\\windows",
+            "sub/dir",
+            "C:\\Windows",
+            "   ",
+        ] {
+            let res = export_plugin_bundle(malicious.to_string(), None).await;
+            assert!(
+                res.is_err(),
+                "expected traversal id {malicious:?} to be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn test_build_scaffold_files_escapes_json_and_js_safely() {
+        let tricky_name = "My \"Quoted\" \\ `Plugin`\nLine2";
+        let tricky_author = "Jane \"Dev\"\\O'Brien\nCorp";
+        let (manifest_raw, script_raw) = install::build_scaffold_files(
+            "translator",
+            "tricky_id",
+            tricky_name,
+            Some(tricky_author),
+        );
+        let parsed: serde_json::Value = serde_json::from_str(&manifest_raw)
+            .expect("scaffolded manifest must be valid JSON even with quotes/backslashes/newlines");
+        assert_eq!(parsed["id"], "tricky_id");
+        assert_eq!(parsed["name"], tricky_name);
+        assert_eq!(parsed["author"], tricky_author);
+        assert!(
+            script_raw.contains("const PLUGIN_NAME = \"My \\\"Quoted\\\" \\\\ `Plugin`\\nLine2\";")
+        );
+    }
+
+    #[tokio::test]
     async fn test_scaffold_and_install_plugin_validation_errors() {
         let empty_id_res = scaffold_dynamic_extension(
             "translator".to_string(),

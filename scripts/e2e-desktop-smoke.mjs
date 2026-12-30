@@ -796,6 +796,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 19. Real FFmpeg advanced audio (split timestamps, 5.1 center channel, overlap/fade dub mix, MP3/WAV audiobook export, missing asset report)
   await runFfmpegAdvancedAndAssetReportE2e(cdp);
+
+  // 20. Real OCR base64/multi guards, text-hooker status/guards, plugin traversal/escaping/URL/health security checks
+  await runOcrPluginsHookerAndSecurityE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -3194,6 +3197,180 @@ async function runFfmpegAdvancedAndAssetReportE2e(cdp) {
     }
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
+}
+
+async function runOcrPluginsHookerAndSecurityE2e(cdp) {
+  const tinyPngB64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+  const res = await cdp.evalValue(
+    `(async () => {
+      const expectReject = async (label, cmd, args) => {
+        try {
+          await window.__TAURI_INTERNALS__.invoke(cmd, args);
+          return { label, threw: false, msg: '' };
+        } catch (err) {
+          return { label, threw: true, msg: String(err) };
+        }
+      };
+
+      // 1. OCR invalid base64 & multi-engine unknown engine (structured error, no panic/silent fallback)
+      const badB64Single = await expectReject('ocr_image_base64:bad', 'ocr_image_base64', {
+        imageBase64: '!!!invalid-b64!!!',
+        lang: 'en',
+        engine: null,
+      });
+      const badB64Struct = await expectReject('ocr_image_structured:bad', 'ocr_image_structured', {
+        imageBase64: '!!!invalid-b64!!!',
+        lang: 'en',
+        engine: null,
+      });
+      const badB64Multi = await expectReject('ocr_image_multi:bad', 'ocr_image_multi', {
+        imageBase64: '!!!invalid-b64!!!',
+        lang: 'en',
+        engines: ['windows_ocr'],
+      });
+      const multiUnknown = await window.__TAURI_INTERNALS__.invoke('ocr_image_multi', {
+        imageBase64: ${JSON.stringify(tinyPngB64)},
+        lang: 'en',
+        engines: ['nonexistent_ocr_e2e_engine'],
+      });
+
+      // 2. Foreground window & Text Hooker safe idle status / detach / invalid attach guard
+      const fgInfo = await window.__TAURI_INTERNALS__.invoke('get_foreground_window_info');
+      const hookStatus = await window.__TAURI_INTERNALS__.invoke('get_text_hook_status');
+      await window.__TAURI_INTERNALS__.invoke('detach_text_hook');
+      const badAttach = await expectReject('attach_text_hook:bad', 'attach_text_hook', {
+        pid: 0,
+        processName: 'nonexistent.exe',
+        pluginId: 'nonexistent_hook_plugin_e2e',
+      });
+
+      // 3. Plugin security guards: path traversal on export_plugin_bundle + real bundle export
+      const traversalExport = await expectReject('export_plugin_bundle:traversal', 'export_plugin_bundle', {
+        pluginId: '../../etc',
+        category: 'translator',
+      });
+      const missingExport = await expectReject('export_plugin_bundle:missing', 'export_plugin_bundle', {
+        pluginId: 'nonexistent_plugin_e2e_999',
+        category: 'translator',
+      });
+      const hyBundleRaw = await window.__TAURI_INTERNALS__.invoke('export_plugin_bundle', {
+        pluginId: 'dynamic:hy_mt3',
+        category: 'translator',
+      });
+      const hyBundle = JSON.parse(hyBundleRaw);
+
+      // 4. scaffold_dynamic_extension invalid id & install_plugin_* validation guards
+      const badScaffold = await expectReject('scaffold_dynamic_extension:empty', 'scaffold_dynamic_extension', {
+        category: 'translator',
+        id: '---',
+        name: 'Bad',
+        author: null,
+      });
+      const badInstallExt = await expectReject('install_plugin_file:exe', 'install_plugin_file', {
+        fileName: 'malware.exe',
+        fileData: [77, 90],
+        sourcePath: null,
+      });
+      const badInstallJson = await expectReject('install_plugin_file:badjson', 'install_plugin_file', {
+        fileName: 'broken.json',
+        fileData: Array.from(new TextEncoder().encode('{broken')),
+        sourcePath: null,
+      });
+      const badInstallNoId = await expectReject('install_plugin_file:noid', 'install_plugin_file', {
+        fileName: 'noid.json',
+        fileData: Array.from(new TextEncoder().encode('{"name":"NoId"}')),
+        sourcePath: null,
+      });
+      const badUrlFile = await expectReject('install_plugin_from_url:file', 'install_plugin_from_url', {
+        url: 'file:///C:/Windows/win.ini',
+      });
+      const badUrlFtp = await expectReject('install_plugin_from_url:ftp', 'install_plugin_from_url', {
+        url: 'ftp://example.com/plugin.js',
+      });
+
+      // 5. test_plugin_health guards across kinds
+      const healthBadKind = await expectReject('test_plugin_health:badkind', 'test_plugin_health', {
+        kind: 'bogus_kind',
+        pluginId: 'x',
+      });
+      const healthMissingOcr = await window.__TAURI_INTERNALS__.invoke('test_plugin_health', {
+        kind: 'ocr',
+        pluginId: 'nonexistent_ocr_e2e_999',
+      });
+      const healthMissingHook = await window.__TAURI_INTERNALS__.invoke('test_plugin_health', {
+        kind: 'text_hook',
+        pluginId: 'nonexistent_hook_e2e_999',
+      });
+      const healthChromeSpeech = await window.__TAURI_INTERNALS__.invoke('test_plugin_health', {
+        kind: 'speech',
+        pluginId: 'chrome_speech',
+      });
+
+      return {
+        badB64Single,
+        badB64Struct,
+        badB64Multi,
+        multiUnknown,
+        fgOk: fgInfo === null || typeof fgInfo === 'object',
+        hookIdle: hookStatus && hookStatus.is_attached === false,
+        badAttach,
+        traversalExport,
+        missingExport,
+        hyBundleOk: hyBundle?.id === 'hy_mt3' && typeof hyBundle?.payload === 'string' && hyBundle.payload.length > 20,
+        badScaffold,
+        badInstallExt,
+        badInstallJson,
+        badInstallNoId,
+        badUrlFile,
+        badUrlFtp,
+        healthBadKind,
+        healthMissingOcrOkFalse: healthMissingOcr && healthMissingOcr.ok === false,
+        healthMissingHookOkFalse: healthMissingHook && healthMissingHook.ok === false,
+        healthChromeSpeechOkTrue: healthChromeSpeech && healthChromeSpeech.ok === true,
+      };
+    })()`,
+    { awaitPromise: true }
+  );
+
+  const expectedRejects = [
+    res.badB64Single,
+    res.badB64Struct,
+    res.badB64Multi,
+    res.badAttach,
+    res.traversalExport,
+    res.missingExport,
+    res.badScaffold,
+    res.badInstallExt,
+    res.badInstallJson,
+    res.badInstallNoId,
+    res.badUrlFile,
+    res.badUrlFtp,
+    res.healthBadKind,
+  ];
+  for (const r of expectedRejects) {
+    if (!r?.threw) {
+      throw new Error(`Expected IPC rejection for ${r?.label}, but it succeeded!`);
+    }
+  }
+  const multiRow = Array.isArray(res.multiUnknown) ? res.multiUnknown[0] : null;
+  if (!multiRow || multiRow.success !== false) {
+    throw new Error(`Expected structured failure from ocr_image_multi(unknown): ${JSON.stringify(res.multiUnknown)}`);
+  }
+  if (
+    !res.fgOk ||
+    !res.hookIdle ||
+    !res.hyBundleOk ||
+    !res.healthMissingOcrOkFalse ||
+    !res.healthMissingHookOkFalse ||
+    !res.healthChromeSpeechOkTrue
+  ) {
+    throw new Error(`Section 20 contract check failed: ${JSON.stringify(res)}`);
+  }
+  console.log(
+    `PASS: OCR base64/multi guards, text-hooker idle/attach guard, plugin traversal block, bundle export (hy_mt3), install URL/JSON guards & plugin health verified`
+  );
 }
 
 function paethPredictor(a, b, c) {

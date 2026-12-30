@@ -25,6 +25,90 @@ pub async fn open_plugins_folder(kind: Option<String>) -> Result<String, String>
     Ok(target_dir.to_string_lossy().to_string())
 }
 
+pub(super) fn build_scaffold_files(
+    category: &str,
+    clean_id: &str,
+    name: &str,
+    author: Option<&str>,
+) -> (String, String) {
+    let author_str = author.unwrap_or("Developer");
+    let manifest = serde_json::json!({
+        "id": clean_id,
+        "name": name,
+        "version": "1.0.0",
+        "description": format!("{name} - wtyczka dynamiczna QuickJS"),
+        "author": author_str,
+        "enabled": true,
+        "config_schema": [
+            {
+                "id": "api_key",
+                "label": "Klucz API",
+                "type": "secret",
+                "placeholder": "Wprowadź klucz autoryzacji..."
+            },
+            {
+                "id": "api_url",
+                "label": "Adres URL serwera",
+                "type": "text",
+                "defaultValue": "https://api.example.com",
+                "urlProtocol": true
+            }
+        ]
+    });
+    let manifest_content =
+        serde_json::to_string_pretty(&manifest).unwrap_or_else(|_| "{}".to_string());
+    let name_json = serde_json::to_string(name).unwrap_or_else(|_| "\"Plugin\"".to_string());
+
+    let script_content = if category == "ocr" {
+        format!(
+            r#"/**
+ * Wtyczka OCR Visiglot (QuickJS)
+ * @param {{string}} imageBase64 - Obraz w formacie Base64 (PNG/JPEG)
+ * @param {{string}} lang - Kod języka rozpoznawania (np. "en", "pl")
+ * @param {{object}} context - Środowisko wykonawcze (context.fetch, context.config itp.)
+ */
+const PLUGIN_NAME = {name_json};
+
+export default {{
+    async recognize(imageBase64, lang, context) {{
+        console.log(`[${{PLUGIN_NAME}}] Rozpoznawanie tekstu dla języka: ${{lang}}`);
+        const config = context.config || {{}};
+        const apiUrl = config.api_url || "https://api.example.com";
+        const apiKey = config.api_key || "";
+
+        return `[Rozpoznany tekst przez wtyczkę ${{PLUGIN_NAME}}]`;
+    }}
+}};
+"#
+        )
+    } else {
+        format!(
+            r#"/**
+ * Wtyczka Tłumacza Visiglot (QuickJS)
+ * @param {{string}} text - Tekst wejściowy do przetłumaczenia
+ * @param {{string}} fromLang - Język źródłowy (np. "auto", "en")
+ * @param {{string}} toLang - Język docelowy (np. "pl")
+ * @param {{object}} context - Środowisko wykonawcze (context.fetch, context.config itp.)
+ */
+const PLUGIN_NAME = {name_json};
+
+export default {{
+    async translate(text, fromLang, toLang, context) {{
+        console.log(`[${{PLUGIN_NAME}}] Tłumaczenie: "${{text.slice(0, 30)}}..." (${{fromLang}} -> ${{toLang}})`);
+        const config = context.config || {{}};
+        const apiUrl = config.api_url || "https://api.example.com";
+        const apiKey = config.api_key || "";
+
+        return `[${{PLUGIN_NAME}}] ${{text}}`;
+    }}
+}};
+"#
+        )
+    };
+
+    (manifest_content, script_content)
+}
+
 #[tauri::command]
 pub async fn scaffold_dynamic_extension(
     category: String,
@@ -48,75 +132,8 @@ pub async fn scaffold_dynamic_extension(
     std::fs::create_dir_all(&plugin_dir)
         .map_err(|e| format!("Błąd tworzenia folderu wtyczki: {}", e))?;
 
-    let author_str = author.unwrap_or_else(|| "Developer".to_string());
-    let manifest_content = format!(
-        r#"{{
-  "id": "{clean_id}",
-  "name": "{name}",
-  "version": "1.0.0",
-  "description": "{name} - wtyczka dynamiczna QuickJS",
-  "author": "{author_str}",
-  "enabled": true,
-  "config_schema": [
-    {{
-      "id": "api_key",
-      "label": "Klucz API",
-      "type": "secret",
-      "placeholder": "Wprowadź klucz autoryzacji..."
-    }},
-    {{
-      "id": "api_url",
-      "label": "Adres URL serwera",
-      "type": "text",
-      "defaultValue": "https://api.example.com",
-      "urlProtocol": true
-    }}
-  ]
-}}"#
-    );
-
-    let script_content = if category == "ocr" {
-        format!(
-            r#"/**
- * Wtyczka OCR Visiglot (QuickJS)
- * @param {{string}} imageBase64 - Obraz w formacie Base64 (PNG/JPEG)
- * @param {{string}} lang - Kod języka rozpoznawania (np. "en", "pl")
- * @param {{object}} context - Środowisko wykonawcze (context.fetch, context.config itp.)
- */
-export default {{
-    async recognize(imageBase64, lang, context) {{
-        console.log(`[{name}] Rozpoznawanie tekstu dla języka: ${{lang}}`);
-        const config = context.config || {{}};
-        const apiUrl = config.api_url || "https://api.example.com";
-        const apiKey = config.api_key || "";
-
-        return `[Rozpoznany tekst przez wtyczkę {name}]`;
-    }}
-}};
-"#
-        )
-    } else {
-        format!(
-            r#"/**
- * Wtyczka Tłumacza Visiglot (QuickJS)
- * @param {{string}} text - Tekst wejściowy do przetłumaczenia
- * @param {{string}} fromLang - Język źródłowy (np. "auto", "en")
- * @param {{string}} toLang - Język docelowy (np. "pl")
- * @param {{object}} context - Środowisko wykonawcze (context.fetch, context.config itp.)
- */
-export default {{
-    async translate(text, fromLang, toLang, context) {{
-        console.log(`[{name}] Tłumaczenie: "${{text.slice(0, 30)}}..." (${{fromLang}} -> ${{toLang}})`);
-        const config = context.config || {{}};
-        const apiUrl = config.api_url || "https://api.example.com";
-        const apiKey = config.api_key || "";
-
-        return `[{name}] ${{text}}`;
-    }}
-}};
-"#
-        )
-    };
+    let (manifest_content, script_content) =
+        build_scaffold_files(&category, &clean_id, &name, author.as_deref());
 
     let script_file = crate::dynamic_extensions::loader::PRIMARY_PLUGIN_SCRIPT_FILE;
     let manifest_path = plugin_dir.join("manifest.json");
