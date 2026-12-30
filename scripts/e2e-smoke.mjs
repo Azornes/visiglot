@@ -66,6 +66,7 @@
  *   - pronunciation-lexicon-and-audiobook-player
  *   - model-center-cache-inventory-and-runtime
  *   - ocr-engine-pool-and-modes
+ *   - benchmarks-trends-matrix-and-polish-tts
  *
  * Usage:
  *   npm run test:e2e
@@ -138,6 +139,7 @@ import { spec as pluginsDropzoneFilterAndInteractiveTestSpec } from './e2e/specs
 import { spec as pronunciationLexiconAndAudiobookPlayerSpec } from './e2e/specs/pronunciation-lexicon-and-audiobook-player.mjs';
 import { spec as modelCenterCacheInventoryAndRuntimeSpec } from './e2e/specs/model-center-cache-inventory-and-runtime.mjs';
 import { spec as ocrEnginePoolAndModesSpec } from './e2e/specs/ocr-engine-pool-and-modes.mjs';
+import { spec as benchmarksTrendsMatrixAndPolishTtsSpec } from './e2e/specs/benchmarks-trends-matrix-and-polish-tts.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -233,6 +235,7 @@ async function main() {
     pronunciationLexiconAndAudiobookPlayerSpec,
     modelCenterCacheInventoryAndRuntimeSpec,
     ocrEnginePoolAndModesSpec,
+    benchmarksTrendsMatrixAndPolishTtsSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
