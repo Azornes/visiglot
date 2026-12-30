@@ -343,6 +343,12 @@ pub(crate) fn parse_pasted_audiobook_text(
 }
 
 pub(crate) fn decode_text_bytes(bytes: &[u8]) -> String {
+    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        return encoding_rs::UTF_16LE.decode(rest).0.into_owned();
+    }
+    if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        return encoding_rs::UTF_16BE.decode(rest).0.into_owned();
+    }
     if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
         return String::from_utf8_lossy(rest).into_owned();
     }
@@ -729,6 +735,22 @@ mod tests {
         let (encoded, _, _) = WINDOWS_1250.encode("Rozdział 1: Łódź i żółć");
         let decoded = decode_text_bytes(&encoded);
         assert_eq!(decoded, "Rozdział 1: Łódź i żółć");
+    }
+
+    #[test]
+    fn decodes_utf16_le_and_be_bom_bytes_cleanly() {
+        let text = "Rozdział 1: Zażółć gęślą jaźń";
+        let mut le = vec![0xFF, 0xFE];
+        for unit in text.encode_utf16() {
+            le.extend_from_slice(&unit.to_le_bytes());
+        }
+        assert_eq!(decode_text_bytes(&le), text);
+
+        let mut be = vec![0xFE, 0xFF];
+        for unit in text.encode_utf16() {
+            be.extend_from_slice(&unit.to_be_bytes());
+        }
+        assert_eq!(decode_text_bytes(&be), text);
     }
 
     #[test]

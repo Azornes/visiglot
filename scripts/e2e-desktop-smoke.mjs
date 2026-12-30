@@ -814,6 +814,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 25. Real uncovered IPC command contracts & guards (updater, plugin manifest update, split-by-silence, whisper verify/align, dubbing/audiobook generation guards, cancel dictation)
   await runUncoveredIpcContractsAndGuardsE2e(cdp);
+
+  // 26. Real UTF-16LE/BE BOM subtitles & audiobook TXT, ASS override/multiline round-trip, 5000-line SRT stress test & clean_text Unicode/RTL/CJK edges
+  await runEncodingStressAssAndCleanerEdgesE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -4340,6 +4343,153 @@ async function runUncoveredIpcContractsAndGuardsE2e(cdp) {
       `PASS: Section 25 uncovered IPC contracts (cancel_dictation, split_by_silence=${res.splitCount} segs, updater/manifest/whisper/align/dub/book guards) verified`
     );
   } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runEncodingStressAssAndCleanerEdgesE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-desktop-e2e-sec26-'));
+  let utf16BookId = null;
+  try {
+    const sampleSrt = [
+      '1',
+      '00:00:01,000 --> 00:00:02,500',
+      'Zażółć gęślą jaźń',
+      '',
+    ].join('\n');
+
+    // UTF-16LE BOM
+    const lePath = path.join(tempDir, 'utf16le.srt');
+    fs.writeFileSync(lePath, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(sampleSrt, 'utf16le')]));
+
+    // UTF-16BE BOM
+    const leBody = Buffer.from(sampleSrt, 'utf16le');
+    const beBody = Buffer.alloc(leBody.length);
+    for (let i = 0; i + 1 < leBody.length; i += 2) {
+      beBody[i] = leBody[i + 1];
+      beBody[i + 1] = leBody[i];
+    }
+    const bePath = path.join(tempDir, 'utf16be.srt');
+    fs.writeFileSync(bePath, Buffer.concat([Buffer.from([0xfe, 0xff]), beBody]));
+
+    // UTF-16LE BOM audiobook TXT
+    const bookPath = path.join(tempDir, 'utf16_book.txt');
+    const bookBody = 'Rozdział 1: Początek\n\nZażółć gęślą jaźń i żółty koń.\n';
+    fs.writeFileSync(bookPath, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(bookBody, 'utf16le')]));
+
+    // ASS override tags + multiline \N + comma-in-style round-trip
+    const assIn = path.join(tempDir, 'tags_input.ass');
+    const assOut = path.join(tempDir, 'tags_roundtrip.ass');
+    fs.writeFileSync(
+      assIn,
+      [
+        '[Script Info]',
+        'Title: TagTest',
+        '',
+        '[Events]',
+        'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+        'Dialogue: 0,0:00:01.20,0:00:03.40,MainStyle,,0,0,0,,{\\an8}Line one\\NLine two{\\i0}',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+
+    // 5000-line SRT stress test
+    const stressPath = path.join(tempDir, 'stress_5000.srt');
+    const stressLines = [];
+    for (let i = 1; i <= 5000; i += 1) {
+      const startSec = i - 1;
+      const h = String(Math.floor(startSec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((startSec % 3600) / 60)).padStart(2, '0');
+      const s = String(startSec % 60).padStart(2, '0');
+      const endSec = i;
+      const eh = String(Math.floor(endSec / 3600)).padStart(2, '0');
+      const em = String(Math.floor((endSec % 3600) / 60)).padStart(2, '0');
+      const es = String(endSec % 60).padStart(2, '0');
+      stressLines.push(`${i}\n${h}:${m}:${s},000 --> ${eh}:${em}:${es},500\nCue line #${i}`);
+    }
+    fs.writeFileSync(stressPath, stressLines.join('\n\n') + '\n', 'utf8');
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const inv = window.__TAURI_INTERNALS__.invoke;
+        const leProj = await inv('load_subtitles', { filePath: ${JSON.stringify(lePath)} });
+        const beProj = await inv('load_subtitles', { filePath: ${JSON.stringify(bePath)} });
+        const bookProj = await inv('import_audiobook_source', { path: ${JSON.stringify(bookPath)}, options: null });
+
+        const assProj = await inv('load_subtitles', { filePath: ${JSON.stringify(assIn)} });
+        await inv('export_subtitles', {
+          params: {
+            output_path: ${JSON.stringify(assOut)},
+            project: assProj,
+            use_translated: false,
+            merge_dual: false,
+            secondary_on_top: false,
+            secondary_scale: 80,
+            secondary_alpha: 0,
+            line_char_limit: 42,
+          },
+        });
+        const assRe = await inv('load_subtitles', { filePath: ${JSON.stringify(assOut)} });
+
+        const stressProj = await inv('load_subtitles', { filePath: ${JSON.stringify(stressPath)} });
+
+        const cleanedEmpty = await inv('clean_text', { text: '   ' });
+        const cleanedRtl = await inv('clean_text', { text: 'مرحبا بالعالم! كيف حالك؟' });
+        const cleanedCjk = await inv('clean_text', { text: '「こんにちは世界」' });
+
+        return {
+          leText: leProj.entries?.[0]?.original_text || '',
+          beText: beProj.entries?.[0]?.original_text || '',
+          bookId: bookProj?.id || '',
+          bookText: bookProj?.chapters?.[0]?.segments?.[0]?.text || '',
+          assOpen: assRe.entries?.[0]?.open_style || '',
+          assClose: assRe.entries?.[0]?.close_style || '',
+          assText: assRe.entries?.[0]?.original_text || '',
+          stressCount: stressProj.entries?.length || 0,
+          stressLast: stressProj.entries?.[4999]?.original_text || '',
+          stressMonotonic:
+            (stressProj.entries?.[4999]?.start_ms || 0) > (stressProj.entries?.[0]?.start_ms || 0),
+          cleanedEmpty,
+          cleanedRtl,
+          cleanedCjk,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+    utf16BookId = res?.bookId || null;
+
+    if (res?.leText !== 'Zażółć gęślą jaźń' || res?.beText !== 'Zażółć gęślą jaźń') {
+      throw new Error(`UTF-16LE/BE subtitle decode failed: ${JSON.stringify({ le: res?.leText, be: res?.beText })}`);
+    }
+    if (!String(res?.bookText || '').includes('Zażółć gęślą jaźń') || String(res?.bookText || '').includes('\u0000')) {
+      throw new Error(`UTF-16LE audiobook decode failed: ${JSON.stringify(res?.bookText)}`);
+    }
+    if (
+      res?.assOpen !== '{\\an8}' ||
+      res?.assClose !== '{\\i0}' ||
+      !String(res?.assText || '').includes('Line one\nLine two')
+    ) {
+      throw new Error(`ASS tags/multiline round-trip failed: ${JSON.stringify({ open: res?.assOpen, close: res?.assClose, text: res?.assText })}`);
+    }
+    if (res?.stressCount !== 5000 || res?.stressLast !== 'Cue line #5000' || !res?.stressMonotonic) {
+      throw new Error(`5000-line SRT stress test failed: ${JSON.stringify({ count: res?.stressCount, last: res?.stressLast })}`);
+    }
+    if (!String(res?.cleanedRtl || '').includes('مرحبا') || !String(res?.cleanedCjk || '').includes('こんにちは')) {
+      throw new Error(`clean_text corrupted RTL/CJK text: ${JSON.stringify({ rtl: res?.cleanedRtl, cjk: res?.cleanedCjk })}`);
+    }
+    console.log(
+      `PASS: Section 26 UTF-16LE/BE BOM (SRT & TXT), ASS tags/multiline round-trip, 5000-line SRT stress & clean_text RTL/CJK verified`
+    );
+  } finally {
+    if (utf16BookId) {
+      await cdp
+        .evalValue(
+          `window.__TAURI_INTERNALS__.invoke('delete_audiobook_project', { projectId: ${JSON.stringify(utf16BookId)}, deleteAudioCache: true })`,
+          { awaitPromise: true }
+        )
+        .catch(() => {});
+    }
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }
