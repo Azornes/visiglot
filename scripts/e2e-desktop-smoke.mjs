@@ -5004,11 +5004,26 @@ async function runAudioDspEdgesAudiobookDurationAndPluginGuardsE2e(cdp) {
     const clippedWav = path.join(tempDir, 'clipped.wav');
     const stereoWav = path.join(tempDir, 'stereo.wav');
     const shortWav = path.join(tempDir, 'short_10ms.wav');
+    const orderSrt = path.join(tempDir, 'order.srt');
     const polishOutWav = path.join(polishDir, 'wynik dubbingu.wav');
     writeCustomWavFile(silentWav, { mode: 'silent', durationSec: 0.25 });
     writeCustomWavFile(clippedWav, { mode: 'clipped', durationSec: 0.25 });
     writeCustomWavFile(stereoWav, { channels: 2, mode: 'sine', durationSec: 0.25 });
     writeCustomWavFile(shortWav, { mode: 'sine', durationSec: 0.01 });
+    fs.writeFileSync(
+      orderSrt,
+      [
+        '1',
+        '00:00:00,000 --> 00:00:00,300',
+        'First',
+        '',
+        '2',
+        '00:00:00,600 --> 00:00:00,900',
+        'Second',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
 
     const res = await cdp.evalValue(
       `(async () => {
@@ -5045,31 +5060,19 @@ async function runAudioDspEdgesAudiobookDurationAndPluginGuardsE2e(cdp) {
             },
           })
         );
+        const orderProj = await inv('load_subtitles', { filePath: ${JSON.stringify(orderSrt)} });
+        orderProj.entries[0].translated_text = 'Pierwszy';
+        orderProj.entries[0].is_translated = true;
+        orderProj.entries[0].audio_file = ${JSON.stringify(stereoWav)};
+        orderProj.entries[0].audio_duration = 0.25;
+        orderProj.entries[1].translated_text = 'Drugi';
+        orderProj.entries[1].is_translated = true;
+        orderProj.entries[1].audio_file = ${JSON.stringify(clippedWav)};
+        orderProj.entries[1].audio_duration = 0.25;
         await inv('export_dubbed_audio', {
           request: {
             path: ${JSON.stringify(polishOutWav)},
-            entries: [
-              {
-                index: 2,
-                start_time: '00:00:00,600',
-                end_time: '00:00:00,900',
-                original_text: 'Second',
-                translated_text: 'Drugi',
-                is_translated: true,
-                audio_file: ${JSON.stringify(clippedWav)},
-                audio_duration: 0.25,
-              },
-              {
-                index: 1,
-                start_time: '00:00:00,000',
-                end_time: '00:00:00,300',
-                original_text: 'First',
-                translated_text: 'Pierwszy',
-                is_translated: true,
-                audio_file: ${JSON.stringify(stereoWav)},
-                audio_duration: 0.25,
-              },
-            ],
+            entries: [orderProj.entries[1], orderProj.entries[0]],
             smartPlacement: true,
             normalizeLoudness: false,
             targetLufs: -16,
