@@ -5201,6 +5201,7 @@
     "workspaceFull": "كامل",
     "workspaceScript": "النص",
     "workspaceQa": "الجودة",
+    "workspaceSwitcherAria": "وضع مساحة عمل الكتاب الصوتي",
     "spectrumToggleTooltip": "إظهار/إخفاء الطيف FFT"
   },
   "onboarding": {

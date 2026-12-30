@@ -617,6 +617,10 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
           {onChangeWorkspacePreset && (
             <div
               data-testid="audiobook-workspace-switcher"
+              role="group"
+              aria-label={t('audiobooks.workspaceSwitcherAria', {
+                defaultValue: 'Audiobook workspace view',
+              })}
               className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--control-bg)] p-0.5 text-[10.5px] shrink-0"
             >
               {(
@@ -629,6 +633,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                 <button
                   key={id}
                   type="button"
+                  aria-pressed={workspacePreset === id}
                   onClick={() => onChangeWorkspacePreset(id)}
                   className={`h-5 px-2 rounded-md transition-colors cursor-pointer ${
                     workspacePreset === id

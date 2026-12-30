@@ -5201,6 +5201,7 @@
     "workspaceFull": "Voll",
     "workspaceScript": "Skript",
     "workspaceQa": "QA",
+    "workspaceSwitcherAria": "Hörbuch-Arbeitsbereich",
     "spectrumToggleTooltip": "FFT-Spektrum umschalten"
   },
   "onboarding": {

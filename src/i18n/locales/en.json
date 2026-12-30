@@ -5201,6 +5201,7 @@
     "workspaceFull": "Full",
     "workspaceScript": "Script",
     "workspaceQa": "QA",
+    "workspaceSwitcherAria": "Audiobook workspace view",
     "spectrumToggleTooltip": "Toggle FFT spectrum preview"
   },
   "onboarding": {

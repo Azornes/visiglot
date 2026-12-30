@@ -87,6 +87,7 @@
  *   - benchmarks-overlay-and-liverunner
  *   - benchmarks-corpus-speech-arena-labs
  *   - benchmarks-advisor-header-and-drilldown
+ *   - audiobooks-toolbar-export-and-ai-edges
  *
  * Usage:
  *   npm run test:e2e
@@ -180,6 +181,7 @@ import { spec as benchmarksHudStabilityLabsSpec } from './e2e/specs/benchmarks-h
 import { spec as benchmarksOverlayAndLiverunnerSpec } from './e2e/specs/benchmarks-overlay-and-liverunner.mjs';
 import { spec as benchmarksCorpusSpeechArenaLabsSpec } from './e2e/specs/benchmarks-corpus-speech-arena-labs.mjs';
 import { spec as benchmarksAdvisorHeaderAndDrilldownSpec } from './e2e/specs/benchmarks-advisor-header-and-drilldown.mjs';
+import { spec as audiobooksToolbarExportAndAiEdgesSpec } from './e2e/specs/audiobooks-toolbar-export-and-ai-edges.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -296,6 +298,7 @@ async function main() {
     benchmarksOverlayAndLiverunnerSpec,
     benchmarksCorpusSpeechArenaLabsSpec,
     benchmarksAdvisorHeaderAndDrilldownSpec,
+    audiobooksToolbarExportAndAiEdgesSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
