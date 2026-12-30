@@ -37,6 +37,30 @@ const FORBIDDEN_SECRET_KEYS: &[&str] = &[
     "elevenlabs_api_key",
     "baiduApiKey",
     "baidu_api_key",
+    "baiduSecretKey",
+    "baidu_secret_key",
+    "naverClientSecret",
+    "naver_client_secret",
+    "secretKey",
+    "secret_key",
+    "clientSecret",
+    "client_secret",
+    "anthropicApiKey",
+    "anthropic_api_key",
+    "openrouterApiKey",
+    "openrouter_api_key",
+    "mistralApiKey",
+    "mistral_api_key",
+    "xaiApiKey",
+    "xai_api_key",
+    "nvidiaApiKey",
+    "nvidia_api_key",
+    "hfToken",
+    "hf_token",
+    "accessToken",
+    "access_token",
+    "bearerToken",
+    "bearer_token",
 ];
 
 fn map_optional_path<F>(value: &mut Option<String>, transform: F)
@@ -144,6 +168,8 @@ pub(crate) fn document_for_storage(
     let mut document = document.clone();
     normalize_subtitle_ids(&mut document.project.entries);
     redact_secret_fields(&mut document.settings);
+    redact_secret_fields(&mut document.model_profiles);
+    redact_secret_fields(&mut document.voice_profiles);
     let project_directory = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -342,7 +368,10 @@ pub(crate) fn validate_dubbing_project(document: &DubbingProjectDocument) -> Res
     if !document.settings.is_null() && !document.settings.is_object() {
         return Err("Project settings must be a JSON object".to_string());
     }
-    if let Some(secret_key) = contains_non_empty_secret_key(&document.settings) {
+    if let Some(secret_key) = contains_non_empty_secret_key(&document.settings)
+        .or_else(|| contains_non_empty_secret_key(&document.model_profiles))
+        .or_else(|| contains_non_empty_secret_key(&document.voice_profiles))
+    {
         return Err(format!(
             "Project files must not contain an API key ({secret_key})"
         ));
@@ -514,6 +543,8 @@ pub(crate) fn save_dubbing_project_to_path(
 ) -> Result<(), String> {
     let mut sanitized = document.clone();
     redact_secret_fields(&mut sanitized.settings);
+    redact_secret_fields(&mut sanitized.model_profiles);
+    redact_secret_fields(&mut sanitized.voice_profiles);
     validate_dubbing_project(&sanitized)?;
     let portable = document_for_storage(&sanitized, path);
     write_json_atomically_with_backup(path, &portable)?;
@@ -558,6 +589,38 @@ mod tests {
         let loaded = load_dubbing_project_from_path(&file).expect("load sanitized project");
         assert!(loaded.settings.get("geminiApiKey").is_none());
 
+        doc.model_profiles = serde_json::json!([
+            { "id": "mp-1", "name": "Profile", "settings": { "baiduSecretKey": "bsec", "xaiApiKey": "xsec", "voice": "Puck" } }
+        ]);
+        doc.settings = serde_json::json!({
+            "baidu_secret_key": "bs",
+            "naverClientSecret": "ns",
+            "hfToken": "hf_abc",
+            "access_token": "tok",
+            "voice": "Kore"
+        });
+        assert!(validate_dubbing_project(&doc).is_err());
+        let file2 = dir.path().join("project_profiles.stdproj");
+        save_dubbing_project_to_path(&file2, &doc).expect("save should redact nested secrets");
+        let loaded2 = load_dubbing_project_from_path(&file2).expect("load sanitized nested");
+        assert!(loaded2.settings.get("baidu_secret_key").is_none());
+        assert!(loaded2.settings.get("naverClientSecret").is_none());
+        assert!(loaded2.settings.get("hfToken").is_none());
+        assert!(loaded2.settings.get("access_token").is_none());
+        assert_eq!(loaded2.settings["voice"], "Kore");
+        assert!(
+            loaded2.model_profiles[0]["settings"]
+                .get("baiduSecretKey")
+                .is_none()
+        );
+        assert!(
+            loaded2.model_profiles[0]["settings"]
+                .get("xaiApiKey")
+                .is_none()
+        );
+        assert_eq!(loaded2.model_profiles[0]["settings"]["voice"], "Puck");
+
+        doc.model_profiles = serde_json::json!([]);
         doc.settings = serde_json::json!({ "voice": "Kore" });
         assert!(validate_dubbing_project(&doc).is_ok());
     }

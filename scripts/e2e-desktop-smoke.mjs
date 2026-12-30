@@ -817,6 +817,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 26. Real UTF-16LE/BE BOM subtitles & audiobook TXT, ASS override/multiline round-trip, 5000-line SRT stress test & clean_text Unicode/RTL/CJK edges
   await runEncodingStressAssAndCleanerEdgesE2e(cdp);
+
+  // 27. Real expanded secret redaction (settings + nested modelProfiles/voiceProfiles), tampered rejection & process resource metrics contract
+  await runSecretRedactionAndMetricsE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -4524,6 +4527,121 @@ async function runEncodingStressAssAndCleanerEdgesE2e(cdp) {
         )
         .catch(() => {});
     }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runSecretRedactionAndMetricsE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-desktop-e2e-sec27-'));
+  try {
+    const cleanPath = path.join(tempDir, 'redacted.stdproj');
+    const tamperedPath = path.join(tempDir, 'tampered_nested_secret.stdproj');
+    const baseEntry = {
+      id: 'sec27-e1',
+      index: 1,
+      start_time: '00:00:01,000',
+      end_time: '00:00:02,000',
+      start_ms: 1000,
+      end_ms: 2000,
+      original_text: 'Hello',
+      translated_text: '',
+      is_edited: false,
+      is_translated: false,
+      open_style: '',
+      close_style: '',
+      style_name: 'Default',
+    };
+    const baseDoc = {
+      schemaVersion: 2,
+      app: 'Visiglot',
+      savedAt: '2026-01-01T00:00:00Z',
+      project: {
+        source_file: 'a.srt',
+        target_language: 'Polish',
+        chunk_size: 50,
+        format: 'srt',
+        headers: [],
+        entries: [baseEntry],
+      },
+      settings: {
+        voice: 'Kore',
+        baiduSecretKey: 'secret-baidu-1',
+        naverClientSecret: 'secret-naver-2',
+        hfToken: 'hf_secret_3',
+        access_token: 'tok-4',
+      },
+      modelProfiles: [
+        {
+          id: 'mp-1',
+          name: 'Test',
+          settings: { xaiApiKey: 'xai-5', anthropic_api_key: 'ant-6', voice: 'Puck' },
+        },
+      ],
+      voiceProfiles: [{ id: 'vp-1', name: 'Hero', secretKey: 'vp-sec-7' }],
+    };
+
+    fs.writeFileSync(tamperedPath, JSON.stringify(baseDoc), 'utf8');
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const inv = window.__TAURI_INTERNALS__.invoke;
+        await inv('save_dubbing_project', {
+          path: ${JSON.stringify(cleanPath)},
+          document: ${JSON.stringify(baseDoc)},
+        });
+        const reloaded = await inv('load_dubbing_project', { path: ${JSON.stringify(cleanPath)} });
+
+        let tamperedRejected = '';
+        try {
+          await inv('load_dubbing_project', { path: ${JSON.stringify(tamperedPath)} });
+        } catch (err) {
+          tamperedRejected = String(err);
+        }
+
+        const metrics = await inv('get_process_resource_metrics');
+        return {
+          settingsKeys: Object.keys(reloaded?.settings || {}),
+          profileSettingsKeys: Object.keys(reloaded?.modelProfiles?.[0]?.settings || {}),
+          voiceProfileKeys: Object.keys(reloaded?.voiceProfiles?.[0] || {}),
+          voiceKept: reloaded?.settings?.voice,
+          profileVoiceKept: reloaded?.modelProfiles?.[0]?.settings?.voice,
+          tamperedRejected,
+          metrics,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    const leaked = [
+      ...['baiduSecretKey', 'naverClientSecret', 'hfToken', 'access_token'].filter((k) =>
+        (res?.settingsKeys || []).includes(k)
+      ),
+      ...['xaiApiKey', 'anthropic_api_key'].filter((k) =>
+        (res?.profileSettingsKeys || []).includes(k)
+      ),
+      ...['secretKey'].filter((k) => (res?.voiceProfileKeys || []).includes(k)),
+    ];
+    if (leaked.length > 0) {
+      throw new Error(`Secret keys were NOT redacted on save: ${leaked.join(', ')}`);
+    }
+    if (res?.voiceKept !== 'Kore' || res?.profileVoiceKept !== 'Puck') {
+      throw new Error(`Harmless settings lost during redaction: ${JSON.stringify(res)}`);
+    }
+    if (!/API key/i.test(String(res?.tamperedRejected || ''))) {
+      throw new Error(`Expected tampered secret rejection, got: ${res?.tamperedRejected}`);
+    }
+    if (
+      !res?.metrics ||
+      typeof res.metrics.rss_mb !== 'number' ||
+      !(res.metrics.rss_mb > 0) ||
+      typeof res.metrics.cpu_time_ms !== 'number'
+    ) {
+      throw new Error(`get_process_resource_metrics returned invalid data: ${JSON.stringify(res?.metrics)}`);
+    }
+    console.log(
+      `PASS: Section 27 nested secret redaction (settings+modelProfiles+voiceProfiles), tampered secret guard & process metrics (rss=${res.metrics.rss_mb}MB) verified`
+    );
+  } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }

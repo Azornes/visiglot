@@ -255,6 +255,8 @@ pub(crate) fn export_dubbing_package_to_path(
 ) -> Result<(), String> {
     normalize_subtitle_ids(&mut document.project.entries);
     redact_secret_fields(&mut document.settings);
+    redact_secret_fields(&mut document.model_profiles);
+    redact_secret_fields(&mut document.voice_profiles);
     validate_dubbing_project(&document)?;
 
     let mut embedded_files = Vec::new();
