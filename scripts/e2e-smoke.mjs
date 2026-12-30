@@ -55,6 +55,7 @@
  *   - ocr-text-clipboard-and-selection
  *   - audiobooks-nav-segments-and-export-presets
  *   - dubbing-tools-and-video-mux
+ *   - subtitles-bulkpaste-shift-find-undo
  *
  * Usage:
  *   npm run test:e2e
@@ -116,6 +117,7 @@ import { spec as benchmarksLabsDeepAndLiverunnerSpec } from './e2e/specs/benchma
 import { spec as ocrTextClipboardAndSelectionSpec } from './e2e/specs/ocr-text-clipboard-and-selection.mjs';
 import { spec as audiobooksNavSegmentsAndExportPresetsSpec } from './e2e/specs/audiobooks-nav-segments-and-export-presets.mjs';
 import { spec as dubbingToolsAndVideoMuxSpec } from './e2e/specs/dubbing-tools-and-video-mux.mjs';
+import { spec as subtitlesBulkpasteShiftFindUndoSpec } from './e2e/specs/subtitles-bulkpaste-shift-find-undo.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -200,6 +202,7 @@ async function main() {
     ocrTextClipboardAndSelectionSpec,
     audiobooksNavSegmentsAndExportPresetsSpec,
     dubbingToolsAndVideoMuxSpec,
+    subtitlesBulkpasteShiftFindUndoSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
