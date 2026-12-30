@@ -1658,6 +1658,7 @@ export const OcrView = memo(({
                     onClick={clearPendingTasks}
                     className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-400 hover:bg-amber-500/25 text-[10px] font-medium transition-colors cursor-pointer"
                     title={t('ocr.queueClearPendingTooltip', { count: pendingCount })}
+                    aria-label={t('ocr.queueClearPendingTooltip', { count: pendingCount })}
                   >
                     <span>{t('ocr.queuePendingBadge', { count: pendingCount })}</span>
                     <X size={10} />
