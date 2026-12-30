@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, Download, HardDrive, Plug, ShieldAlert, Upload, XCircle } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
 import { api } from '../../../api/tauri';
+import { logger } from '../../../services/logger';
 import {
   LanguageSettingsSection,
   SettingRow,
@@ -55,6 +56,7 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
   const [isImporting, setIsImporting] = useState(false);
   const [mcpStatus, setMcpStatus] = useState<LiveMcpBridgeStatus>({ running: false, host: '127.0.0.1' });
   const [mcpBusy, setMcpBusy] = useState(false);
+  const [mcpError, setMcpError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -70,11 +72,16 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
 
   const handleToggleMcpBridge = async () => {
     setMcpBusy(true);
+    setMcpError(null);
     try {
       const next = mcpStatus.running
         ? await api.stopLiveMcpBridge()
         : await api.startLiveMcpBridge();
       setMcpStatus(next);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      logger.error('Settings', 'Failed to toggle Live MCP bridge', err);
+      setMcpError(msg);
     } finally {
       setMcpBusy(false);
     }
@@ -230,20 +237,27 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
                 })
           }
           control={
-            <button
-              type="button"
-              data-testid="settings-live-mcp-toggle-btn"
-              disabled={mcpBusy}
-              onClick={() => void handleToggleMcpBridge()}
-              className="btn-secondary inline-flex items-center gap-1.5 text-xs !py-1.5 !px-3 disabled:opacity-50"
-            >
-              <Plug size={13} />
-              <span>
-                {mcpStatus.running
-                  ? t('settings.liveMcpBridgeStop', { defaultValue: 'Stop bridge' })
-                  : t('settings.liveMcpBridgeStart', { defaultValue: 'Start bridge' })}
-              </span>
-            </button>
+            <div className="flex flex-col items-end gap-1">
+              <button
+                type="button"
+                data-testid="settings-live-mcp-toggle-btn"
+                disabled={mcpBusy}
+                onClick={() => void handleToggleMcpBridge()}
+                className="btn-secondary inline-flex items-center gap-1.5 text-xs !py-1.5 !px-3 disabled:opacity-50"
+              >
+                <Plug size={13} />
+                <span>
+                  {mcpStatus.running
+                    ? t('settings.liveMcpBridgeStop', { defaultValue: 'Stop bridge' })
+                    : t('settings.liveMcpBridgeStart', { defaultValue: 'Start bridge' })}
+                </span>
+              </button>
+              {mcpError && (
+                <span role="alert" className="text-[11px] text-[var(--c-errored)] max-w-[260px] text-end">
+                  {mcpError}
+                </span>
+              )}
+            </div>
           }
         />
 

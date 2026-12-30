@@ -915,6 +915,7 @@ export function SettingsTabRenderer({
         {(updateCheckState.info || updateCheckState.error) && (
           <div
             data-testid="about-update-status"
+            role={updateCheckState.error ? 'alert' : 'status'}
             className={`mt-2 text-xs ${
               updateCheckState.error
                 ? 'text-[var(--c-errored)]'

@@ -76,6 +76,10 @@ export const GameProfilesBar: React.FC<GameProfilesBarProps> = React.memo(({
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (showRoiSlotForm) {
+          setShowRoiSlotForm(false);
+          return;
+        }
         setShowSaveForm(false);
         setShowRoiPopover(false);
         setShowRoiSlotForm(false);
@@ -87,7 +91,7 @@ export const GameProfilesBar: React.FC<GameProfilesBarProps> = React.memo(({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [showSaveForm, showRoiPopover]);
+  }, [showSaveForm, showRoiPopover, showRoiSlotForm]);
 
   const handleSaveCurrent = () => {
     const trimmed = draftName.trim();
@@ -469,8 +473,12 @@ export const GameProfilesBar: React.FC<GameProfilesBarProps> = React.memo(({
                       onChange={(e) => setDraftSlotName(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') handleSaveRoiSlot();
-                        if (e.key === 'Escape') setShowRoiSlotForm(false);
+                        if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          setShowRoiSlotForm(false);
+                        }
                       }}
+                      aria-label={t('ocr.roiSlotNamePlaceholder')}
                       placeholder={t('ocr.roiSlotNamePlaceholder')}
                       className="flex-1 px-2 py-1 rounded bg-[var(--control-bg)] border border-[var(--accent)] outline-none text-[10.5px] text-[var(--fg)]"
                       autoFocus
@@ -478,6 +486,7 @@ export const GameProfilesBar: React.FC<GameProfilesBarProps> = React.memo(({
                     <button
                       type="button"
                       data-testid="roi-slot-confirm-btn"
+                      aria-label={t('common.save')}
                       onClick={handleSaveRoiSlot}
                       className="px-1.5 py-1 rounded bg-[var(--accent)] text-white text-[10px] font-medium cursor-pointer"
                     >
@@ -485,6 +494,7 @@ export const GameProfilesBar: React.FC<GameProfilesBarProps> = React.memo(({
                     </button>
                     <button
                       type="button"
+                      aria-label={t('common.cancel')}
                       onClick={() => setShowRoiSlotForm(false)}
                       className="text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer p-0.5"
                     >

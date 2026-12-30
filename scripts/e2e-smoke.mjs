@@ -75,6 +75,8 @@
  *   - ocr-multi-diff-and-anticheat
  *   - plugin-config-renderer-and-tests
  *   - global-capsule-miniplayer-and-whatsnew
+ *   - settings-general-startup-mcp-and-updater
+ *   - game-profiles-roi-and-autoswitch
  *
  * Usage:
  *   npm run test:e2e
@@ -156,6 +158,8 @@ import { spec as rtlArAndCompactRemainingSurfacesSpec } from './e2e/specs/rtl-ar
 import { spec as ocrMultiDiffAndAnticheatSpec } from './e2e/specs/ocr-multi-diff-and-anticheat.mjs';
 import { spec as pluginConfigRendererAndTestsSpec } from './e2e/specs/plugin-config-renderer-and-tests.mjs';
 import { spec as globalCapsuleMiniplayerAndWhatsnewSpec } from './e2e/specs/global-capsule-miniplayer-and-whatsnew.mjs';
+import { spec as settingsGeneralStartupMcpAndUpdaterSpec } from './e2e/specs/settings-general-startup-mcp-and-updater.mjs';
+import { spec as gameProfilesRoiAndAutoswitchSpec } from './e2e/specs/game-profiles-roi-and-autoswitch.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -260,6 +264,8 @@ async function main() {
     ocrMultiDiffAndAnticheatSpec,
     pluginConfigRendererAndTestsSpec,
     globalCapsuleMiniplayerAndWhatsnewSpec,
+    settingsGeneralStartupMcpAndUpdaterSpec,
+    gameProfilesRoiAndAutoswitchSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
