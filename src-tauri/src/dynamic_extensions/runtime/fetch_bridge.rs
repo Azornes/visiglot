@@ -32,7 +32,7 @@ pub(super) fn install_fetch_and_context<'js>(
                     body_str = Some(body);
                 }
                 if let Ok(to) = opts.get::<_, u64>("timeout") {
-                    timeout_secs = to;
+                    timeout_secs = to.clamp(1, 120);
                 }
                 if let Ok(headers_obj) = opts.get::<_, Object>("headers") {
                     for k in headers_obj.keys::<String>().flatten() {

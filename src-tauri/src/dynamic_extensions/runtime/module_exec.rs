@@ -1,15 +1,17 @@
 use rquickjs::{Ctx, Function, Object, Result as QResult, Value};
 
 pub fn js_error<'js, T>(ctx: &Ctx<'js>, msg: &str) -> QResult<T> {
-    let err_val: Value<'js> = ctx.eval(format!(r#"new Error({msg:?})"#))?;
+    let encoded = serde_json::to_string(msg).unwrap_or_else(|_| "\"error\"".to_string());
+    let err_val: Value<'js> = ctx.eval(format!("new Error({encoded})"))?;
     Err(ctx.throw(err_val))
 }
 
 pub fn inject_plugin_config<'js>(ctx: &Ctx<'js>, config: &serde_json::Value) -> QResult<()> {
     let json_str = serde_json::to_string(config).unwrap_or_else(|_| "{}".to_string());
+    let json_literal = serde_json::to_string(&json_str).unwrap_or_else(|_| "\"{}\"".to_string());
     let inject_js = format!(
         r#"
-        globalThis.__CONFIG__ = JSON.parse({json_str:?});
+        globalThis.__CONFIG__ = JSON.parse({json_literal});
         globalThis.pluginConfig = globalThis.__CONFIG__;
         if (globalThis.context) {{
             const cfg = (globalThis.__CONFIG__ && typeof globalThis.__CONFIG__ === "object") ? globalThis.__CONFIG__ : {{}};

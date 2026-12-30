@@ -75,6 +75,9 @@ pub fn setup_common_js_globals<'js>(
     Ok(())
 }
 
+const QUICKJS_MEMORY_LIMIT_BYTES: usize = 128 * 1024 * 1024;
+const QUICKJS_EXECUTION_TIMEOUT_SECS: u64 = 120;
+
 pub async fn execute_quickjs_task<F, R>(
     client: reqwest::Client,
     log_tag: &'static str,
@@ -89,6 +92,12 @@ where
 {
     tokio::task::spawn_blocking(move || {
         let rt = Runtime::new().map_err(|e| format!("Błąd tworzenia QuickJS runtime: {e}"))?;
+        rt.set_memory_limit(QUICKJS_MEMORY_LIMIT_BYTES);
+        let deadline = std::time::Instant::now()
+            + std::time::Duration::from_secs(QUICKJS_EXECUTION_TIMEOUT_SECS);
+        rt.set_interrupt_handler(Some(Box::new(move || {
+            std::time::Instant::now() >= deadline
+        })));
         let ctx =
             Context::full(&rt).map_err(|e| format!("Błąd tworzenia kontekstu QuickJS: {e}"))?;
 
@@ -115,4 +124,60 @@ where
     })
     .await
     .map_err(|e| format!("Błąd wątku roboczego QuickJS: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn js_error_and_inject_plugin_config_handle_unicode_and_control_chars() {
+        let rt = Runtime::new().unwrap();
+        rt.set_memory_limit(QUICKJS_MEMORY_LIMIT_BYTES);
+        let ctx = Context::full(&rt).unwrap();
+        ctx.with(|ctx| {
+            let tricky_msg = "Zażółć \"quoted\" \\ \n line2 \u{2028} end";
+            let res: QResult<()> = js_error(&ctx, tricky_msg);
+            assert!(res.is_err());
+
+            let cfg = serde_json::json!({
+                "api_key": "sk-\"test\"\\\n\u{2028}żółć",
+                "api_url": "https://example.invalid/v1"
+            });
+            let globals = ctx.globals();
+            globals
+                .set("context", Object::new(ctx.clone()).unwrap())
+                .unwrap();
+            inject_plugin_config(&ctx, &cfg).expect("inject tricky JSON config");
+            let read_back: String = ctx
+                .eval("globalThis.context.apiKey")
+                .expect("read aliased apiKey");
+            assert_eq!(read_back, "sk-\"test\"\\\n\u{2028}żółć");
+        });
+    }
+
+    #[test]
+    fn quickjs_interrupt_handler_terminates_infinite_loop() {
+        let rt = Runtime::new().unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(80);
+        rt.set_interrupt_handler(Some(Box::new(move || {
+            std::time::Instant::now() >= deadline
+        })));
+        let ctx = Context::full(&rt).unwrap();
+        let res = ctx.with(|ctx| ctx.eval::<i32, _>("while (true) {} 1;"));
+        assert!(res.is_err(), "infinite loop must be interrupted");
+    }
+
+    #[test]
+    fn quickjs_memory_limit_stops_unbounded_allocation() {
+        let rt = Runtime::new().unwrap();
+        rt.set_memory_limit(8 * 1024 * 1024);
+        let ctx = Context::full(&rt).unwrap();
+        let res = ctx.with(|ctx| {
+            ctx.eval::<usize, _>(
+                "const a = []; for (let i = 0; i < 1000000; i++) a.push('xxxxxxxxxxxx'.repeat(200)); a.length;",
+            )
+        });
+        assert!(res.is_err(), "unbounded allocation must hit memory limit");
+    }
 }

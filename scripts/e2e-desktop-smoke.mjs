@@ -823,6 +823,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 28. Real ebook/subtitle parser edge cases (FB2, MOBI DRM/compression/valid, corrupt EPUB/DOCX/VTT/ASS, Win-1250 mixed SRT), clear_speech_recordings & plugin install URL/file guards
   await runEbookSubtitleParsersAndPluginSecurityE2e(cdp);
+
+  // 29. Real cross-layer serde contracts (camelCase/snake_case), no-fallback dynamic errors, traversal & corrupt audio DSP guards
+  await runSerdeContractsTraversalAndAudioErrorGuardsE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -4851,6 +4854,108 @@ async function runEbookSubtitleParsersAndPluginSecurityE2e(cdp) {
         )
         .catch(() => {});
     }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runSerdeContractsTraversalAndAudioErrorGuardsE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-desktop-e2e-sec29-'));
+  try {
+    const corruptWav = path.join(tempDir, 'corrupt.wav');
+    const missingWav = path.join(tempDir, 'nonexistent.wav');
+    fs.writeFileSync(corruptWav, 'NOT_A_RIFF_WAV_HEADER_1234567890', 'utf8');
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const inv = window.__TAURI_INTERNALS__.invoke;
+        const mustThrow = async (label, fn) => {
+          try {
+            await fn();
+            return { label, threw: false };
+          } catch (err) {
+            return { label, threw: true, msg: String(err).slice(0, 180) };
+          }
+        };
+
+        const diag = await inv('get_system_diagnostics');
+        const settings = await inv('get_settings');
+        const dynTrans = await inv('get_dynamic_translators');
+        const nativePlugins = await inv('get_native_plugins');
+        const mcpStatus = await inv('get_live_mcp_bridge_status');
+        const updateInfo = await inv('check_app_update');
+        const grokStatus = await inv('get_grok_web_status');
+        const procMetrics = await inv('get_process_resource_metrics');
+        const cacheSummary = await inv('get_runtime_model_cache_summary');
+
+        const rejects = await Promise.all([
+          mustThrow('dyn_missing_no_fallback', () => inv('translate_text', {
+            text: 'Hello',
+            fromLang: 'en',
+            toLang: 'pl',
+            provider: 'dynamic:no_such_plugin_xyz_999',
+          })),
+          mustThrow('export_bundle_traversal', () => inv('export_plugin_bundle', { id: '../secret', category: 'translator' })),
+          mustThrow('export_bundle_nullbyte', () => inv('export_plugin_bundle', { id: 'ok\\u0000bad', category: 'translator' })),
+          mustThrow('load_book_traversal_posix', () => inv('load_audiobook_project', { projectId: '../../etc/passwd' })),
+          mustThrow('load_book_traversal_win', () => inv('load_audiobook_project', { projectId: '..\\\\..\\\\Windows\\\\win.ini' })),
+          mustThrow('peaks_corrupt_wav', () => inv('get_audio_waveform_peaks', { path: ${JSON.stringify(corruptWav)}, buckets: 32 })),
+          mustThrow('peaks_missing_wav', () => inv('get_audio_waveform_peaks', { path: ${JSON.stringify(missingWav)}, buckets: 32 })),
+          mustThrow('spectrum_corrupt_wav', () => inv('get_audio_spectrum_frames', { path: ${JSON.stringify(corruptWav)}, frames: 16, bins: 16 })),
+          mustThrow('audio_url_missing', () => inv('read_dubbing_audio_data_url', { path: ${JSON.stringify(missingWav)} })),
+        ]);
+
+        return {
+          diagKeys: Object.keys(diag || {}),
+          settingsKeys: Object.keys(settings || {}),
+          dynFirstKeys: dynTrans?.[0] ? Object.keys(dynTrans[0]) : [],
+          nativeFirstKeys: nativePlugins?.[0] ? Object.keys(nativePlugins[0]) : [],
+          mcpKeys: Object.keys(mcpStatus || {}),
+          updateKeys: Object.keys(updateInfo || {}),
+          grokKeys: Object.keys(grokStatus || {}),
+          metricsKeys: Object.keys(procMetrics || {}),
+          cacheKeys: Object.keys(cacheSummary || {}),
+          rejects,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    const expectKeys = [
+      ['get_system_diagnostics', res?.diagKeys, ['app_version', 'os', 'arch', 'log_dir', 'log_file']],
+      ['get_settings', res?.settingsKeys, ['ocr', 'translation', 'llm', 'subtitles', 'speech', 'tts', 'ui', 'disabled_plugins']],
+      ['get_dynamic_translators[0]', res?.dynFirstKeys, ['id', 'name', 'version', 'enabled', 'priority', 'executionType']],
+      ['get_live_mcp_bridge_status', res?.mcpKeys, ['running', 'host']],
+      ['check_app_update', res?.updateKeys, ['status', 'current_version', 'endpoint']],
+      ['get_grok_web_status', res?.grokKeys, ['is_running', 'is_connected', 'is_logged_in', 'current_url', 'profile_dir', 'port']],
+      ['get_process_resource_metrics', res?.metricsKeys, ['rss_mb', 'private_mb', 'peak_rss_mb', 'cpu_time_ms', 'source']],
+      ['get_runtime_model_cache_summary', res?.cacheKeys, ['totalBytes', 'reclaimableBytes', 'entries']],
+    ];
+    for (const [label, actual, required] of expectKeys) {
+      const missing = required.filter((k) => !(actual || []).includes(k));
+      if (missing.length > 0) {
+        throw new Error(`Serde contract drift in ${label}: missing ${missing.join(', ')} (got ${JSON.stringify(actual)})`);
+      }
+    }
+    if (res?.nativeFirstKeys?.length > 0) {
+      const missingNative = ['id', 'name', 'file_name', 'path', 'has_ocr', 'has_translator'].filter(
+        (k) => !res.nativeFirstKeys.includes(k)
+      );
+      if (missingNative.length > 0) {
+        throw new Error(`Serde contract drift in get_native_plugins[0]: missing ${missingNative.join(', ')}`);
+      }
+    }
+    for (const r of res?.rejects || []) {
+      if (!r?.threw) {
+        throw new Error(`Expected Section 29 IPC rejection for ${r?.label}, but it succeeded!`);
+      }
+      if (/invalid args|missing field|unknown field/i.test(String(r.msg || ''))) {
+        throw new Error(`Section 29 guard ${r.label} failed with serde arg mismatch: ${r.msg}`);
+      }
+    }
+    console.log(
+      `PASS: Section 29 cross-layer serde contracts (8+ structs), no-fallback dynamic error, traversal & corrupt audio DSP guards verified`
+    );
+  } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }
