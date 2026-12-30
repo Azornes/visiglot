@@ -91,6 +91,7 @@
  *   - dragdrop-and-file-error-guards
  *   - subtitles-extract-and-manual-a11y
  *   - settings-engine-tests-and-modals
+ *   - forms-validation-and-edge-inputs
  *
  * Usage:
  *   npm run test:e2e
@@ -188,6 +189,7 @@ import { spec as audiobooksToolbarExportAndAiEdgesSpec } from './e2e/specs/audio
 import { spec as dragdropAndFileErrorGuardsSpec } from './e2e/specs/dragdrop-and-file-error-guards.mjs';
 import { spec as subtitlesExtractAndManualA11ySpec } from './e2e/specs/subtitles-extract-and-manual-a11y.mjs';
 import { spec as settingsEngineTestsAndModalsSpec } from './e2e/specs/settings-engine-tests-and-modals.mjs';
+import { spec as formsValidationAndEdgeInputsSpec } from './e2e/specs/forms-validation-and-edge-inputs.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -308,6 +310,7 @@ async function main() {
     dragdropAndFileErrorGuardsSpec,
     subtitlesExtractAndManualA11ySpec,
     settingsEngineTestsAndModalsSpec,
+    formsValidationAndEdgeInputsSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
