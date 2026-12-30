@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { togglePluginStatus } from './usePluginReloader.ts';
+import { togglePluginStatus, formatPluginReloaderError } from './usePluginReloader.ts';
+
+test('formatPluginReloaderError uses custom formatter or neutral English fallback', () => {
+  assert.equal(formatPluginReloaderError(new Error('disk offline')), 'Error: disk offline');
+  assert.equal(
+    formatPluginReloaderError('boom', (e) => `Fehler: ${String(e)}`),
+    'Fehler: boom'
+  );
+  assert.ok(!formatPluginReloaderError('x').includes('Błąd'), 'Default fallback must not leak Polish');
+});
 
 test('togglePluginStatus updates target item enabled flag immutably', () => {
   const initial = [

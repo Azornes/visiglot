@@ -5,9 +5,19 @@ export interface UsePluginReloaderOptions<T> {
   load: () => Promise<T[]>;
   reload: () => Promise<T[]>;
   formatSuccessMessage: (count: number) => string;
+  formatErrorMessage?: (err: unknown) => string;
   subscribeUpdates?: (onUpdate: (items: T[]) => void) => () => void;
   successTimeoutMs?: number;
   errorTimeoutMs?: number;
+}
+
+export function formatPluginReloaderError(
+  err: unknown,
+  formatter?: (err: unknown) => string
+): string {
+  if (formatter) return formatter(err);
+  const detail = err instanceof Error ? err.message : String(err);
+  return `Error: ${detail}`;
 }
 
 export interface UsePluginReloaderResult<T> {
@@ -45,6 +55,7 @@ export function usePluginReloader<T extends { id: string; enabled?: boolean }>(
     load,
     reload,
     formatSuccessMessage,
+    formatErrorMessage,
     subscribeUpdates,
     successTimeoutMs = 3500,
     errorTimeoutMs = 4000,
@@ -61,6 +72,18 @@ export function usePluginReloader<T extends { id: string; enabled?: boolean }>(
       timerRef.current = null;
     }
   }, []);
+
+  const showTransientMessage = useCallback(
+    (msg: string, timeoutMs: number) => {
+      clearTimer();
+      setReloadMsg(msg);
+      timerRef.current = window.setTimeout(() => {
+        setReloadMsg(null);
+        timerRef.current = null;
+      }, timeoutMs);
+    },
+    [clearTimer]
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -95,44 +118,40 @@ export function usePluginReloader<T extends { id: string; enabled?: boolean }>(
     try {
       const list = await reload();
       setPlugins(list);
-      clearTimer();
-      setReloadMsg(formatSuccessMessage(list.length));
-      timerRef.current = window.setTimeout(() => {
-        setReloadMsg(null);
-        timerRef.current = null;
-      }, successTimeoutMs);
+      showTransientMessage(formatSuccessMessage(list.length), successTimeoutMs);
     } catch (err) {
-      clearTimer();
-      setReloadMsg(`Błąd: ${err}`);
-      timerRef.current = window.setTimeout(() => {
-        setReloadMsg(null);
-        timerRef.current = null;
-      }, errorTimeoutMs);
+      logger.error('Plugins', 'Failed to reload plugins', err);
+      showTransientMessage(formatPluginReloaderError(err, formatErrorMessage), errorTimeoutMs);
     } finally {
       setIsReloading(false);
     }
-  }, [reload, formatSuccessMessage, successTimeoutMs, errorTimeoutMs, clearTimer]);
+  }, [
+    reload,
+    formatSuccessMessage,
+    formatErrorMessage,
+    successTimeoutMs,
+    errorTimeoutMs,
+    showTransientMessage,
+  ]);
 
   const togglePlugin = useCallback(
     async (
       id: string,
       currentEnabled: boolean,
       toggleApi: (id: string, nextStatus: boolean) => Promise<boolean>,
-      errorMessagePrefix: string = 'Błąd zmiany stanu wtyczki'
+      errorMessagePrefix: string = 'Failed to toggle plugin state'
     ) => {
       try {
         const nextStatus = !currentEnabled;
         await toggleApi(id, nextStatus);
         setPlugins((prev) => togglePluginStatus(prev, id, nextStatus));
       } catch (err) {
-        if (typeof window !== 'undefined' && typeof window.alert === 'function') {
-          window.alert(`${errorMessagePrefix}: ${err}`);
-        } else {
-          logger.error('Plugins', errorMessagePrefix, err);
-        }
+        const detail = err instanceof Error ? err.message : String(err);
+        logger.error('Plugins', errorMessagePrefix, err);
+        showTransientMessage(`${errorMessagePrefix}: ${detail}`, errorTimeoutMs);
       }
     },
-    []
+    [errorTimeoutMs, showTransientMessage]
   );
 
   return {

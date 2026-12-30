@@ -2664,6 +2664,7 @@
     "testErrorFallback": "Test wtyczki nie powiódł się.",
     "toggleOcrError": "Nie udało się zmienić stanu wtyczki OCR.",
     "toggleTranslatorError": "Nie udało się zmienić stanu wtyczki tłumacza.",
+    "reloadFailed": "Błąd: {{error}}",
     "verifiedBuiltin": "Zweryfikowany moduł wbudowany",
     "verifiedDynamicSandbox": "Skrypt w piaskownicy QuickJS",
     "verifiedOfficial": "Oficjalna wtyczka Visiglot",

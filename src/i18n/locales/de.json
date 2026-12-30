@@ -2664,6 +2664,7 @@
     "testErrorFallback": "Plugin-Test fehlgeschlagen.",
     "toggleOcrError": "Status des OCR-Plugins konnte nicht umgeschaltet werden.",
     "toggleTranslatorError": "Status des Übersetzer-Plugins konnte nicht umgeschaltet werden.",
+    "reloadFailed": "Fehler: {{error}}",
     "verifiedBuiltin": "Verifiziertes integriertes Modul",
     "verifiedDynamicSandbox": "QuickJS-Sandbox-Skript",
     "verifiedOfficial": "Offizielles Visiglot-Plugin",

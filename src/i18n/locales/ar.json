@@ -2664,6 +2664,7 @@
     "testErrorFallback": "فشل اختبار الإضافة.",
     "toggleOcrError": "فشل تبديل حالة إضافة OCR.",
     "toggleTranslatorError": "فشل تبديل حالة إضافة المترجم.",
+    "reloadFailed": "خطأ: {{error}}",
     "verifiedBuiltin": "وحدة مدمجة موثّقة",
     "verifiedDynamicSandbox": "نص برمجي معزول في QuickJS",
     "verifiedOfficial": "إضافة Visiglot رسمية",

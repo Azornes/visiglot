@@ -1617,12 +1617,12 @@ export const OcrView = memo(({
                   void writeTextToClipboard(statusMessage);
                   onOpenLogViewer?.();
                 }}
-                className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-950/40 border border-red-500/40 text-red-300 text-[11px] hover:bg-red-900/50 transition-colors max-w-[280px] text-left"
+                className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-[var(--c-errored)]/12 border border-[var(--c-errored)]/40 text-[var(--c-errored)] text-[11px] hover:bg-[var(--c-errored)]/20 transition-colors max-w-[280px] text-left cursor-pointer"
                 title={t('ocr.openLogsErrorTooltip')}
               >
-                <AlertCircle size={12} className="text-red-400 shrink-0" />
+                <AlertCircle size={12} className="text-[var(--c-errored)] shrink-0" />
                 <span className="truncate flex-1 font-medium">{statusMessage}</span>
-                <span className="text-[10px] font-semibold text-red-200 shrink-0 flex items-center gap-0.5 underline">
+                <span className="text-[10px] font-semibold text-[var(--c-errored)] shrink-0 flex items-center gap-0.5 underline">
                   <ScrollText size={11} />
                   <span>{t('ocr.logsBadge')}</span>
                 </span>

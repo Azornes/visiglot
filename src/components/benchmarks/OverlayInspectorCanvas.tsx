@@ -585,7 +585,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
         layerMode !== 'original_source' && (
           <div
             data-testid="canvas-text-only-gt-badge"
-            className="pointer-events-none absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-amber-950/90 text-amber-300 text-[10px] font-bold tracking-wide border border-amber-500/45 shadow-sm"
+            className="pointer-events-none absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-[var(--bg-card)]/95 text-[var(--fg-heading)] text-[10px] font-bold tracking-wide border border-[var(--c-processing)]/60 shadow-sm"
           >
             {resolvedTextOnlyBadge}
           </div>

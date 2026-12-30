@@ -29,6 +29,7 @@ export function useSettingsPluginReloaders({
     load: api.getDynamicTranslators,
     reload: api.reloadDynamicTranslators,
     formatSuccessMessage: (count) => t('plugin.reloadedDynamic', { count }),
+    formatErrorMessage: (err) => t('plugin.reloadFailed', { error: String(err) }),
   });
 
   const {
@@ -41,6 +42,7 @@ export function useSettingsPluginReloaders({
     load: api.getDynamicOcrEngines,
     reload: api.reloadDynamicOcrEngines,
     formatSuccessMessage: (count) => t('plugin.reloadedOcr', { count }),
+    formatErrorMessage: (err) => t('plugin.reloadFailed', { error: String(err) }),
   });
 
   const handleToggleOcrEngine = useCallback(
@@ -97,6 +99,7 @@ export function useSettingsPluginReloaders({
     reload: api.reloadNativePlugins,
     subscribeUpdates: subscribeNativePluginUpdates,
     formatSuccessMessage: (count) => t('plugin.reloadedNative', { count }),
+    formatErrorMessage: (err) => t('plugin.reloadFailed', { error: String(err) }),
   });
 
   const handleToggleNativePlugin = useCallback(

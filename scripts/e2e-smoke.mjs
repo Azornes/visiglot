@@ -81,6 +81,9 @@
  *   - subtitles-dialogs-resume-delete-and-replace
  *   - settings-model-center-modals-and-dragdrop
  *   - a11y-tablist-arialive-and-focus-trap
+ *   - cross-tab-errors-recovery-and-history-edges
+ *   - locales-ar-rtl-and-compact-new-surfaces
+ *   - benchmarks-hud-stability-labs
  *
  * Usage:
  *   npm run test:e2e
@@ -170,6 +173,7 @@ import { spec as settingsModelCenterModalsAndDragdropSpec } from './e2e/specs/se
 import { spec as a11yTablistArialiveAndFocusTrapSpec } from './e2e/specs/a11y-tablist-arialive-and-focus-trap.mjs';
 import { spec as crossTabErrorsRecoveryAndHistoryEdgesSpec } from './e2e/specs/cross-tab-errors-recovery-and-history-edges.mjs';
 import { spec as localesArRtlAndCompactNewSurfacesSpec } from './e2e/specs/locales-ar-rtl-and-compact-new-surfaces.mjs';
+import { spec as benchmarksHudStabilityLabsSpec } from './e2e/specs/benchmarks-hud-stability-labs.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -282,6 +286,7 @@ async function main() {
     a11yTablistArialiveAndFocusTrapSpec,
     crossTabErrorsRecoveryAndHistoryEdgesSpec,
     localesArRtlAndCompactNewSurfacesSpec,
+    benchmarksHudStabilityLabsSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));

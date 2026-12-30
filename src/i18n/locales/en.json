@@ -2664,6 +2664,7 @@
     "testErrorFallback": "Plugin test failed.",
     "toggleOcrError": "Failed to toggle OCR plugin state.",
     "toggleTranslatorError": "Failed to toggle translator plugin state.",
+    "reloadFailed": "Error: {{error}}",
     "verifiedBuiltin": "Verified built-in module",
     "verifiedDynamicSandbox": "QuickJS sandboxed script",
     "verifiedOfficial": "Official Visiglot plugin",
