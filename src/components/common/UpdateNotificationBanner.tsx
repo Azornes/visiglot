@@ -8,6 +8,7 @@ import {
   RotateCw,
   X,
 } from 'lucide-react';
+import { open as openExternalUrl } from '@tauri-apps/plugin-shell';
 import { useTranslation } from '../../i18n';
 import type { AppUpdateState } from '../../types';
 
@@ -191,6 +192,19 @@ export const UpdateNotificationBanner: React.FC<UpdateNotificationBannerProps> =
                 href={releaseUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={(e) => {
+                  const inTauri =
+                    typeof window !== 'undefined' &&
+                    Boolean(
+                      (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__
+                    );
+                  if (inTauri) {
+                    e.preventDefault();
+                    void openExternalUrl(releaseUrl).catch(() => {
+                      window.open(releaseUrl, '_blank', 'noopener,noreferrer');
+                    });
+                  }
+                }}
                 className="inline-flex items-center gap-1 ms-auto text-[10.5px] text-[var(--fg-dim)] hover:text-[var(--accent)] no-underline transition-colors"
               >
                 <span>{t('updater.notesLink')}</span>

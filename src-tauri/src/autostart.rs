@@ -1,9 +1,27 @@
 //! Cross-platform launch-at-login helper (Windows Run key, Linux XDG `.desktop`, macOS LaunchAgent `.plist`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[cfg(windows)]
 const AUTOSTART_VALUE_NAME: &str = "Visiglot";
+
+/// Prefers the Velopack root launcher stub (`<root>\visiglot.exe`) over `<root>\current\visiglot.exe`
+/// so login launches flow through Velopack and pick up staged updates cleanly.
+pub fn resolve_autostart_exe(exe_path: &Path) -> PathBuf {
+    if let Some(exe_dir) = exe_path.parent()
+        && exe_dir
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("current"))
+        && let Some(root_dir) = exe_dir.parent()
+        && let Some(file_name) = exe_path.file_name()
+    {
+        let root_stub = root_dir.join(file_name);
+        if root_dir.join("Update.exe").is_file() && root_stub.is_file() {
+            return root_stub;
+        }
+    }
+    exe_path.to_path_buf()
+}
 
 /// Builds the Run-key command line for the given executable path and startup mode.
 pub fn build_autostart_command_line(exe_path: &Path, start_minimized: bool) -> String {
@@ -199,7 +217,8 @@ pub fn apply_autostart(enabled: bool, start_minimized: bool) {
                 log::warn!("[Autostart] Cannot resolve current_exe path");
                 return;
             };
-            let cmd = build_autostart_command_line(&exe, start_minimized);
+            let target_exe = resolve_autostart_exe(&exe);
+            let cmd = build_autostart_command_line(&target_exe, start_minimized);
             let cmd_w = to_wide(&cmd);
             let mut hkey = HKEY::default();
             let status = RegCreateKeyExW(
@@ -315,5 +334,21 @@ mod tests {
 
         let minimal = build_macos_launch_agent_plist(Path::new("/usr/local/bin/visiglot"), false);
         assert!(!minimal.contains("--minimized"));
+    }
+
+    #[test]
+    fn prefers_velopack_root_stub_for_autostart() {
+        let dir = tempfile::tempdir().unwrap();
+        let current = dir.path().join("current");
+        std::fs::create_dir_all(&current).unwrap();
+        let current_exe = current.join("visiglot.exe");
+        std::fs::write(&current_exe, b"bin").unwrap();
+
+        assert_eq!(resolve_autostart_exe(&current_exe), current_exe);
+
+        let root_stub = dir.path().join("visiglot.exe");
+        std::fs::write(dir.path().join("Update.exe"), b"upd").unwrap();
+        std::fs::write(&root_stub, b"stub").unwrap();
+        assert_eq!(resolve_autostart_exe(&current_exe), root_stub);
     }
 }

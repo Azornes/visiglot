@@ -115,6 +115,7 @@ export function useAppUpdater(): UseAppUpdaterResult {
               ? 'up_to_date'
               : 'not_installed'),
         progress: info.progress ?? null,
+        dismissed_version: null,
         error: null,
       }));
     } catch (err) {

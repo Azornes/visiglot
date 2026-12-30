@@ -936,6 +936,7 @@ export const SettingsView = memo(({
             handleInstallAppUpdate={handleInstallAppUpdate}
             handleDownloadAppUpdate={handleDownloadAppUpdate}
             handleRestartToApplyUpdate={handleRestartToApplyUpdate}
+            handleApplySettingsPatch={handleApplySettingsPatch}
           />
         </SettingsLayout>
       </div>

@@ -106,6 +106,12 @@ jobs:
             echo "::error::Missing Velopack Releases output directory."
             exit 1
           fi
+          for meta in releases.win.json RELEASES; do
+            if [[ ! -s "Releases/${meta}" ]]; then
+              echo "::error::Missing expected Velopack metadata file: Releases/${meta}"
+              exit 1
+            fi
+          done
           while IFS= read -r -d '' file; do
             dir="$(dirname "$file")"
             base="$(basename "$file")"
@@ -128,6 +134,16 @@ jobs:
               "${PRERELEASE_FLAG[@]}" \
               --title "Visiglot ${TAG}" \
               --notes "$RELEASE_NOTES"
+          else
+            # Clean up legacy NSIS/MSI assets only when re-running on an existing draft release
+            if gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -qx 'true'; then
+              mapfile -t STALE_ASSETS < <(gh release view "$TAG" --json assets --jq '.assets[].name | select(test("^Visiglot_.*_(x64-setup\\.exe|x64_en-US\\.msi)$"))')
+              for stale in "${STALE_ASSETS[@]}"; do
+                [[ -n "$stale" ]] || continue
+                echo "Removing stale legacy Windows asset: $stale"
+                gh release delete-asset "$TAG" "$stale" --yes
+              done
+            fi
           fi
 
           UPLOAD_FILES=()

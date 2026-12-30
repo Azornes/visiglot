@@ -8,7 +8,6 @@
 
 pub mod splash;
 
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -121,25 +120,74 @@ static CHECK_IN_PROGRESS: std::sync::atomic::AtomicBool = std::sync::atomic::Ato
 static BG_LOOP_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(windows)]
-static PENDING_INFO: Mutex<Option<velopack::UpdateInfo>> = Mutex::new(None);
+#[derive(Clone)]
+struct CachedUpdateInfo {
+    channel: String,
+    info: velopack::UpdateInfo,
+}
+
 #[cfg(windows)]
-static AVAILABLE_INFO: Mutex<Option<velopack::UpdateInfo>> = Mutex::new(None);
+static PENDING_INFO: Mutex<Option<CachedUpdateInfo>> = Mutex::new(None);
+#[cfg(windows)]
+static AVAILABLE_INFO: Mutex<Option<CachedUpdateInfo>> = Mutex::new(None);
+
+#[cfg(windows)]
+fn normalize_channel(channel: &str) -> String {
+    if channel.trim().eq_ignore_ascii_case("beta") {
+        "beta".to_string()
+    } else {
+        "stable".to_string()
+    }
+}
+
+#[cfg(windows)]
+fn invalidate_cached_info_for_channel(channel: &str) {
+    let norm = normalize_channel(channel);
+    {
+        let mut avail = AVAILABLE_INFO.lock().unwrap_or_else(PoisonError::into_inner);
+        if avail.as_ref().is_some_and(|c| c.channel != norm) {
+            *avail = None;
+        }
+    }
+    {
+        let mut pend = PENDING_INFO.lock().unwrap_or_else(PoisonError::into_inner);
+        if pend.as_ref().is_some_and(|c| c.channel != norm) {
+            *pend = None;
+        }
+    }
+}
 
 fn state_cell() -> &'static Mutex<AppUpdateState> {
     STATE.get_or_init(|| {
         let current_version = env!("CARGO_PKG_VERSION").to_string();
+        let choices = read_startup_choices();
+        let startup_channel = choices.update_channel.clone();
+        let startup_dismissed = choices.dismissed_update_version.clone();
         #[cfg(windows)]
-        let (engine, installed, is_portable, phase) = {
-            match make_velopack_manager(false) {
+        let accept_pre = channel_accepts_prerelease(&startup_channel, &current_version);
+        #[cfg(windows)]
+        let (engine, installed, is_portable, phase, pending_ver) = {
+            match make_velopack_manager(accept_pre) {
                 Some(um) => {
                     let portable_flag = um.get_is_portable() || portable::is_portable();
-                    let initial_phase = if let Some(pending) = um.get_update_pending_restart() {
+                    if let Some(pending) = um.get_update_pending_restart() {
                         log::info!("[Updater] Pending Velopack update found: {}", pending.Version);
-                        UpdatePhase::Ready
+                        (
+                            "velopack".to_string(),
+                            true,
+                            portable_flag,
+                            UpdatePhase::Ready,
+                            Some(pending.Version),
+                        )
                     } else {
-                        UpdatePhase::Idle
-                    };
-                    ("velopack".to_string(), true, portable_flag, initial_phase)
+                        (
+                            "velopack".to_string(),
+                            true,
+                            portable_flag,
+                            UpdatePhase::Idle,
+                            None,
+                        )
+                    }
                 }
                 None => {
                     let has_fallback = resolve_updater_pubkey().is_some();
@@ -152,12 +200,13 @@ fn state_cell() -> &'static Mutex<AppUpdateState> {
                         false,
                         portable::is_portable(),
                         UpdatePhase::NotInstalled,
+                        None,
                     )
                 }
             }
         };
         #[cfg(not(windows))]
-        let (engine, installed, is_portable, phase) = {
+        let (engine, installed, is_portable, phase, pending_ver) = {
             let has_fallback = resolve_updater_pubkey().is_some();
             (
                 if has_fallback {
@@ -172,32 +221,25 @@ fn state_cell() -> &'static Mutex<AppUpdateState> {
                 } else {
                     UpdatePhase::NotInstalled
                 },
+                None,
             )
         };
 
-        let mut st = AppUpdateState {
+        Mutex::new(AppUpdateState {
             phase,
             engine,
             installed,
             is_portable,
             current_version,
-            latest_version: None,
+            latest_version: pending_ver,
             release_notes: None,
             date: None,
             progress: None,
-            channel: "stable".to_string(),
+            channel: startup_channel,
             endpoint: REPO_URL.to_string(),
             error: None,
-            dismissed_version: None,
-        };
-        #[cfg(windows)]
-        if st.phase == UpdatePhase::Ready
-            && let Some(um) = make_velopack_manager(false)
-            && let Some(pending) = um.get_update_pending_restart()
-        {
-            st.latest_version = Some(pending.Version);
-        }
-        Mutex::new(st)
+            dismissed_version: startup_dismissed,
+        })
     })
 }
 
@@ -270,9 +312,14 @@ pub fn deltas_are_the_smaller_download(deltas: &[u64], full: u64) -> bool {
     sum < full
 }
 
-/// Maps a Velopack download callback percentage (`0..=100`, or `< 0` for patching) to UI phase and percent.
+#[cfg(windows)]
+const PREPARING_SENTINEL: i16 = velopack::PROGRESS_PREPARING;
+#[cfg(not(windows))]
+const PREPARING_SENTINEL: i16 = -1;
+
+/// Maps a Velopack download callback percentage (`0..=99`, `100`, or `PROGRESS_PREPARING`) to UI phase and percent.
 pub fn progress_phase_and_pct(raw_pct: i16) -> (UpdatePhase, Option<u8>) {
-    if !(0..100).contains(&raw_pct) {
+    if raw_pct == PREPARING_SENTINEL || !(0..100).contains(&raw_pct) {
         (UpdatePhase::Preparing, None)
     } else {
         (UpdatePhase::Downloading, Some(raw_pct.clamp(0, 99) as u8))
@@ -419,14 +466,21 @@ pub fn parse_update_choices_json(raw: &str) -> StartupUpdateChoices {
 
 fn read_startup_choices() -> StartupUpdateChoices {
     let mut candidates = Vec::new();
+    const CONFIG_FILENAMES: &[&str] = &["visiglot_config.json", "ocr_subtitle_config.json"];
     if let Some(p) = portable::data_dir() {
-        candidates.push(p.join("settings.json"));
+        for name in CONFIG_FILENAMES {
+            candidates.push(p.join(name));
+        }
     }
     if let Some(cfg) = dirs::config_dir() {
-        candidates.push(cfg.join("com.azornes.visiglot").join("settings.json"));
+        for name in CONFIG_FILENAMES {
+            candidates.push(cfg.join("com.azornes.visiglot").join(name));
+        }
     }
     if let Some(data) = dirs::data_dir() {
-        candidates.push(data.join("com.azornes.visiglot").join("settings.json"));
+        for name in CONFIG_FILENAMES {
+            candidates.push(data.join("com.azornes.visiglot").join(name));
+        }
     }
     for path in candidates {
         if let Ok(raw) = std::fs::read_to_string(&path) {
@@ -660,7 +714,11 @@ fn download_with_velopack(
 
     match result {
         Ok(()) => {
-            *PENDING_INFO.lock().unwrap_or_else(PoisonError::into_inner) = Some(info);
+            let cached = CachedUpdateInfo {
+                channel: normalize_channel(channel),
+                info,
+            };
+            *PENDING_INFO.lock().unwrap_or_else(PoisonError::into_inner) = Some(cached);
             *AVAILABLE_INFO
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner) = None;
@@ -674,9 +732,13 @@ fn download_with_velopack(
         Err(err) => {
             let msg = err.to_string();
             log::warn!("[Updater] Download failed: {msg}");
+            let cached = CachedUpdateInfo {
+                channel: normalize_channel(channel),
+                info,
+            };
             *AVAILABLE_INFO
                 .lock()
-                .unwrap_or_else(PoisonError::into_inner) = Some(info);
+                .unwrap_or_else(PoisonError::into_inner) = Some(cached);
             update_state(app, |st| {
                 st.phase = UpdatePhase::Failed;
                 st.error = Some(msg);
@@ -693,6 +755,7 @@ fn check_velopack_sync(
     quiet: bool,
     dismissed: Option<&str>,
 ) -> Option<AppUpdateState> {
+    invalidate_cached_info_for_channel(channel);
     let prerelease = channel_accepts_prerelease(channel, env!("CARGO_PKG_VERSION"));
     let um = make_velopack_manager(prerelease)?;
 
@@ -753,9 +816,13 @@ fn check_velopack_sync(
                         (!info.TargetFullRelease.NotesHtml.trim().is_empty())
                             .then(|| info.TargetFullRelease.NotesHtml.clone())
                     });
+                let cached = CachedUpdateInfo {
+                    channel: normalize_channel(channel),
+                    info: *info,
+                };
                 *AVAILABLE_INFO
                     .lock()
-                    .unwrap_or_else(PoisonError::into_inner) = Some(*info);
+                    .unwrap_or_else(PoisonError::into_inner) = Some(cached);
                 return Some(update_state(app, |st| {
                     st.phase = UpdatePhase::Available;
                     st.latest_version = Some(new_ver);
@@ -892,9 +959,15 @@ pub async fn check_app_update(
     ))
     .is_some()
     {
+        // Manual check re-surfaces previously dismissed updates when requested explicitly.
+        if !dismissed.is_none()
+            && let Some(sm) = settings_manager
+        {
+            let _ = dismiss_update(app, sm, String::new());
+        }
         let app_clone = app.clone();
         let st = tokio::task::spawn_blocking(move || {
-            check_sync(Some(&app_clone), &channel, auto_dl, false, dismissed.as_deref())
+            check_sync(Some(&app_clone), &channel, auto_dl, false, None)
         })
         .await
         .map_err(|e| e.to_string())?;
@@ -987,14 +1060,18 @@ pub async fn download_app_update(
 
     #[cfg(windows)]
     {
+        invalidate_cached_info_for_channel(&channel);
         let prerelease = channel_accepts_prerelease(&channel, env!("CARGO_PKG_VERSION"));
         if let Some(um) = make_velopack_manager(prerelease) {
             let app_clone = app.clone();
             let st = tokio::task::spawn_blocking(move || {
+                let norm = normalize_channel(&channel);
                 let cached = AVAILABLE_INFO
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .take();
+                    .take()
+                    .filter(|c| c.channel == norm)
+                    .map(|c| c.info);
                 if let Some(info) = cached {
                     download_with_velopack(Some(&app_clone), &um, info, &channel, dismissed.as_deref())
                 } else {
@@ -1022,27 +1099,31 @@ pub fn restart_to_apply_update(
     {
         let (_offline, _auto_check, _auto_dl, channel, _dismissed) =
             read_settings_snapshot(settings_manager);
+        invalidate_cached_info_for_channel(&channel);
         let prerelease = channel_accepts_prerelease(&channel, env!("CARGO_PKG_VERSION"));
         let Some(um) = make_velopack_manager(prerelease) else {
             return Err("This Visiglot copy was not installed with the Velopack installer.".to_string());
         };
+        let norm = normalize_channel(&channel);
         let cached_asset = PENDING_INFO
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
-            .map(|info| info.TargetFullRelease);
+            .filter(|c| c.channel == norm)
+            .map(|c| c.info.TargetFullRelease);
         let Some(asset) = cached_asset.or_else(|| um.get_update_pending_restart()) else {
             return Ok(false);
         };
 
         let target_version = asset.Version.clone();
-        crate::tray::mark_exiting();
-        crate::cleanup_before_exit(app);
-
         let splash_proc = splash::launch(Some(&target_version));
         let silent = splash_proc.is_some();
+        // Spawn Update.exe --waitPid BEFORE shutting down subsystems so a spawn error
+        // never leaves the running application in a permanently cleaned-up zombie state.
         match um.wait_exit_then_apply_updates(&asset, silent, true, Vec::<String>::new()) {
             Ok(()) => {
+                crate::tray::mark_exiting();
+                crate::cleanup_before_exit(app);
                 std::process::exit(0);
             }
             Err(err) => {
@@ -1173,11 +1254,6 @@ pub fn dismiss_update(
     Ok(())
 }
 
-#[allow(dead_code)]
-fn _settings_dir_unused_check() -> Option<PathBuf> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1262,6 +1338,14 @@ mod tests {
             Some("3.2.0"),
             None
         ));
+    }
+
+    #[test]
+    fn channel_normalization_and_cache_invalidation() {
+        assert_eq!(normalize_channel("beta"), "beta");
+        assert_eq!(normalize_channel("BETA"), "beta");
+        assert_eq!(normalize_channel("stable"), "stable");
+        assert_eq!(normalize_channel("other"), "stable");
     }
 
     #[test]

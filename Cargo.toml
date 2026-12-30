@@ -37,3 +37,6 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[patch.crates-io]
+velopack = { path = "vendor/velopack" }

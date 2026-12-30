@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub const PORTABLE_MARKER_FILE: &str = "portable";
+pub const VELOPACK_PORTABLE_MARKER_FILE: &str = ".portable";
 pub const PORTABLE_MAGIC: &str = "Visiglot Portable Mode";
 
 static PORTABLE_DATA_DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
@@ -33,10 +34,34 @@ pub fn init() {
 }
 
 fn resolve_portable_dir_in(exe_dir: &Path) -> Option<PathBuf> {
+    // Velopack Portable.zip places `.portable` at the package root alongside `current\` and `Update.exe`.
+    // Keep `Data/` at the package root so updates replacing `current\` never wipe user data.
+    if exe_dir
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("current"))
+        && let Some(root_dir) = exe_dir.parent()
+        && root_dir.join(VELOPACK_PORTABLE_MARKER_FILE).is_file()
+    {
+        let data_dir = root_dir.join("Data");
+        if !data_dir.exists() {
+            std::fs::create_dir_all(&data_dir).ok()?;
+        }
+        let hf_home = hugging_face_home(&data_dir);
+        unsafe {
+            std::env::set_var("HF_HOME", &hf_home);
+        }
+        log::info!(
+            "[Portable] Active Velopack portable data dir: {}",
+            data_dir.display()
+        );
+        return Some(data_dir);
+    }
+
     let marker_path = exe_dir.join(PORTABLE_MARKER_FILE);
+    let dot_marker_path = exe_dir.join(VELOPACK_PORTABLE_MARKER_FILE);
     let data_dir = exe_dir.join("Data");
 
-    let is_portable = if is_valid_portable_marker(&marker_path) {
+    let is_portable = if is_valid_portable_marker(&marker_path) || dot_marker_path.is_file() {
         true
     } else if marker_path.is_file() && data_dir.is_dir() {
         let _ = std::fs::write(&marker_path, PORTABLE_MAGIC);
@@ -108,5 +133,17 @@ mod tests {
         assert!(is_valid_portable_marker(
             &dir.path().join(PORTABLE_MARKER_FILE)
         ));
+    }
+
+    #[test]
+    fn detects_velopack_root_dot_portable_marker_outside_current() {
+        let root = tempfile::tempdir().unwrap();
+        let current = root.path().join("current");
+        std::fs::create_dir_all(&current).unwrap();
+        std::fs::write(root.path().join(VELOPACK_PORTABLE_MARKER_FILE), "").unwrap();
+
+        let data = resolve_portable_dir_in(&current).expect("velopack portable data dir");
+        assert_eq!(data, root.path().join("Data"));
+        assert!(data.is_dir());
     }
 }

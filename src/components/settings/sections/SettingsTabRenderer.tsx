@@ -196,6 +196,7 @@ export interface SettingsTabRendererProps {
   handleInstallAppUpdate: () => Promise<void>;
   handleDownloadAppUpdate: () => Promise<void>;
   handleRestartToApplyUpdate: () => Promise<void>;
+  handleApplySettingsPatch: (patch: Partial<AppSettings>) => Promise<void>;
 }
 
 export function SettingsTabRenderer({
@@ -306,6 +307,7 @@ export function SettingsTabRenderer({
   handleInstallAppUpdate,
   handleDownloadAppUpdate,
   handleRestartToApplyUpdate,
+  handleApplySettingsPatch,
 }: SettingsTabRendererProps) {
   return (
     <>
@@ -866,7 +868,9 @@ export function SettingsTabRenderer({
             </span>
           </button>
           {updateCheckState.info?.status === 'available' &&
-            updateCheckState.liveState?.phase !== 'ready' && (
+            updateCheckState.liveState?.phase !== 'ready' &&
+            updateCheckState.liveState?.phase !== 'downloading' &&
+            updateCheckState.liveState?.phase !== 'preparing' && (
               <button
                 type="button"
                 data-testid="about-install-update-btn"
@@ -919,29 +923,60 @@ export function SettingsTabRenderer({
             </button>
           )}
         </div>
-        {(updateCheckState.info || updateCheckState.error) && (
+        {(updateCheckState.info ||
+          updateCheckState.error ||
+          updateCheckState.liveState?.phase === 'downloading' ||
+          updateCheckState.liveState?.phase === 'preparing' ||
+          updateCheckState.liveState?.phase === 'ready') && (
           <div
             data-testid="about-update-status"
             role={updateCheckState.error ? 'alert' : 'status'}
             className={`mt-2 text-xs ${
               updateCheckState.error
                 ? 'text-[var(--c-errored)]'
-                : updateCheckState.info?.status === 'available'
+                : updateCheckState.info?.status === 'available' ||
+                    updateCheckState.liveState?.phase === 'ready' ||
+                    updateCheckState.liveState?.phase === 'downloading' ||
+                    updateCheckState.liveState?.phase === 'preparing'
                   ? 'text-[var(--c-working)]'
                   : 'text-[var(--fg-dim)]'
             }`}
           >
-            {updateCheckState.error
-              ? t('settings.aboutUpdateError', { error: updateCheckState.error })
-              : updateCheckState.info?.status === 'available'
-                ? t('settings.aboutUpdateAvailable', {
-                    version: updateCheckState.info.latest_version ?? '',
-                  })
-                : updateCheckState.info?.status === 'up_to_date'
-                  ? t('settings.aboutUpdateUpToDate', {
-                      version: updateCheckState.info.current_version,
-                    })
-                  : t('settings.aboutUpdateUnconfigured')}
+            {(() => {
+              const live = updateCheckState.liveState;
+              const liveVer = (
+                live?.latest_version ??
+                updateCheckState.info?.latest_version ??
+                updateCheckState.info?.current_version ??
+                ''
+              ).replace(/^v/i, '');
+              if (updateCheckState.error) {
+                return t('settings.aboutUpdateError', { error: updateCheckState.error });
+              }
+              if (live?.phase === 'downloading') {
+                return t('updater.phaseDownloading', {
+                  version: liveVer,
+                  percent: Math.round(live.progress ?? 0),
+                });
+              }
+              if (live?.phase === 'preparing') {
+                return t('updater.phasePreparing', { version: liveVer });
+              }
+              if (live?.phase === 'ready') {
+                return t('updater.phaseReady', { version: liveVer });
+              }
+              if (updateCheckState.info?.status === 'available') {
+                return t('settings.aboutUpdateAvailable', {
+                  version: updateCheckState.info.latest_version ?? '',
+                });
+              }
+              if (updateCheckState.info?.status === 'up_to_date') {
+                return t('settings.aboutUpdateUpToDate', {
+                  version: updateCheckState.info.current_version,
+                });
+              }
+              return t('settings.aboutUpdateUnconfigured');
+            })()}
           </div>
         )}
 
@@ -1012,7 +1047,11 @@ export function SettingsTabRenderer({
               control={
                 <Switch
                   checked={formData.ui.auto_check_updates ?? true}
-                  onChange={(checked) => updateSetting('ui', 'auto_check_updates', checked)}
+                  onChange={(checked) => {
+                    void handleApplySettingsPatch({
+                      ui: { ...formData.ui, auto_check_updates: checked },
+                    }).catch((err) => logger.error('Updater', 'Failed to save auto_check_updates', err));
+                  }}
                   ariaLabel={t('updater.autoCheckLabel')}
                 />
               }
@@ -1023,7 +1062,11 @@ export function SettingsTabRenderer({
               control={
                 <Switch
                   checked={formData.ui.auto_download_updates ?? true}
-                  onChange={(checked) => updateSetting('ui', 'auto_download_updates', checked)}
+                  onChange={(checked) => {
+                    void handleApplySettingsPatch({
+                      ui: { ...formData.ui, auto_download_updates: checked },
+                    }).catch((err) => logger.error('Updater', 'Failed to save auto_download_updates', err));
+                  }}
                   ariaLabel={t('updater.autoDownloadLabel')}
                 />
               }
@@ -1035,13 +1078,12 @@ export function SettingsTabRenderer({
                 <select
                   aria-label={t('updater.channelLabel')}
                   value={formData.ui.update_channel ?? 'stable'}
-                  onChange={(e) =>
-                    updateSetting(
-                      'ui',
-                      'update_channel',
-                      e.target.value === 'beta' ? 'beta' : 'stable'
-                    )
-                  }
+                  onChange={(e) => {
+                    const nextChannel = e.target.value === 'beta' ? 'beta' : 'stable';
+                    void handleApplySettingsPatch({
+                      ui: { ...formData.ui, update_channel: nextChannel },
+                    }).catch((err) => logger.error('Updater', 'Failed to save update_channel', err));
+                  }}
                   className="input-control text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)]"
                 >
                   <option value="stable">{t('updater.channelStable')}</option>

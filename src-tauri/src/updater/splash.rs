@@ -47,12 +47,13 @@ mod win {
     };
     use windows::core::w;
 
-    const WIN_W: i32 = 460;
-    const WIN_H: i32 = 240;
+    const BASE_WIN_W: i32 = 460;
+    const BASE_WIN_H: i32 = 240;
     const TIMER_FRAME: usize = 1;
     const TIMER_POLL: usize = 2;
     const FRAME_MS: u32 = 16;
-    const POLL_MS: u32 = 300;
+    const POLL_MS: u32 = 250;
+    const CLOSE_GRACE: Duration = Duration::from_millis(350);
     const GIVE_UP: Duration = Duration::from_secs(120);
 
     const BG_COLOR: u32 = 0x0018_1919; // COLORREF BGR for #191918
@@ -72,6 +73,8 @@ mod win {
         logo_w: i32,
         logo_h: i32,
         logo_bgra: Vec<u8>,
+        dpi: u32,
+        found_at: Option<Instant>,
     }
 
     static STATE: Mutex<Option<SplashState>> = Mutex::new(None);
@@ -173,6 +176,15 @@ mod win {
         ctx.found
     }
 
+    fn scale_px(px: i32, dpi: u32) -> i32 {
+        ((px as i64 * dpi.max(96) as i64) + 48) as i32 / 96
+    }
+
+    fn current_window_dpi(hwnd: HWND) -> u32 {
+        let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd) };
+        if dpi >= 96 { dpi } else { 96 }
+    }
+
     unsafe fn paint_splash(hwnd: HWND) {
         unsafe {
             let mut ps = PAINTSTRUCT::default();
@@ -235,20 +247,7 @@ mod win {
             );
             let _ = DeleteObject(border_brush.into());
 
-            let top_brush = CreateSolidBrush(COLORREF(ACCENT_COLOR));
-            FillRect(
-                mem_dc,
-                &RECT {
-                    left: 0,
-                    top: 0,
-                    right: w,
-                    bottom: 2,
-                },
-                top_brush,
-            );
-            let _ = DeleteObject(top_brush.into());
-
-            let (elapsed_ms, subtitle, logo_w, logo_h, logo_ptr_copy) = {
+            let (elapsed_ms, subtitle, logo_w, logo_h, logo_ptr_copy, dpi) = {
                 let guard = STATE.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(st) = guard.as_ref() {
                     (
@@ -257,11 +256,26 @@ mod win {
                         st.logo_w,
                         st.logo_h,
                         st.logo_bgra.clone(),
+                        st.dpi,
                     )
                 } else {
-                    (0.0, "Updating Visiglot...".to_string(), 0, 0, Vec::new())
+                    (0.0, "Updating Visiglot...".to_string(), 0, 0, Vec::new(), 96)
                 }
             };
+
+            let s = |v: i32| scale_px(v, dpi);
+            let top_brush = CreateSolidBrush(COLORREF(ACCENT_COLOR));
+            FillRect(
+                mem_dc,
+                &RECT {
+                    left: 0,
+                    top: 0,
+                    right: w,
+                    bottom: s(2),
+                },
+                top_brush,
+            );
+            let _ = DeleteObject(top_brush.into());
 
             // Draw composited Visiglot icon
             if logo_w > 0 && logo_h > 0 && !logo_ptr_copy.is_empty() {
@@ -277,9 +291,9 @@ mod win {
                     },
                     ..Default::default()
                 };
-                let draw_size = 76;
+                let draw_size = s(76);
                 let lx = (w - draw_size) / 2;
-                let ly = 38;
+                let ly = s(38);
                 let _ = StretchDIBits(
                     mem_dc,
                     lx,
@@ -301,7 +315,7 @@ mod win {
 
             // Title text
             let title_font = CreateFontW(
-                -26,
+                -s(26),
                 0,
                 0,
                 0,
@@ -322,9 +336,9 @@ mod win {
             let title_len = title_w.len() - 1;
             let mut title_rc = RECT {
                 left: 0,
-                top: 126,
+                top: s(126),
                 right: w,
-                bottom: 164,
+                bottom: s(164),
             };
             DrawTextW(
                 mem_dc,
@@ -337,7 +351,7 @@ mod win {
 
             // Subtitle text
             let sub_font = CreateFontW(
-                -14,
+                -s(14),
                 0,
                 0,
                 0,
@@ -357,10 +371,10 @@ mod win {
             let mut sub_w = to_wide(&subtitle);
             let sub_len = sub_w.len() - 1;
             let mut sub_rc = RECT {
-                left: 24,
-                top: 166,
-                right: w - 24,
-                bottom: 196,
+                left: s(24),
+                top: s(166),
+                right: w - s(24),
+                bottom: s(196),
             };
             DrawTextW(
                 mem_dc,
@@ -372,7 +386,7 @@ mod win {
             let _ = DeleteObject(sub_font.into());
 
             // Smooth sweeping indeterminate progress bar
-            let track_h = 4;
+            let track_h = s(4);
             let track_top = h - track_h;
             let track_brush = CreateSolidBrush(COLORREF(TRACK_COLOR));
             FillRect(
@@ -434,13 +448,18 @@ mod win {
                         let _ = InvalidateRect(Some(hwnd), None, false);
                     } else if wparam.0 == TIMER_POLL {
                         let should_close = {
-                            let guard = STATE.lock().unwrap_or_else(|e| e.into_inner());
-                            if let Some(st) = guard.as_ref() {
+                            let mut guard = STATE.lock().unwrap_or_else(|e| e.into_inner());
+                            if let Some(st) = guard.as_mut() {
                                 if st.start.elapsed() >= GIVE_UP {
                                     true
+                                } else if let Some(seen_at) = st.found_at {
+                                    seen_at.elapsed() >= CLOSE_GRACE
                                 } else {
                                     let now_pids = visible_pids_for_exe(&st.target_exe);
-                                    now_pids.iter().any(|p| !st.baseline_pids.contains(p))
+                                    if now_pids.iter().any(|p| !st.baseline_pids.contains(p)) {
+                                        st.found_at = Some(Instant::now());
+                                    }
+                                    false
                                 }
                             } else {
                                 true
@@ -449,7 +468,6 @@ mod win {
                         if should_close {
                             let _ = KillTimer(Some(hwnd), TIMER_FRAME);
                             let _ = KillTimer(Some(hwnd), TIMER_POLL);
-                            std::thread::sleep(Duration::from_millis(250));
                             let _ = DestroyWindow(hwnd);
                         }
                     }
@@ -484,6 +502,8 @@ mod win {
             logo_w,
             logo_h,
             logo_bgra,
+            dpi: 96,
+            found_at: None,
         });
 
         unsafe {
@@ -500,18 +520,18 @@ mod win {
 
             let sx = GetSystemMetrics(SM_CXSCREEN);
             let sy = GetSystemMetrics(SM_CYSCREEN);
-            let x = (sx - WIN_W) / 2;
-            let y = (sy - WIN_H) / 2;
+            let init_x = (sx - BASE_WIN_W) / 2;
+            let init_y = (sy - BASE_WIN_H) / 2;
 
             let Ok(hwnd) = CreateWindowExW(
                 WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
                 class_name,
                 w!("Visiglot Update"),
                 WS_POPUP | WS_VISIBLE,
-                x,
-                y,
-                WIN_W,
-                WIN_H,
+                init_x,
+                init_y,
+                BASE_WIN_W,
+                BASE_WIN_H,
                 None,
                 None,
                 Some(hinst.into()),
@@ -519,6 +539,27 @@ mod win {
             ) else {
                 return;
             };
+
+            let dpi = current_window_dpi(hwnd);
+            if let Some(st) = STATE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                st.dpi = dpi;
+            }
+            if dpi > 96 {
+                let win_w = scale_px(BASE_WIN_W, dpi);
+                let win_h = scale_px(BASE_WIN_H, dpi);
+                let x = (sx - win_w) / 2;
+                let y = (sy - win_h) / 2;
+                let _ = windows::Win32::UI::WindowsAndMessaging::SetWindowPos(
+                    hwnd,
+                    None,
+                    x,
+                    y,
+                    win_w,
+                    win_h,
+                    windows::Win32::UI::WindowsAndMessaging::SWP_NOZORDER
+                        | windows::Win32::UI::WindowsAndMessaging::SWP_NOACTIVATE,
+                );
+            }
 
             let corner_pref = DWMWCP_ROUND;
             let _ = DwmSetWindowAttribute(
@@ -544,12 +585,32 @@ mod win {
         let me = std::env::current_exe().ok()?;
         let dir = std::env::temp_dir().join("visiglot-update");
         let _ = std::fs::create_dir_all(&dir);
-        let copy = dir.join("visiglot-update.exe");
-        std::fs::copy(&me, &copy).ok()?;
+        // Best-effort cleanup of stale copies from previous updates
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
+                    let _ = std::fs::remove_file(&p);
+                }
+            }
+        }
+        let copy = dir.join(format!("visiglot-update-{}.exe", std::process::id()));
+        if std::fs::copy(&me, &copy).is_err() {
+            let fallback = dir.join("visiglot-update.exe");
+            std::fs::copy(&me, &fallback).ok()?;
+            return spawn_splash(&fallback, &me, target_version);
+        }
+        spawn_splash(&copy, &me, target_version)
+    }
 
-        let mut cmd = std::process::Command::new(&copy);
+    fn spawn_splash(
+        copy: &Path,
+        target_exe: &Path,
+        target_version: Option<&str>,
+    ) -> Option<std::process::Child> {
+        let mut cmd = std::process::Command::new(copy);
         cmd.arg(super::ARG)
-            .arg(format!("--exe={}", me.display()))
+            .arg(format!("--exe={}", target_exe.display()))
             .current_dir(std::env::temp_dir());
         if let Some(v) = target_version.filter(|s| !s.trim().is_empty()) {
             cmd.arg(format!("--version={}", v.trim()));
