@@ -33,7 +33,13 @@ export const CudaRuntimeSettingsRows: React.FC<CudaRuntimeSettingsRowsProps> = (
       <SettingRow
         label={t('settings.runtimeUseGpuLabel')}
         description={t('settings.runtimeUseGpuDesc')}
-        control={<Switch checked={useGpu} onChange={onUseGpuChange} />}
+        control={
+          <Switch
+            checked={useGpu}
+            onChange={onUseGpuChange}
+            ariaLabel={t('settings.runtimeUseGpuLabel')}
+          />
+        }
       />
 
       {useGpu && (
@@ -42,6 +48,7 @@ export const CudaRuntimeSettingsRows: React.FC<CudaRuntimeSettingsRowsProps> = (
           description={t('settings.runtimeGpuDeviceDesc')}
           control={
             <select
+              aria-label={t('settings.runtimeGpuDeviceLabel')}
               value={gpuDevice === null || gpuDevice === undefined ? '' : String(gpuDevice)}
               onChange={(e) =>
                 onGpuDeviceChange(e.target.value === '' ? null : Number(e.target.value))
@@ -64,7 +71,13 @@ export const CudaRuntimeSettingsRows: React.FC<CudaRuntimeSettingsRowsProps> = (
       <SettingRow
         label={t('settings.runtimeAutoReleaseLabel')}
         description={t('settings.runtimeAutoReleaseDesc')}
-        control={<Switch checked={autoReleaseModels} onChange={onAutoReleaseChange} />}
+        control={
+          <Switch
+            checked={autoReleaseModels}
+            onChange={onAutoReleaseChange}
+            ariaLabel={t('settings.runtimeAutoReleaseLabel')}
+          />
+        }
       />
     </>
   );

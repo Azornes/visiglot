@@ -237,6 +237,7 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
           <Switch
             checked={tts.trim_audio_silence ?? false}
             onChange={(val) => updateField('trim_audio_silence', val)}
+            ariaLabel={t('settings.ttsTrimSilenceLabel')}
           />
         }
       />
@@ -248,6 +249,7 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
           <Switch
             checked={tts.auto_repair_audio ?? true}
             onChange={(val) => updateField('auto_repair_audio', val)}
+            ariaLabel={t('settings.ttsAutoRepairAudioLabel')}
           />
         }
       />
@@ -259,6 +261,7 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
           <Switch
             checked={tts.verify_with_whisper ?? false}
             onChange={(val) => updateField('verify_with_whisper', val)}
+            ariaLabel={t('settings.ttsAutoVerifyAsrLabel')}
           />
         }
       />
@@ -294,6 +297,9 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
             <Switch
               checked={tts.verify_speaker_similarity ?? false}
               onChange={(val) => updateField('verify_speaker_similarity', val)}
+              ariaLabel={t('settings.ttsVerifySpeakerLabel', {
+                defaultValue: 'Auto-verify speaker timbre (WeSpeaker)',
+              })}
             />
           </div>
         }
