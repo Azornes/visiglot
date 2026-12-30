@@ -802,6 +802,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 21. Real save_audiobook_project round-trip, TTS/audio-asset guards, speech/dictation/recording error boundaries & idle stops
   await runSpeechDictationTtsAndBookSaveE2e(cdp);
+
+  // 22. Real runtime/model-center guards, offline download block, audio.cpp stem/enhance/similarity guards, Grok/updater & marketplace safety
+  await runRuntimeAudioCppGrokAndUpdaterE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -3575,6 +3578,170 @@ async function runSpeechDictationTtsAndBookSaveE2e(cdp) {
         .catch(() => {});
     }
   }
+}
+
+async function runRuntimeAudioCppGrokAndUpdaterE2e(cdp) {
+  const res = await cdp.evalValue(
+    `(async () => {
+      const expectReject = async (label, cmd, args) => {
+        try {
+          await window.__TAURI_INTERNALS__.invoke(cmd, args);
+          return { label, threw: false, msg: '' };
+        } catch (err) {
+          return { label, threw: true, msg: String(err) };
+        }
+      };
+
+      // 1. Updater check (unconfigured without pubkey must NOT crash) & unload_local_llm SSRF/remote guard
+      const updateInfo = await window.__TAURI_INTERNALS__.invoke('check_app_update');
+      const remoteUnload = await window.__TAURI_INTERNALS__.invoke('unload_local_llm', {
+        apiUrl: 'https://example.com/v1',
+        model: 'demo-model',
+      });
+
+      // 2. Runtime/backend safe stop/restart/unload/prune calls
+      const stopBackend = await window.__TAURI_INTERNALS__.invoke('stop_model_backend');
+      const restartBackend = await window.__TAURI_INTERNALS__.invoke('restart_model_backend');
+      const unloadedCount = await window.__TAURI_INTERNALS__.invoke('unload_runtime_model', {
+        backendName: null,
+      });
+      const stopAc = await window.__TAURI_INTERNALS__.invoke('stop_audiocpp_server');
+      const restartAc = await window.__TAURI_INTERNALS__.invoke('restart_audiocpp_server');
+      const pruned = await window.__TAURI_INTERNALS__.invoke('prune_runtime_model_cache', {
+        models: [],
+      });
+
+      // 3. Download/model guards: traversal, non-gguf, unknown job, offline-mode block, missing model load
+      const badDramaTraversal = await expectReject('download_drama3_gguf:traversal', 'download_drama3_gguf', {
+        filename: '../evil.gguf',
+      });
+      const badDramaExt = await expectReject('download_drama3_gguf:ext', 'download_drama3_gguf', {
+        filename: 'payload.txt',
+      });
+      const badDlStatus = await expectReject('runtime_model_download_status:missing', 'runtime_model_download_status', {
+        jobId: 'nonexistent_e2e_job_999',
+      });
+      const badLoad = await expectReject('load_runtime_model:missing', 'load_runtime_model', {
+        request: {
+          backend: 'audiocpp',
+          modelPath: 'nonexistent_e2e_model_999',
+          useGpu: false,
+          gpuDevice: null,
+          autoReleaseModels: false,
+        },
+      });
+      const cancelUnknown = await window.__TAURI_INTERNALS__.invoke('cancel_runtime_model_download', {
+        jobId: 'nonexistent_e2e_job_999',
+      });
+
+      // Temporarily toggle offline_mode=true and assert start_runtime_model_download refuses
+      const origSettings = await window.__TAURI_INTERNALS__.invoke('get_settings');
+      const offlineSettings = structuredClone(origSettings);
+      offlineSettings.ui.offline_mode = true;
+      await window.__TAURI_INTERNALS__.invoke('save_settings', { settings: offlineSettings });
+      let offlineDlErr = null;
+      try {
+        offlineDlErr = await expectReject('start_runtime_model_download:offline', 'start_runtime_model_download', {
+          request: {
+            backend: 'whisper',
+            modelPath: 'base',
+            quant: null,
+          },
+        });
+      } finally {
+        await window.__TAURI_INTERNALS__.invoke('save_settings', { settings: origSettings });
+      }
+
+      // 4. Audio.cpp enhancement, separation & speaker similarity error guards (no silent fallback)
+      const sepBadModel = await expectReject('separate_media_stems:badmodel', 'separate_media_stems_audiocpp', {
+        audioPath: 'C:\\\\definitely_missing_e2e_999.wav',
+        modelId: 'unsupported_separator_e2e',
+      });
+      const enhanceMissing = await expectReject('enhance_mossformer2:missing', 'enhance_audio_with_mossformer2', {
+        audioPath: 'C:\\\\definitely_missing_e2e_999.wav',
+        mode: 'enhance',
+      });
+      const sepSpeakersMissing = await expectReject('separate_speakers:missing', 'separate_speakers_with_mossformer2', {
+        audioPath: 'C:\\\\definitely_missing_e2e_999.wav',
+      });
+      const overtoneMissing = await expectReject('enhance_overtone:missing', 'enhance_audio_with_overtone', {
+        audioPath: 'C:\\\\definitely_missing_e2e_999.wav',
+        variant: 'base',
+      });
+      const simMissing = await expectReject('speaker_similarity:missing', 'compute_speaker_similarity_audiocpp', {
+        referencePath: 'C:\\\\definitely_missing_ref_e2e.wav',
+        candidatePath: 'C:\\\\definitely_missing_cand_e2e.wav',
+        modelId: null,
+      });
+
+      // 5. Grok web status/autodetect/missing-copy & offline marketplace/plugin updates
+      const grokDetected = await window.__TAURI_INTERNALS__.invoke('auto_detect_grok_profile');
+      const grokStatus = await window.__TAURI_INTERNALS__.invoke('get_grok_web_status');
+      const grokCopyMissing = await expectReject('copy_grok_profile:missing', 'copy_grok_profile_from_source', {
+        sourcePath: 'C:\\\\definitely_missing_grok_profile_e2e_999',
+      });
+      const marketOffline = await window.__TAURI_INTERNALS__.invoke('fetch_marketplace_plugins', {
+        customUrl: 'http://127.0.0.1:1/marketplace.json',
+      });
+      const pluginUpdates = await window.__TAURI_INTERNALS__.invoke('check_plugin_updates');
+
+      return {
+        updateOk: Boolean(updateInfo && updateInfo.status && updateInfo.current_version),
+        remoteUnloadSkipped: remoteUnload?.unloaded === false && remoteUnload?.provider === 'remote',
+        stopBackendOk: stopBackend === true,
+        restartBackendOk: Boolean(restartBackend && typeof restartBackend === 'object'),
+        unloadedOk: typeof unloadedCount === 'number' && unloadedCount >= 0,
+        stopAcOk: typeof stopAc === 'boolean',
+        restartAcOk: typeof restartAc === 'boolean',
+        prunedOk: Boolean(pruned && typeof pruned === 'object'),
+        cancelUnknownOk: cancelUnknown === false,
+        grokDetectedOk: grokDetected === null || typeof grokDetected === 'string',
+        grokStatusOk: Boolean(grokStatus && typeof grokStatus.port === 'number'),
+        marketOfflineOk: Boolean(marketOffline && Array.isArray(marketOffline.plugins) && marketOffline.plugins.length === 0),
+        pluginUpdatesOk: Array.isArray(pluginUpdates),
+        rejects: [
+          badDramaTraversal,
+          badDramaExt,
+          badDlStatus,
+          badLoad,
+          offlineDlErr,
+          sepBadModel,
+          enhanceMissing,
+          sepSpeakersMissing,
+          overtoneMissing,
+          simMissing,
+          grokCopyMissing,
+        ],
+      };
+    })()`,
+    { awaitPromise: true }
+  );
+
+  for (const r of res?.rejects || []) {
+    if (!r?.threw) {
+      throw new Error(`Expected IPC rejection for ${r?.label}, but it succeeded!`);
+    }
+  }
+  if (
+    !res?.updateOk ||
+    !res?.remoteUnloadSkipped ||
+    !res?.stopBackendOk ||
+    !res?.restartBackendOk ||
+    !res?.unloadedOk ||
+    !res?.stopAcOk ||
+    !res?.restartAcOk ||
+    !res?.prunedOk ||
+    !res?.cancelUnknownOk ||
+    !res?.grokDetectedOk ||
+    !res?.grokStatusOk ||
+    !res?.marketOfflineOk ||
+    !res?.pluginUpdatesOk
+  ) {
+    throw new Error(`Section 22 contract check failed: ${JSON.stringify(res)}`);
+  }
+  console.log(
+    `PASS: Updater/remote-LLM-unload guards, offline download block, Drama3 traversal block, audio.cpp enhance/sep/sim guards, Grok & offline marketplace verified`
+  );
 }
 
 function paethPredictor(a, b, c) {
