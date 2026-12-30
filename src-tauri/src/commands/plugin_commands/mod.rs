@@ -17,6 +17,14 @@ pub(super) fn build_plugin_http_client(
     .map(|clients| clients.primary)
 }
 
+pub(super) fn validate_http_plugin_url(raw_url: &str) -> Result<&str, String> {
+    let trimmed = raw_url.trim();
+    if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+        return Err("Adres URL musi zaczynać się od http:// lub https://".to_string());
+    }
+    Ok(trimmed)
+}
+
 pub(super) fn sanitize_plugin_id(raw: &str) -> String {
     raw.trim()
         .to_lowercase()
@@ -92,6 +100,23 @@ mod tests {
         assert_eq!(
             compare_semver("1.0.1", "1.0.0"),
             std::cmp::Ordering::Greater
+        );
+        assert_eq!(compare_semver("1.0", "1.0.0"), std::cmp::Ordering::Equal);
+        assert_eq!(
+            compare_semver("v2.0.0", "1.9.9"),
+            std::cmp::Ordering::Greater
+        );
+        assert_eq!(
+            compare_semver("1.2.0-beta", "1.2.0"),
+            std::cmp::Ordering::Less
+        );
+        assert_eq!(
+            compare_semver("1.2.0-beta.2", "1.2.0-beta.10"),
+            std::cmp::Ordering::Less
+        );
+        assert_eq!(
+            compare_semver("1.2.0+build.5", "1.2.0"),
+            std::cmp::Ordering::Equal
         );
     }
 
@@ -184,6 +209,32 @@ mod tests {
         let bad_url = install_plugin_from_url("ftp://example.com/plugin.js".to_string()).await;
         assert!(bad_url.is_err());
         assert!(bad_url.unwrap_err().contains("http:// lub https://"));
+
+        let bad_payload_uri = install_plugin_file(
+            "bundle.json".to_string(),
+            Some(br#"{"id":"evil_uri","payloadUri":"file:///etc/passwd"}"#.to_vec()),
+            None,
+        )
+        .await;
+        assert!(bad_payload_uri.is_err());
+        assert!(
+            bad_payload_uri
+                .unwrap_err()
+                .contains("http:// lub https://")
+        );
+        assert!(
+            !resolve_extension_base_dir(false).join("evil_uri").exists(),
+            "Rejected payloadUri must not leave an empty plugin directory behind"
+        );
+
+        let bad_manifest_update =
+            update_plugin_from_manifest("ftp://example.com/manifest.json".to_string()).await;
+        assert!(bad_manifest_update.is_err());
+        assert!(
+            bad_manifest_update
+                .unwrap_err()
+                .contains("http:// lub https://")
+        );
     }
 
     #[test]

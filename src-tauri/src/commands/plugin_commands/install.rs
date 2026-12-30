@@ -251,31 +251,36 @@ pub async fn install_plugin_file(
                         || clean_id.contains("ocr");
                     let base_dir = super::resolve_extension_base_dir(is_ocr);
                     let plugin_dir = base_dir.join(&clean_id);
-                    std::fs::create_dir_all(&plugin_dir)
-                        .map_err(|e| format!("Błąd tworzenia folderu rozszerzenia: {}", e))?;
 
-                    // 1. Zapisz kod do głównego pliku skryptu wtyczki (`provider.js`)
-                    let script_file = crate::dynamic_extensions::loader::PRIMARY_PLUGIN_SCRIPT_FILE;
-                    if let Some(code) = val.get("payload").and_then(|v| v.as_str()) {
-                        std::fs::write(plugin_dir.join(script_file), code)
-                            .map_err(|e| format!("Błąd zapisu {script_file}: {}", e))?;
+                    // Fetch and validate payload BEFORE creating plugin_dir so invalid URIs or HTTP errors leave no empty dir.
+                    let script_bytes: Vec<u8> = if let Some(code) =
+                        val.get("payload").and_then(|v| v.as_str())
+                    {
+                        code.as_bytes().to_vec()
                     } else if let Some(uri) = payload_uri {
-                        let code_bytes = super::fetch_plugin_bytes_from_url(
-                            uri,
+                        let clean_uri = super::validate_http_plugin_url(uri)?;
+                        super::fetch_plugin_bytes_from_url(
+                            clean_uri,
                             "Visiglot/1.0",
                             None,
                             "Błąd pobierania payloadURI: ",
                             "Serwer zwrócił błąd HTTP dla payloadURI: ",
                         )
-                        .await?;
-                        std::fs::write(plugin_dir.join(script_file), code_bytes)
-                            .map_err(|e| format!("Błąd zapisu pobranego {script_file}: {}", e))?;
+                        .await?
                     } else {
                         return Err(
-                            "Pakiet wtyczki JSON musi zawierać pole 'payload' z kodem lub 'payloadURI'"
-                                .to_string(),
-                        );
-                    }
+                                "Pakiet wtyczki JSON musi zawierać pole 'payload' z kodem lub 'payloadURI'"
+                                    .to_string(),
+                            );
+                    };
+
+                    std::fs::create_dir_all(&plugin_dir)
+                        .map_err(|e| format!("Błąd tworzenia folderu rozszerzenia: {}", e))?;
+
+                    // 1. Zapisz kod do głównego pliku skryptu wtyczki (`provider.js`)
+                    let script_file = crate::dynamic_extensions::loader::PRIMARY_PLUGIN_SCRIPT_FILE;
+                    std::fs::write(plugin_dir.join(script_file), script_bytes)
+                        .map_err(|e| format!("Błąd zapisu {script_file}: {}", e))?;
 
                     // 2. Zapisz manifest.json bez olbrzymiego inline payload
                     let mut clean_manifest = val.clone();
@@ -340,10 +345,7 @@ pub(super) fn normalize_github_blob_url(raw_url: &str) -> String {
 
 #[tauri::command]
 pub async fn install_plugin_from_url(url: String) -> Result<InstallPluginResponse, String> {
-    let raw_url = url.trim();
-    if !raw_url.starts_with("http://") && !raw_url.starts_with("https://") {
-        return Err("Adres URL musi zaczynać się od http:// lub https://".to_string());
-    }
+    let raw_url = super::validate_http_plugin_url(&url)?;
 
     let final_url = normalize_github_blob_url(raw_url);
 

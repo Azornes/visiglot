@@ -12,21 +12,62 @@ pub struct PluginUpdateInfo {
     pub changelog: Option<String>,
 }
 
-pub fn compare_semver(v1: &str, v2: &str) -> std::cmp::Ordering {
-    let parse_nums = |v: &str| {
-        v.split('.')
-            .filter_map(|s| {
-                s.chars()
-                    .take_while(|c| c.is_ascii_digit())
-                    .collect::<String>()
-                    .parse::<u32>()
-                    .ok()
-            })
-            .collect::<Vec<_>>()
+fn parse_semver(raw: &str) -> (Vec<u32>, Option<Vec<&str>>) {
+    let trimmed = raw.trim();
+    let stripped = trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .unwrap_or(trimmed);
+    let no_build = stripped.split('+').next().unwrap_or(stripped);
+    let (core_part, pre_part) = match no_build.split_once('-') {
+        Some((c, p)) if !p.is_empty() => (c, Some(p.split('.').collect::<Vec<_>>())),
+        Some((c, _)) => (c, None),
+        None => (no_build, None),
     };
-    let n1 = parse_nums(v1);
-    let n2 = parse_nums(v2);
-    n1.cmp(&n2)
+    let core = core_part
+        .split('.')
+        .map(|s| {
+            s.chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect::<String>()
+                .parse::<u32>()
+                .unwrap_or(0)
+        })
+        .collect::<Vec<_>>();
+    (core, pre_part)
+}
+
+pub fn compare_semver(v1: &str, v2: &str) -> std::cmp::Ordering {
+    let (n1, pre1) = parse_semver(v1);
+    let (n2, pre2) = parse_semver(v2);
+    let max_len = n1.len().max(n2.len());
+    for i in 0..max_len {
+        let a = n1.get(i).copied().unwrap_or(0);
+        let b = n2.get(i).copied().unwrap_or(0);
+        let ord = a.cmp(&b);
+        if ord != std::cmp::Ordering::Equal {
+            return ord;
+        }
+    }
+    match (pre1, pre2) {
+        (None, None) => std::cmp::Ordering::Equal,
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (Some(p1), Some(p2)) => {
+            for (a, b) in p1.iter().zip(p2.iter()) {
+                let ord = match (a.parse::<u32>(), b.parse::<u32>()) {
+                    (Ok(na), Ok(nb)) => na.cmp(&nb),
+                    (Ok(_), Err(_)) => std::cmp::Ordering::Less,
+                    (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
+                    (Err(_), Err(_)) => a.cmp(b),
+                };
+                if ord != std::cmp::Ordering::Equal {
+                    return ord;
+                }
+            }
+            p1.len().cmp(&p2.len())
+        }
+    }
 }
 
 #[tauri::command]
@@ -72,8 +113,9 @@ pub async fn check_plugin_updates() -> Result<Vec<PluginUpdateInfo>, String> {
 pub async fn update_plugin_from_manifest(
     manifest_uri: String,
 ) -> Result<InstallPluginResponse, String> {
+    let clean_uri = super::validate_http_plugin_url(&manifest_uri)?;
     let bytes = super::fetch_plugin_bytes_from_url(
-        &manifest_uri,
+        clean_uri,
         "Visiglot-Plugin-Updater/1.0",
         Some(15),
         "Błąd pobierania manifestu aktualizacji: ",

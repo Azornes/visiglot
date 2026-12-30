@@ -826,6 +826,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 29. Real cross-layer serde contracts (camelCase/snake_case), no-fallback dynamic errors, traversal & corrupt audio DSP guards
   await runSerdeContractsTraversalAndAudioErrorGuardsE2e(cdp);
+
+  // 30. Real audio DSP edges (silent/clipped/stereo/10ms/bucket clamp), Polish-path dubbing export, audiobook duration summary fix & plugin URL scheme guards
+  await runAudioDspEdgesAudiobookDurationAndPluginGuardsE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -4956,6 +4959,217 @@ async function runSerdeContractsTraversalAndAudioErrorGuardsE2e(cdp) {
       `PASS: Section 29 cross-layer serde contracts (8+ structs), no-fallback dynamic error, traversal & corrupt audio DSP guards verified`
     );
   } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+function writeCustomWavFile(filePath, { channels = 1, durationSec = 0.2, sampleRate = 16000, mode = 'sine' } = {}) {
+  const numFrames = Math.max(1, Math.round(durationSec * sampleRate));
+  const blockAlign = channels * 2;
+  const dataSize = numFrames * blockAlign;
+  const buf = Buffer.alloc(44 + dataSize);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + dataSize, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(channels, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * blockAlign, 28);
+  buf.writeUInt16LE(blockAlign, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(dataSize, 40);
+  for (let i = 0; i < numFrames; i += 1) {
+    let val = 0;
+    if (mode === 'sine') val = 0.45 * Math.sin((2 * Math.PI * 440 * i) / sampleRate);
+    else if (mode === 'clipped') val = i % 32 < 16 ? 1.0 : -1.0;
+    else if (mode === 'silent') val = 0;
+    const pcm = Math.round(Math.max(-1, Math.min(1, val)) * 32767);
+    for (let ch = 0; ch < channels; ch += 1) {
+      buf.writeInt16LE(pcm, 44 + i * blockAlign + ch * 2);
+    }
+  }
+  fs.writeFileSync(filePath, buf);
+}
+
+async function runAudioDspEdgesAudiobookDurationAndPluginGuardsE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-loop64-'));
+  const polishDir = path.join(tempDir, 'zażółć gęślą jaźń');
+  fs.mkdirSync(polishDir, { recursive: true });
+  let createdBookId = null;
+  try {
+    const silentWav = path.join(tempDir, 'silent.wav');
+    const clippedWav = path.join(tempDir, 'clipped.wav');
+    const stereoWav = path.join(tempDir, 'stereo.wav');
+    const shortWav = path.join(tempDir, 'short_10ms.wav');
+    const polishOutWav = path.join(polishDir, 'wynik dubbingu.wav');
+    writeCustomWavFile(silentWav, { mode: 'silent', durationSec: 0.25 });
+    writeCustomWavFile(clippedWav, { mode: 'clipped', durationSec: 0.25 });
+    writeCustomWavFile(stereoWav, { channels: 2, mode: 'sine', durationSec: 0.25 });
+    writeCustomWavFile(shortWav, { mode: 'sine', durationSec: 0.01 });
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const inv = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+        const mustThrow = async (label, fn) => {
+          try {
+            await fn();
+            return { label, threw: false, msg: '' };
+          } catch (e) {
+            return { label, threw: true, msg: String(e || '') };
+          }
+        };
+
+        // 1. Audio waveform peak edge cases (clamp 1->16, 16, 256, silent, clipped, stereo, 10ms)
+        const pClamp1 = await inv('get_audio_waveform_peaks', { path: ${JSON.stringify(stereoWav)}, buckets: 1 });
+        const p16 = await inv('get_audio_waveform_peaks', { path: ${JSON.stringify(clippedWav)}, buckets: 16 });
+        const p256 = await inv('get_audio_waveform_peaks', { path: ${JSON.stringify(stereoWav)}, buckets: 256 });
+        const pSilent = await inv('get_audio_waveform_peaks', { path: ${JSON.stringify(silentWav)}, buckets: 16 });
+        const pShort = await inv('get_audio_waveform_peaks', { path: ${JSON.stringify(shortWav)}, buckets: 16 });
+
+        // 2. Dubbing export edge cases: empty entries guard + out-of-order + Polish diacritic/space path
+        const emptyExportErr = await mustThrow('export_empty_entries', () =>
+          inv('export_dubbed_audio', {
+            request: {
+              path: ${JSON.stringify(polishOutWav)},
+              entries: [],
+              smartPlacement: true,
+              normalizeLoudness: false,
+              targetLufs: -16,
+              maxSpeedup: 1.5,
+              normalizePerClip: false,
+              clipFadeMs: 10,
+              allowTailOverlap: false,
+            },
+          })
+        );
+        await inv('export_dubbed_audio', {
+          request: {
+            path: ${JSON.stringify(polishOutWav)},
+            entries: [
+              {
+                index: 2,
+                start_time: '00:00:00,600',
+                end_time: '00:00:00,900',
+                original_text: 'Second',
+                translated_text: 'Drugi',
+                is_translated: true,
+                audio_file: ${JSON.stringify(clippedWav)},
+                audio_duration: 0.25,
+              },
+              {
+                index: 1,
+                start_time: '00:00:00,000',
+                end_time: '00:00:00,300',
+                original_text: 'First',
+                translated_text: 'Pierwszy',
+                is_translated: true,
+                audio_file: ${JSON.stringify(stereoWav)},
+                audio_duration: 0.25,
+              },
+            ],
+            smartPlacement: true,
+            normalizeLoudness: false,
+            targetLufs: -16,
+            maxSpeedup: 1.5,
+            normalizePerClip: false,
+            clipFadeMs: 10,
+            allowTailOverlap: true,
+          },
+        });
+
+        // 3. Audiobook summarize_project per-chapter pause regression + special chars/Unicode round-trip
+        const book = await inv('parse_audiobook_text', {
+          text: '# Rozdział 1: "Początek"\\n\\nPierwszy akapit: zażółć gęślą jaźń.\\n\\n# Rozdział 2: مرحبا\\n\\nDrugi akapit.',
+          options: null,
+        });
+        book.metadata.title = 'Książka "Test\\\\E2E" مرحبا';
+        book.metadata.author = 'Jan Zażółć';
+        book.chapters[0].pauseAfterMs = 1000;
+        book.chapters[0].segments[0].pauseAfterMs = 500;
+        book.chapters[0].segments[0].status = 'completed';
+        book.chapters[0].segments[0].audioFile = ${JSON.stringify(stereoWav)};
+        book.chapters[0].segments[0].audioDuration = 2.0;
+        book.chapters[1].pauseAfterMs = 5000;
+        book.chapters[1].segments[0].status = 'pending';
+        book.chapters[1].segments[0].audioFile = null;
+        const savedSummary = await inv('save_audiobook_project', { project: book });
+        const reloaded = await inv('load_audiobook_project', { projectId: book.id });
+
+        // 4. Plugin payloadUri & update_plugin_from_manifest URL scheme guards
+        const payloadBytes = Array.from(
+          new TextEncoder().encode(JSON.stringify({ id: 'evil_payload_uri', payloadUri: 'file:///C:/Windows/win.ini' }))
+        );
+        const badPayloadUriErr = await mustThrow('install_payload_uri_file_scheme', () =>
+          inv('install_plugin_file', { fileName: 'evil.json', fileData: payloadBytes, sourcePath: null })
+        );
+        const badUpdateUriErr = await mustThrow('update_plugin_ftp_scheme', () =>
+          inv('update_plugin_from_manifest', { manifestUri: 'ftp://example.com/manifest.json' })
+        );
+
+        return {
+          pClamp1Len: pClamp1?.peaks?.length,
+          p16Max: Math.max(...(p16?.peaks || [0])),
+          p256Len: p256?.peaks?.length,
+          pSilentMax: Math.max(...(pSilent?.peaks || [1])),
+          pShortLen: pShort?.peaks?.length,
+          emptyExportErr,
+          bookId: book.id,
+          savedCompleted: savedSummary?.completedSegments,
+          savedDuration: savedSummary?.totalDurationSeconds,
+          reloadedTitle: reloaded?.metadata?.title,
+          reloadedAuthor: reloaded?.metadata?.author,
+          badPayloadUriErr,
+          badUpdateUriErr,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+    createdBookId = res?.bookId || null;
+
+    if (
+      res?.pClamp1Len !== 16 ||
+      res.p256Len !== 256 ||
+      res.p16Max < 250 ||
+      res.pSilentMax !== 0 ||
+      res.pShortLen !== 16
+    ) {
+      throw new Error(`Section 30 audio peak edge checks failed: ${JSON.stringify(res)}`);
+    }
+    const outStat = fs.statSync(polishOutWav);
+    if (!res.emptyExportErr?.threw || outStat.size <= 1000) {
+      throw new Error(`Section 30 dubbing export checks failed: outSize=${outStat.size}, emptyErr=${JSON.stringify(res.emptyExportErr)}`);
+    }
+    if (
+      res.savedCompleted !== 1 ||
+      Math.abs((res.savedDuration || 0) - 3.5) > 0.05 ||
+      res.reloadedTitle !== 'Książka "Test\\E2E" مرحبا' ||
+      res.reloadedAuthor !== 'Jan Zażółć'
+    ) {
+      throw new Error(`Section 30 audiobook duration/Unicode checks failed: ${JSON.stringify(res)}`);
+    }
+    if (
+      !res.badPayloadUriErr?.threw ||
+      !/http:\/\//i.test(res.badPayloadUriErr.msg) ||
+      !res.badUpdateUriErr?.threw ||
+      !/http:\/\//i.test(res.badUpdateUriErr.msg)
+    ) {
+      throw new Error(`Section 30 plugin URL scheme guards failed: ${JSON.stringify({ badPayloadUriErr: res.badPayloadUriErr, badUpdateUriErr: res.badUpdateUriErr })}`);
+    }
+    console.log(
+      `PASS: Section 30 audio DSP edges (clamp=16..256, silent=0, clipped=${res.p16Max}, stereo/10ms), Polish-path dubbing WAV (${outStat.size}B), audiobook per-chapter duration (${res.savedDuration}s) & plugin URL scheme guards verified`
+    );
+  } finally {
+    if (createdBookId) {
+      await cdp
+        .evalValue(
+          `window.__TAURI_INTERNALS__.invoke('delete_audiobook_project', { projectId: ${JSON.stringify(createdBookId)}, deleteAudioCache: true })`,
+          { awaitPromise: true }
+        )
+        .catch(() => {});
+    }
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }

@@ -85,6 +85,7 @@ pub(crate) fn summarize_project(project: &AudiobookProject) -> AudiobookProjectS
     let mut total_duration = 0.0_f32;
 
     for ch in &project.chapters {
+        let mut chapter_completed = false;
         for seg in &ch.segments {
             segment_count += 1;
             if seg.status == "completed"
@@ -94,13 +95,14 @@ pub(crate) fn summarize_project(project: &AudiobookProject) -> AudiobookProjectS
                     .is_some_and(|p| !p.trim().is_empty())
             {
                 completed_segments += 1;
+                chapter_completed = true;
                 if ch.included {
                     total_duration += seg.audio_duration.unwrap_or(0.0);
                     total_duration += seg.pause_after_ms as f32 / 1000.0;
                 }
             }
         }
-        if ch.included && !ch.segments.is_empty() && completed_segments > 0 {
+        if ch.included && chapter_completed {
             total_duration += ch.pause_after_ms as f32 / 1000.0;
         }
     }
@@ -424,5 +426,89 @@ mod tests {
         assert_eq!(loaded.id, "book-1");
         assert_eq!(loaded.metadata.title, "Test Book");
         assert_eq!(loaded.chapters[0].segments[0].text, "Hello world.");
+    }
+
+    #[test]
+    fn summarize_project_adds_chapter_pause_only_for_chapters_with_completed_audio() {
+        let make_seg =
+            |id: &str, status: &str, audio: Option<&str>, dur: Option<f32>| AudiobookSegment {
+                id: id.to_string(),
+                index: 0,
+                text: "Line".to_string(),
+                spoken_text_override: None,
+                speaker: None,
+                voice_profile_id: None,
+                voice_name: None,
+                reference_audio_path: None,
+                reference_text: None,
+                style_prompt: None,
+                pause_after_ms: 500,
+                audio_file: audio.map(ToString::to_string),
+                audio_duration: dur,
+                audio_quality: None,
+                audio_quality_issues: Vec::new(),
+                audio_peak_db: None,
+                audio_mean_db: None,
+                audio_silence_ratio: None,
+                audio_lufs: None,
+                audio_true_peak_db: None,
+                audio_snr_db: None,
+                audio_crest_db: None,
+                audio_clipping_ratio: None,
+                audio_hf_rolloff_ratio: None,
+                asr_verification_score: None,
+                speaker_similarity: None,
+                asr_transcribed_text: None,
+                status: status.to_string(),
+                error: None,
+                generation_fingerprint: None,
+                takes: Vec::new(),
+            };
+        let project = AudiobookProject {
+            schema_version: 1,
+            id: "book-dur".to_string(),
+            source_file: None,
+            source_format: "paste".to_string(),
+            created_at: "2026-12-30T00:00:00Z".to_string(),
+            updated_at: "2026-12-30T00:00:00Z".to_string(),
+            metadata: AudiobookMetadata::default(),
+            default_pause_ms: 500,
+            chapter_pause_ms: 1000,
+            max_segment_chars: 500,
+            normalize_polish_text: true,
+            clean_text_for_speech: true,
+            trim_audio_silence: false,
+            remote_concurrency: 1,
+            default_voice_profile_id: None,
+            character_roster: Vec::new(),
+            pronunciation_rules: Vec::new(),
+            export_prefs: None,
+            chapters: vec![
+                AudiobookChapter {
+                    id: "ch-1".to_string(),
+                    title: "Ch 1".to_string(),
+                    included: true,
+                    pause_after_ms: 1000,
+                    voice_profile_id: None,
+                    segments: vec![make_seg("s1", "completed", Some("a.wav"), Some(2.0))],
+                },
+                AudiobookChapter {
+                    id: "ch-2".to_string(),
+                    title: "Ch 2".to_string(),
+                    included: true,
+                    pause_after_ms: 5000,
+                    voice_profile_id: None,
+                    segments: vec![make_seg("s2", "pending", None, None)],
+                },
+            ],
+        };
+
+        let summary = summarize_project(&project);
+        assert_eq!(summary.completed_segments, 1);
+        assert!(
+            (summary.total_duration_seconds - 3.5).abs() < 0.001,
+            "Expected 3.5s (excluding unstarted ch-2 pause), got {}",
+            summary.total_duration_seconds
+        );
     }
 }
