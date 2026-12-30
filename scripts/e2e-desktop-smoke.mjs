@@ -838,6 +838,9 @@ async function runRealE2eFlows(cdp, expectedVersion) {
 
   // 33. Real audiobook cover magic-byte security guards, Video Book MP4 export + probe, split_dub_batch_audio_by_timestamps & missing video guard
   await runVideoBookCoverAndSplitEdgesE2e(cdp);
+
+  // 34. Real speech export/cue/GGUF/diarize/turn guards & Windows OS hardware discovery IPC contracts
+  await runSpeechSystemGgufAndCueGuardsE2e(cdp);
 }
 
 async function runMockHttpTranslationE2e(cdp) {
@@ -5785,6 +5788,133 @@ async function runVideoBookCoverAndSplitEdgesE2e(cdp) {
         )
         .catch(() => {});
     }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runSpeechSystemGgufAndCueGuardsE2e(cdp) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-sec34-'));
+  try {
+    const cueWav = path.join(tempDir, 'cue_e2e.wav');
+    const cueMp3 = path.join(tempDir, 'cue_e2e.mp3');
+    writeTestWavFile(cueWav, 440, 0.2, 24000);
+    fs.writeFileSync(cueMp3, Buffer.from([0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]));
+
+    const res = await cdp.evalValue(
+      `(async () => {
+        const inv = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+        const mustThrow = async (label, fn) => {
+          try {
+            await fn();
+            return { label, threw: false, msg: '' };
+          } catch (err) {
+            return { label, threw: true, msg: String(err) };
+          }
+        };
+
+        // 1. Speech recordings export formats (never panics even when empty)
+        const expSrt = await inv('export_speech_recordings', { format: 'srt' });
+        const expTxt = await inv('export_speech_recordings', { format: 'txt' });
+        const expJson = await inv('export_speech_recordings', { format: 'json' });
+        const expCsv = await inv('export_speech_recordings', { format: 'csv' });
+        const expUnknown = await inv('export_speech_recordings', { format: 'invalid_fmt' });
+
+        // 2. Audio cue data URL validation & MIME mapping
+        const emptyCueErr = await mustThrow('empty_cue', () =>
+          inv('read_audio_cue_data_url', { filePath: '   ' })
+        );
+        const missingCueErr = await mustThrow('missing_cue', () =>
+          inv('read_audio_cue_data_url', { filePath: ${JSON.stringify(path.join(tempDir, 'missing.wav'))} })
+        );
+        const wavUrl = await inv('read_audio_cue_data_url', { filePath: ${JSON.stringify(cueWav)} });
+        const mp3Url = await inv('read_audio_cue_data_url', { filePath: ${JSON.stringify(cueMp3)} });
+
+        // 3. Sound cue / GGUF / diarize / turn-detection / retranscribe / stop_chrome_speech guards
+        const soundOk = await inv('play_native_sound_cue', { kind: 'unknown_e2e_cue' });
+        const ggufErr = await mustThrow('missing_gguf', () =>
+          inv('inspect_local_gguf_model', { modelId: '__no_such_gguf_e2e__' })
+        );
+        const diarizeErr = await mustThrow('diarize_missing', () =>
+          inv('diarize_audio_file', { filePath: ${JSON.stringify(path.join(tempDir, 'no.wav'))}, modelId: null })
+        );
+        const turnErr = await mustThrow('turn_missing_model', () =>
+          inv('detect_speech_turn', { audioBase64: '', format: 'wav', modelId: '__no_such_turn__', threshold: null })
+        );
+        const retranscribeErr = await mustThrow('retranscribe_missing', () =>
+          inv('retranscribe_speech_recording', {
+            id: '__no_such_rec_e2e__',
+            providerOverride: null,
+            modelOverride: null,
+            langOverride: null,
+          })
+        );
+        await inv('stop_chrome_speech');
+
+        // 4. Windows OS / hardware discovery IPC contracts
+        const fonts = await inv('get_system_font_families');
+        const audioDevices = await inv('list_native_audio_devices');
+        const asrDevices = await inv('list_local_asr_devices');
+        const fgWindow = await inv('get_foreground_window_info').catch(() => null);
+        // get_hookable_processes returns either an array (when .dll loaded) or a clean plugin-absent error on CI
+        const hookableState = await inv('get_hookable_processes')
+          .then((list) => (Array.isArray(list) ? 'array' : 'invalid'))
+          .catch((err) => (/text[_ ]?hook|wtyczki/i.test(String(err)) ? 'plugin_absent' : 'unexpected:' + String(err)));
+        const cudaGpus = await inv('list_cuda_gpus');
+        const audiocppModels = await inv('list_audiocpp_models');
+        const geminiErr = await mustThrow('gemini_no_key', () =>
+          inv('list_gemini_tts_models', { apiUrl: 'http://127.0.0.1:1/v1beta', apiKey: '' })
+        );
+
+        return {
+          expTypes: [typeof expSrt, typeof expTxt, typeof expJson, typeof expCsv, typeof expUnknown],
+          emptyCueErr,
+          missingCueErr,
+          wavUrlPrefix: String(wavUrl || '').slice(0, 22),
+          mp3UrlPrefix: String(mp3Url || '').slice(0, 23),
+          soundOk,
+          ggufErr,
+          diarizeErr,
+          turnErr,
+          retranscribeErr,
+          fontCount: Array.isArray(fonts) ? fonts.length : -1,
+          audioDevIsArr: Array.isArray(audioDevices),
+          asrDevIsObj: asrDevices !== null && typeof asrDevices === 'object',
+          fgWindowValid: fgWindow === null || typeof fgWindow === 'object',
+          hookableState,
+          cudaIsArr: Array.isArray(cudaGpus),
+          audiocppModelCount: Array.isArray(audiocppModels) ? audiocppModels.length : -1,
+          geminiErr,
+        };
+      })()`,
+      { awaitPromise: true }
+    );
+
+    if (
+      res.expTypes.some((t) => t !== 'string') ||
+      !res.emptyCueErr?.threw ||
+      !res.missingCueErr?.threw ||
+      res.wavUrlPrefix !== 'data:audio/wav;base64,' ||
+      res.mp3UrlPrefix !== 'data:audio/mpeg;base64,' ||
+      typeof res.soundOk !== 'boolean' ||
+      !res.ggufErr?.threw ||
+      !res.diarizeErr?.threw ||
+      !res.turnErr?.threw ||
+      !res.retranscribeErr?.threw ||
+      res.fontCount < 1 ||
+      !res.audioDevIsArr ||
+      !res.asrDevIsObj ||
+      !res.fgWindowValid ||
+      (res.hookableState !== 'array' && res.hookableState !== 'plugin_absent') ||
+      !res.cudaIsArr ||
+      res.audiocppModelCount < 1 ||
+      !res.geminiErr?.threw
+    ) {
+      throw new Error(`Section 34 speech/system/GGUF/cue guards failed: ${JSON.stringify(res)}`);
+    }
+    console.log(
+      `PASS: Section 34 speech export/cue MIME/GGUF/diarize/turn guards & OS discovery (fonts=${res.fontCount}, audiocppModels=${res.audiocppModelCount}) verified`
+    );
+  } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }
