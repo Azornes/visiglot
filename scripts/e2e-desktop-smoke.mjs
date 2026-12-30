@@ -2740,6 +2740,15 @@ async function runOcrCleanerSpeechAndAudioEdgesE2e(cdp) {
 
 async function runRuntimePluginsCoverAndMcpEdgesE2e(cdp) {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'visiglot-e2e-loop18-'));
+  const geminiMock = http.createServer((req, res) => {
+    res.writeHead(401, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { message: 'API key rejected by mock server' } }));
+  });
+  await new Promise((resolve, reject) => {
+    geminiMock.once('error', reject);
+    geminiMock.listen(0, '127.0.0.1', () => resolve());
+  });
+  const geminiMockUrl = `http://127.0.0.1:${geminiMock.address().port}`;
   let createdBookId = null;
   let ocrToggledId = null;
   let bridgeStateFile = '';
@@ -2851,15 +2860,15 @@ async function runRuntimePluginsCoverAndMcpEdgesE2e(cdp) {
           path: savedCover,
         });
 
-        // 4. list_gemini_tts_models error path must NOT leak the supplied API key
+        // 4. list_gemini_tts_models error path against local mock HTTP 401 must NOT leak API key
         const sentinelKey = 'AIzaSyFakeSentinelKey99999';
         const geminiErr = await expectErr(() =>
           window.__TAURI_INTERNALS__.invoke('list_gemini_tts_models', {
-            apiUrl: null,
+            apiUrl: ${JSON.stringify(geminiMockUrl)},
             apiKey: sentinelKey,
           })
         );
-        const geminiNoLeak = !geminiErr.msg.includes(sentinelKey);
+        const geminiNoLeak = geminiErr.threw && !geminiErr.msg.includes(sentinelKey);
 
         return {
           catalogOk: Boolean(catalog && (Array.isArray(catalog) ? catalog.length >= 1 : typeof catalog === 'object')),
@@ -2973,6 +2982,7 @@ async function runRuntimePluginsCoverAndMcpEdgesE2e(cdp) {
     if (ocrToggledId) {
       // Nothing else needed; toggle restored inside evalValue
     }
+    await new Promise((resolve) => geminiMock.close(() => resolve()));
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }
