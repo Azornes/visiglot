@@ -1,4 +1,0 @@
-### Changed
-
-- **Dependency upgrades**: bumped `rusqlite` (`0.44`, fixing `RUSTSEC-2026-0459`), `rquickjs` (`0.15`, fixing `RUSTSEC-2026-0709`), `windows` / `windows-sys` (`0.101.0`), `tokenizers` (`1.0.1`), `dirs` (`7.0.0`), `tokio-tungstenite` (`0.30.0`), `base64` (`0.23.1`), `sha2` (`0.11.3`), `tauri` (`2.13.1`), `tauri-build` (`2.8.1`), `whatlang` (`0.18.0`), `window-vibrancy` (`0.9.0`), `regex` (`1.13.2`), `rustfft` (`6.4.1`), `strsim` (`0.11.1`), and `uuid` (`1.30.0`), and hash-pinned E2E tooling in `.github/e2e/package-lock.json`.
-- **CI, formatting, and docs**: formatted the Rust workspace (`cargo fmt --all`, ignored via `.git-blame-ignore-revs`), enforced `cargo fmt --all -- --check` and `E2E Smoke` in `CI gate`, and added `ROADMAP.md`, `RELEASING.md`, and `CONTRIBUTING_TRANSLATIONS.md`.
