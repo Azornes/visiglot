@@ -111,6 +111,9 @@ const OverlayInspectorTab = lazyWithRetry(() =>
 const LiveRunnerTab = lazyWithRetry(() =>
   import('./LiveRunnerTab').then((m) => ({ default: m.LiveRunnerTab }))
 );
+const VoiceCloningArenaTab = lazyWithRetry(() =>
+  import('./VoiceCloningArenaTab').then((m) => ({ default: m.VoiceCloningArenaTab }))
+);
 const EngineDrilldownModal = lazyWithRetry(() =>
   import('./EngineDrilldownModal').then((m) => ({ default: m.EngineDrilldownModal }))
 );
@@ -1221,6 +1224,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
           onInspectEngine={handleInspectEngine}
           onOpenHeadToHeadDiff={handleOpenHeadToHeadDiff}
           onNavigateSettings={onNavigateSettings}
+          onOpenVoicesArena={() => setActiveSubTab('voices')}
         />
       )}
 
@@ -1506,6 +1510,18 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
           }}
           getScoreCellColor={getScoreCellColor}
         />
+        </Suspense>
+      )}
+
+      {activeSubTab === 'voices' && (
+        <Suspense
+          fallback={
+            <div className="p-8 text-center text-[var(--fg-dim)] text-[12px]">
+              {t('common.loading', { defaultValue: 'Loading...' })}
+            </div>
+          }
+        >
+          <VoiceCloningArenaTab settings={settings} onShowToast={onShowToast} />
         </Suspense>
       )}
 

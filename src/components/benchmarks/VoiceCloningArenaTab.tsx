@@ -1,0 +1,1727 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { open } from '@tauri-apps/plugin-dialog';
+import {
+  CheckCircle2,
+  Download,
+  EyeOff,
+  FolderOpen,
+  Layers,
+  Loader2,
+  Mic,
+  Play,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  Trophy,
+  Upload,
+  UserCheck,
+  Volume2,
+  AlertTriangle,
+} from 'lucide-react';
+import sharedCatalog from '../../../catalog.json';
+import { api } from '../../api/tauri';
+import { useTranslation } from '../../i18n';
+import { logger } from '../../services/logger';
+import {
+  EN_REFERENCE_BENCHMARK_SENTENCE,
+  PL_BENCHMARK_SENTENCE,
+  PL_DIALOGUE_BENCHMARK_SENTENCE,
+} from '../../services/polishTtsBenchmarkData';
+import {
+  buildVoiceArenaExportJson,
+  buildVoiceArenaModels,
+  evaluateModeCompatibility,
+  filterVoiceArenaModels,
+  type CatalogModelLite,
+  type VoiceArenaBlindVote,
+  type VoiceArenaMode,
+  type VoiceArenaModelEntry,
+  type VoiceArenaRunResult,
+} from '../../services/voiceArenaCatalog';
+import { downloadTextFile, EmptyState, HelpTip, Switch } from '../../shared-ui';
+import type { AppSettings, VoiceProfile, VoiceTrainingEngineDescriptor } from '../../types';
+
+export interface VoiceCloningArenaTabProps {
+  settings: AppSettings;
+  onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+interface BlindCandidate {
+  label: string;
+  key: string;
+  audioFile: string;
+}
+
+const AUDIO_EXTENSIONS = ['wav', 'mp3', 'flac', 'ogg', 'm4a', 'opus'];
+
+function extractCatalogModels(): CatalogModelLite[] {
+  const buckets = (
+    sharedCatalog as unknown as {
+      models?: Record<string, Array<Omit<CatalogModelLite, 'backend'>>>;
+    }
+  ).models;
+  if (!buckets) return [];
+  const out: CatalogModelLite[] = [];
+  for (const backend of ['voxcpm', 'audiocpp', 'fish-speech', 'dots-tts'] as const) {
+    for (const item of buckets[backend] ?? []) {
+      out.push({ ...item, backend });
+    }
+  }
+  return out;
+}
+
+function formatDelta(a: number | null | undefined, b: number | null | undefined, unit: string, digits = 1): string {
+  if (typeof a !== 'number' || typeof b !== 'number') return '—';
+  const d = b - a;
+  const sign = d > 0 ? '+' : '';
+  return `${sign}${d.toFixed(digits)}${unit}`;
+}
+
+export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.memo(
+  ({ settings, onShowToast }) => {
+    const { t } = useTranslation();
+
+    const [trainingEngines, setTrainingEngines] = useState<VoiceTrainingEngineDescriptor[]>([]);
+    const [installedModels, setInstalledModels] = useState<string[]>([]);
+    const [envRefreshing, setEnvRefreshing] = useState(false);
+
+    // Voice mode & source inputs
+    const [mode, setMode] = useState<VoiceArenaMode>('native');
+    const [nativeVoiceName, setNativeVoiceName] = useState('default');
+    const [selectedProfileId, setSelectedProfileId] = useState<string>(() =>
+      settings.tts.voice_profiles?.[0]?.id ?? ''
+    );
+    const [referenceAudioPath, setReferenceAudioPath] = useState('');
+    const [referenceText, setReferenceText] = useState('');
+    const [loraPath, setLoraPath] = useState('');
+    const [loraScale, setLoraScale] = useState(0.75);
+    const [stylePrompt, setStylePrompt] = useState('');
+
+    // Test script & QA parameters
+    const [language, setLanguage] = useState('pl');
+    const [promptText, setPromptText] = useState(PL_BENCHMARK_SENTENCE);
+    const [seedText, setSeedText] = useState('42');
+    const [verifyWithWhisper, setVerifyWithWhisper] = useState(false);
+    const [measureSpeakerSimilarity, setMeasureSpeakerSimilarity] = useState(true);
+    const [speakerModelId, setSpeakerModelId] = useState<
+      'wespeaker-resnet34-lm' | 'redimnet2-plus-lmft'
+    >('wespeaker-resnet34-lm');
+
+    // Catalog filters & selection
+    const [categoryFilter, setCategoryFilter] = useState<'tts' | 'all'>('tts');
+    const [searchQuery, setSearchQuery] = useState('');
+    const [commercialSafeOnly, setCommercialSafeOnly] = useState(
+      Boolean(settings.ui?.commercial_safe_mode)
+    );
+    const [polishOnly, setPolishOnly] = useState(false);
+    const [runtimeLoraOnly, setRuntimeLoraOnly] = useState(false);
+    const [cloneOnly, setCloneOnly] = useState(false);
+    const [installedOnly, setInstalledOnly] = useState(false);
+    const [selectedKeys, setSelectedKeys] = useState<Set<string> | null>(null);
+
+    // Runner state
+    const [running, setRunning] = useState(false);
+    const [activeModelKey, setActiveModelKey] = useState<string | null>(null);
+    const [results, setResults] = useState<Record<string, VoiceArenaRunResult>>({});
+    const cancelRef = useRef(false);
+
+    // Playback, A/B pin & Blind audition
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+    const [playingId, setPlayingId] = useState<string | null>(null);
+    const [pinAKey, setPinAKey] = useState<string | null>(null);
+    const [pinBKey, setPinBKey] = useState<string | null>(null);
+    const [blindRound, setBlindRound] = useState<BlindCandidate[] | null>(null);
+    const [blindRevealed, setBlindRevealed] = useState(false);
+    const [blindWinner, setBlindWinner] = useState<string | null>(null);
+    const [blindVotes, setBlindVotes] = useState<VoiceArenaBlindVote[]>([]);
+
+    const voiceProfiles: VoiceProfile[] = useMemo(
+      () => settings.tts.voice_profiles ?? [],
+      [settings.tts.voice_profiles]
+    );
+
+    const selectedProfile = useMemo(
+      () => voiceProfiles.find((p) => p.id === selectedProfileId) ?? voiceProfiles[0] ?? null,
+      [voiceProfiles, selectedProfileId]
+    );
+
+    const catalogModels = useMemo(() => extractCatalogModels(), []);
+
+    const refreshEnvironment = useCallback(async () => {
+      setEnvRefreshing(true);
+      try {
+        const [enginesRes, installedRes] = await Promise.allSettled([
+          api.voiceTrainingListEngines(),
+          api.listAudioCppModels(),
+        ]);
+        if (enginesRes.status === 'fulfilled' && Array.isArray(enginesRes.value)) {
+          setTrainingEngines(enginesRes.value);
+        }
+        if (installedRes.status === 'fulfilled' && Array.isArray(installedRes.value)) {
+          setInstalledModels(installedRes.value);
+        }
+      } catch (err) {
+        logger.debug('VoiceArena', 'Environment scan unavailable', String(err));
+      } finally {
+        setEnvRefreshing(false);
+      }
+    }, []);
+
+    useEffect(() => {
+      let cancelled = false;
+      Promise.allSettled([
+        api.voiceTrainingListEngines(),
+        api.listAudioCppModels(),
+      ])
+        .then(([enginesRes, installedRes]) => {
+          if (cancelled) return;
+          if (enginesRes.status === 'fulfilled' && Array.isArray(enginesRes.value)) {
+            setTrainingEngines(enginesRes.value);
+          }
+          if (installedRes.status === 'fulfilled' && Array.isArray(installedRes.value)) {
+            setInstalledModels(installedRes.value);
+          }
+        })
+        .catch((err) => {
+          logger.debug('VoiceArena', 'Initial environment scan unavailable', String(err));
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, []);
+
+    useEffect(() => {
+      return () => {
+        if (audioRef.current) {
+          audioRef.current.pause();
+          audioRef.current = null;
+        }
+      };
+    }, []);
+
+    const allModels = useMemo(
+      () => buildVoiceArenaModels(trainingEngines, catalogModels, installedModels),
+      [trainingEngines, catalogModels, installedModels]
+    );
+
+    const filteredModels = useMemo(
+      () =>
+        filterVoiceArenaModels(allModels, {
+          category: categoryFilter,
+          search: searchQuery,
+          commercialSafeOnly,
+          polishOnly,
+          runtimeLoraOnly,
+          cloneOnly,
+          installedOnly,
+        }),
+      [
+        allModels,
+        categoryFilter,
+        searchQuery,
+        commercialSafeOnly,
+        polishOnly,
+        runtimeLoraOnly,
+        cloneOnly,
+        installedOnly,
+      ]
+    );
+
+    const effectiveRefAudio = useMemo(() => {
+      if (mode === 'profile') return selectedProfile?.reference_audio_path?.trim() ?? '';
+      if (mode === 'upload' || mode === 'lora') return referenceAudioPath.trim();
+      return '';
+    }, [mode, selectedProfile, referenceAudioPath]);
+
+    const effectiveRefText = useMemo(() => {
+      if (mode === 'profile') return selectedProfile?.reference_text?.trim() ?? '';
+      if (mode === 'upload' || mode === 'lora') return referenceText.trim();
+      return '';
+    }, [mode, selectedProfile, referenceText]);
+
+    const effectiveLoraPath = useMemo(() => {
+      if (mode === 'profile') return selectedProfile?.lora_path?.trim() ?? '';
+      if (mode === 'lora') return loraPath.trim();
+      return '';
+    }, [mode, selectedProfile, loraPath]);
+
+    const effectiveLoraScale = useMemo(() => {
+      if (mode === 'profile' && typeof selectedProfile?.lora_scale === 'number') {
+        return selectedProfile.lora_scale;
+      }
+      return loraScale;
+    }, [mode, selectedProfile, loraScale]);
+
+    const effectiveStylePrompt = useMemo(() => {
+      if (mode === 'profile') return selectedProfile?.style_prompt?.trim() ?? '';
+      return stylePrompt.trim();
+    }, [mode, selectedProfile, stylePrompt]);
+
+    // Derive default selection (installed runnable TTS models, or first 5 runnable) until user customizes.
+    const effectiveSelectedKeys = useMemo<Set<string>>(() => {
+      if (selectedKeys !== null) return selectedKeys;
+      const installed = allModels.filter((m) => m.runnableInArena && m.installed);
+      const defaults =
+        installed.length > 0
+          ? installed.slice(0, 6)
+          : allModels.filter((m) => m.runnableInArena).slice(0, 5);
+      return new Set(defaults.map((m) => m.key));
+    }, [selectedKeys, allModels]);
+
+    const stopPlayback = useCallback(() => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+      setPlayingId(null);
+    }, []);
+
+    const playAudioFile = useCallback(
+      async (path: string, id: string) => {
+        if (playingId === id) {
+          stopPlayback();
+          return;
+        }
+        stopPlayback();
+        try {
+          const dataUrl = await api.readDubbingAudioDataUrl(path);
+          const audio = new Audio(dataUrl);
+          audioRef.current = audio;
+          setPlayingId(id);
+          audio.onended = () => setPlayingId(null);
+          audio.onerror = () => setPlayingId(null);
+          await audio.play();
+        } catch (err) {
+          setPlayingId(null);
+          logger.warn('VoiceArena', 'Audio playback failed', String(err));
+          onShowToast?.(
+            t('benchmarks.voiceArena.playbackError', {
+              defaultValue: 'Could not play audio preview.',
+            }),
+            'error'
+          );
+        }
+      },
+      [playingId, stopPlayback, onShowToast, t]
+    );
+
+    const handlePickReferenceAudio = useCallback(async () => {
+      try {
+        const picked = await open({
+          multiple: false,
+          filters: [{ name: 'Audio', extensions: AUDIO_EXTENSIONS }],
+        });
+        if (typeof picked === 'string' && picked.trim()) {
+          setReferenceAudioPath(picked.trim());
+        }
+      } catch (err) {
+        logger.debug('VoiceArena', 'Audio picker unavailable', String(err));
+      }
+    }, []);
+
+    const handlePickLora = useCallback(async (directory: boolean) => {
+      try {
+        const picked = await open({
+          multiple: false,
+          directory,
+          filters: directory
+            ? undefined
+            : [{ name: 'LoRA Safetensors', extensions: ['safetensors', 'json'] }],
+        });
+        if (typeof picked === 'string' && picked.trim()) {
+          setLoraPath(picked.trim());
+        }
+      } catch (err) {
+        logger.debug('VoiceArena', 'LoRA picker unavailable', String(err));
+      }
+    }, []);
+
+    const toggleModelSelection = useCallback(
+      (key: string) => {
+        setSelectedKeys((prev) => {
+          const next = new Set(prev ?? effectiveSelectedKeys);
+          if (next.has(key)) next.delete(key);
+          else next.add(key);
+          return next;
+        });
+      },
+      [effectiveSelectedKeys]
+    );
+
+    const handleSelectVisibleRunnable = useCallback(() => {
+      const next = new Set<string>();
+      for (const m of filteredModels) {
+        if (m.runnableInArena) next.add(m.key);
+      }
+      setSelectedKeys(next);
+    }, [filteredModels]);
+
+    const parsedSeed = useMemo(() => {
+      const trimmed = seedText.trim();
+      if (!trimmed) return null;
+      const n = Number(trimmed);
+      return Number.isInteger(n) && n >= 0 ? n : null;
+    }, [seedText]);
+
+    const handleRunSelected = useCallback(async () => {
+      const queue = allModels.filter((m) => effectiveSelectedKeys.has(m.key) && m.runnableInArena);
+      if (queue.length === 0) {
+        onShowToast?.(
+          t('benchmarks.voiceArena.noModelsSelected', {
+            defaultValue: 'Select at least one runnable TTS model first.',
+          }),
+          'info'
+        );
+        return;
+      }
+      const text = promptText.trim();
+      if (!text) return;
+
+      cancelRef.current = false;
+      setRunning(true);
+      setBlindRound(null);
+      setBlindRevealed(false);
+      setBlindWinner(null);
+      stopPlayback();
+      let pinnedA = pinAKey;
+      let pinnedB = pinBKey;
+
+      for (const row of queue) {
+        if (cancelRef.current) break;
+        const compat = evaluateModeCompatibility(row, mode, {
+          hasRefAudio: Boolean(effectiveRefAudio),
+          hasLoraPath: Boolean(effectiveLoraPath),
+          language,
+        });
+        if (compat.status === 'unsupported') {
+          setResults((prev) => ({
+            ...prev,
+            [row.key]: {
+              status: 'unavailable',
+              mode,
+              message: t(`benchmarks.voiceArena.compat.${compat.reasonKey}`, {
+                defaultValue: compat.reasonKey,
+              }),
+            },
+          }));
+          continue;
+        }
+
+        setActiveModelKey(row.key);
+        const t0 = performance.now();
+        const useLoraPath =
+          effectiveLoraPath && row.supportsRuntimeLora ? effectiveLoraPath : null;
+        const rowLoraScale =
+          mode === 'lora'
+            ? effectiveLoraScale
+            : (row.recommendedLoraScale ?? effectiveLoraScale);
+
+        try {
+          const res = await api.generateAudiobookSegmentAudio({
+            projectId: 'benchmark-voice-arena',
+            chapterId: mode,
+            segment: {
+              id: `arena-${mode}-${row.key.replace(/[^a-z0-9]+/gi, '-')}`,
+              index: 0,
+              text,
+              spokenTextOverride: text,
+              voiceProfileId: mode === 'profile' ? selectedProfile?.id ?? null : null,
+              voiceName:
+                mode === 'native'
+                  ? nativeVoiceName.trim() || 'default'
+                  : selectedProfile?.voice_name || null,
+              referenceAudioPath:
+                effectiveRefAudio && row.supportsZeroShotClone ? effectiveRefAudio : null,
+              referenceText:
+                effectiveRefText && row.supportsZeroShotClone ? effectiveRefText : null,
+              stylePrompt: effectiveStylePrompt || null,
+              loraPath: useLoraPath,
+              loraScale: useLoraPath ? rowLoraScale : null,
+              pauseAfterMs: 0,
+              audioQualityIssues: [],
+              status: 'pending',
+              takes: [],
+            },
+            language,
+            voice:
+              mode === 'native'
+                ? nativeVoiceName.trim() || 'default'
+                : selectedProfile?.voice_name || 'default',
+            model: row.catalogModelId ?? row.key,
+            backend: row.backend,
+            cleanTextForSpeech: true,
+            normalizePolishText: language.toLowerCase().startsWith('pl'),
+            trimAudioSilence: true,
+            forceRegenerate: true,
+            speakerSettings: null,
+            ttsOptions: {
+              seed: parsedSeed ?? (mode === 'profile' ? selectedProfile?.seed ?? null : null),
+              temperature:
+                mode === 'profile' && typeof selectedProfile?.temperature === 'number'
+                  ? selectedProfile.temperature
+                  : null,
+              referenceAudioPath:
+                effectiveRefAudio && row.supportsZeroShotClone ? effectiveRefAudio : null,
+              promptText:
+                effectiveRefText && row.supportsZeroShotClone ? effectiveRefText : null,
+              stylePrompt: effectiveStylePrompt || null,
+            },
+            pronunciationRules: [],
+          });
+
+          const wallMs = Math.round(performance.now() - t0);
+          const dur =
+            typeof res.audioDuration === 'number' && res.audioDuration > 0
+              ? res.audioDuration
+              : undefined;
+
+          let asrSimilarity: number | null = null;
+          let werPct: number | null = null;
+          let asrError: string | null = null;
+          if (verifyWithWhisper && res.audioFile && !cancelRef.current) {
+            try {
+              const verifyRes = await api.verifyAudioWithWhisper({
+                audioPath: res.audioFile,
+                expectedText: text,
+                neighborTexts: [],
+                asrBackend: 'whisper',
+                modelPath: 'small',
+                language,
+                useGpu: true,
+                gpuDevice: null,
+                transcriptionMode: 'verbatim',
+                whisperComputeType: 'auto',
+                whisperVadFilter: true,
+                whisperInitialPrompt: null,
+                autoReleaseModels: true,
+              });
+              asrSimilarity = verifyRes.similarity;
+              werPct = Math.round((1 - verifyRes.similarity) * 100);
+            } catch (err) {
+              asrError = String(err).slice(0, 120);
+            }
+          }
+
+          let speakerSimilarityPct: number | null = null;
+          let speakerError: string | null = null;
+          if (
+            measureSpeakerSimilarity &&
+            effectiveRefAudio &&
+            res.audioFile &&
+            !cancelRef.current
+          ) {
+            try {
+              const sim = await api.computeSpeakerSimilarityAudiocpp(
+                effectiveRefAudio,
+                res.audioFile,
+                speakerModelId
+              );
+              speakerSimilarityPct = Number(sim.similarityPct.toFixed(1));
+            } catch (err) {
+              speakerError = String(err).slice(0, 120);
+            }
+          }
+
+          setResults((prev) => {
+            const next = {
+              ...prev,
+              [row.key]: {
+                status: 'ok' as const,
+                mode,
+                wallMs,
+                durationSec: dur,
+                rtf: dur ? Number((wallMs / 1000 / dur).toFixed(2)) : undefined,
+                snrDb: res.audioSnrDb ?? null,
+                lufs: res.audioLufs ?? null,
+                acousticScore: res.audioAcousticScore ?? null,
+                asrSimilarity,
+                werPct,
+                asrError,
+                speakerSimilarityPct,
+                speakerError,
+                audioFile: res.audioFile ?? null,
+              },
+            };
+            return next;
+          });
+          if (!pinnedA) {
+            pinnedA = row.key;
+            setPinAKey(row.key);
+          } else if (!pinnedB && row.key !== pinnedA) {
+            pinnedB = row.key;
+            setPinBKey(row.key);
+          }
+        } catch (err) {
+          const msg = String(err);
+          const notInstalled = /not found|missing|not installed|download/i.test(msg);
+          logger.warn('VoiceArena', `Synthesis failed for ${row.key}`, msg);
+          setResults((prev) => ({
+            ...prev,
+            [row.key]: {
+              status: notInstalled ? 'unavailable' : 'error',
+              mode,
+              message: msg.slice(0, 160),
+            },
+          }));
+        }
+      }
+
+      setActiveModelKey(null);
+      setRunning(false);
+    }, [
+      allModels,
+      effectiveSelectedKeys,
+      promptText,
+      mode,
+      effectiveRefAudio,
+      effectiveRefText,
+      effectiveLoraPath,
+      effectiveLoraScale,
+      effectiveStylePrompt,
+      language,
+      nativeVoiceName,
+      selectedProfile,
+      parsedSeed,
+      verifyWithWhisper,
+      measureSpeakerSimilarity,
+      speakerModelId,
+      pinAKey,
+      pinBKey,
+      stopPlayback,
+      onShowToast,
+      t,
+    ]);
+
+    const handleStop = useCallback(() => {
+      cancelRef.current = true;
+    }, []);
+
+    const playableKeys = useMemo(
+      () =>
+        Object.entries(results)
+          .filter(([, r]) => r.status === 'ok' && Boolean(r.audioFile))
+          .map(([k]) => k),
+      [results]
+    );
+
+    const handleStartBlindRound = useCallback(() => {
+      stopPlayback();
+      const pool = playableKeys.map((key) => ({
+        key,
+        audioFile: results[key].audioFile as string,
+      }));
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      setBlindRound(
+        pool.map((item, idx) => ({
+          label: `${t('benchmarks.voiceArena.sampleWord', { defaultValue: 'Sample' })} ${letters[idx] ?? idx + 1}`,
+          key: item.key,
+          audioFile: item.audioFile,
+        }))
+      );
+      setBlindRevealed(false);
+      setBlindWinner(null);
+    }, [playableKeys, results, stopPlayback, t]);
+
+    const handleVoteBlind = useCallback(
+      (cand: BlindCandidate) => {
+        if (!blindRound || blindRevealed) return;
+        setBlindWinner(cand.key);
+        setBlindRevealed(true);
+        setBlindVotes((prev) => [
+          {
+            timestamp: new Date().toISOString(),
+            mode,
+            winnerKey: cand.key,
+            candidates: blindRound.map((c) => c.key),
+          },
+          ...prev,
+        ]);
+      },
+      [blindRound, blindRevealed, mode]
+    );
+
+    const handleExportJson = useCallback(() => {
+      const json = buildVoiceArenaExportJson({
+        mode,
+        language,
+        promptText,
+        referenceAudioPath: effectiveRefAudio,
+        loraPath: effectiveLoraPath,
+        loraScale: effectiveLoraScale,
+        seed: parsedSeed,
+        verifyWithWhisper,
+        measureSpeakerSimilarity,
+        models: allModels,
+        results,
+        blindVotes,
+      });
+      downloadTextFile(
+        json,
+        `visiglot-voice-lora-benchmark-${new Date().toISOString().slice(0, 10)}.json`,
+        'application/json'
+      );
+    }, [
+      mode,
+      language,
+      promptText,
+      effectiveRefAudio,
+      effectiveLoraPath,
+      effectiveLoraScale,
+      parsedSeed,
+      verifyWithWhisper,
+      measureSpeakerSimilarity,
+      allModels,
+      results,
+      blindVotes,
+    ]);
+
+    const pinA = pinAKey ? allModels.find((m) => m.key === pinAKey) : null;
+    const pinB = pinBKey ? allModels.find((m) => m.key === pinBKey) : null;
+    const resA = pinAKey ? results[pinAKey] : undefined;
+    const resB = pinBKey ? results[pinBKey] : undefined;
+
+    const selectedRunnableCount = useMemo(
+      () => allModels.filter((m) => effectiveSelectedKeys.has(m.key) && m.runnableInArena).length,
+      [allModels, effectiveSelectedKeys]
+    );
+
+    const stats = useMemo(() => {
+      const tts = allModels.filter((m) => m.category === 'tts');
+      return {
+        total: allModels.length,
+        tts: tts.length,
+        runtimeLora: allModels.filter((m) => m.supportsRuntimeLora).length,
+        installed: allModels.filter((m) => m.installed).length,
+      };
+    }, [allModels]);
+
+    const modeOptions: Array<{
+      id: VoiceArenaMode;
+      icon: React.ReactNode;
+      label: string;
+      desc: string;
+    }> = [
+      {
+        id: 'native',
+        icon: <Volume2 size={14} />,
+        label: t('benchmarks.voiceArena.modeNative', { defaultValue: 'Native Voice' }),
+        desc: t('benchmarks.voiceArena.modeNativeDesc', {
+          defaultValue: 'Built-in default speaker per model',
+        }),
+      },
+      {
+        id: 'profile',
+        icon: <UserCheck size={14} />,
+        label: t('benchmarks.voiceArena.modeProfile', { defaultValue: 'Saved Profile' }),
+        desc: t('benchmarks.voiceArena.modeProfileDesc', {
+          defaultValue: 'Test an existing voice profile (ref + LoRA)',
+        }),
+      },
+      {
+        id: 'upload',
+        icon: <Upload size={14} />,
+        label: t('benchmarks.voiceArena.modeUpload', { defaultValue: 'Uploaded WAV' }),
+        desc: t('benchmarks.voiceArena.modeUploadDesc', {
+          defaultValue: 'Zero-shot clone from your reference file',
+        }),
+      },
+      {
+        id: 'lora',
+        icon: <Sparkles size={14} />,
+        label: t('benchmarks.voiceArena.modeLora', { defaultValue: 'Trained LoRA' }),
+        desc: t('benchmarks.voiceArena.modeLoraDesc', {
+          defaultValue: 'Compare adapters with scale & optional ref',
+        }),
+      },
+    ];
+
+    return (
+      <div data-testid="voice-cloning-arena-tab" className="space-y-4">
+        {/* Header & summary stats */}
+        <section className="rounded-xl border border-[var(--border)] bg-[var(--panel)] p-4 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <Mic size={16} className="text-[var(--accent)] shrink-0" />
+                <h2 className="text-[14px] font-bold text-[var(--fg-heading)]">
+                  {t('benchmarks.voiceArena.title', {
+                    defaultValue: 'Voices, Cloning & LoRA Arena',
+                  })}
+                </h2>
+                <HelpTip
+                  text={t('benchmarks.voiceArena.tooltip', {
+                    defaultValue:
+                      'Runs real local synthesis across selected models on the exact same voice source and line. No synthetic scores — only measured latency, RTF, DSP, Whisper WER, and speaker similarity.',
+                  })}
+                />
+              </div>
+              <p className="text-[11.5px] text-[var(--fg-dim)]">
+                {t('benchmarks.voiceArena.subtitle', {
+                  total: stats.total,
+                  tts: stats.tts,
+                  lora: stats.runtimeLora,
+                  installed: stats.installed,
+                  defaultValue:
+                    '{{total}} catalog & training models ({{tts}} TTS, {{lora}} runtime LoRA, {{installed}} installed locally).',
+                })}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="voice-arena-refresh-env-btn"
+              onClick={() => void refreshEnvironment()}
+              disabled={envRefreshing}
+              className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw size={12} className={envRefreshing ? 'animate-spin' : ''} />
+              <span>
+                {t('benchmarks.voiceArena.refreshEnvBtn', { defaultValue: 'Scan installed' })}
+              </span>
+            </button>
+          </div>
+
+          {/* 4-Mode voice source selector */}
+          <div
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"
+            role="radiogroup"
+            aria-label={t('benchmarks.voiceArena.modeGroupAria', {
+              defaultValue: 'Voice source mode',
+            })}
+          >
+            {modeOptions.map((opt) => {
+              const active = mode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  data-testid={`voice-arena-mode-${opt.id}`}
+                  onClick={() => setMode(opt.id)}
+                  className={`text-start rounded-lg border px-3 py-2 transition-colors cursor-pointer ${
+                    active
+                      ? 'border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--fg-heading)]'
+                      : 'border-[var(--border)] bg-[var(--control-bg)]/60 text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 text-[12px] font-semibold">
+                    <span className={active ? 'text-[var(--accent)]' : 'text-[var(--fg-dim)]'}>
+                      {opt.icon}
+                    </span>
+                    <span>{opt.label}</span>
+                  </div>
+                  <div className="text-[10.5px] text-[var(--fg-dim)] mt-0.5 leading-snug">
+                    {opt.desc}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Active mode controls */}
+          <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/50 p-3 space-y-2.5">
+            {mode === 'native' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="text-[11px] font-medium text-[var(--fg-dim)]">
+                  {t('benchmarks.voiceArena.nativeVoiceLabel', {
+                    defaultValue: 'Speaker / preset name',
+                  })}
+                </label>
+                <input
+                  type="text"
+                  data-testid="voice-arena-native-voice-input"
+                  value={nativeVoiceName}
+                  onChange={(e) => setNativeVoiceName(e.target.value)}
+                  placeholder="default"
+                  className="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[12px] text-[var(--fg)] w-52"
+                />
+              </div>
+            )}
+
+            {mode === 'profile' &&
+              (voiceProfiles.length === 0 ? (
+                <EmptyState
+                  icon={<UserCheck size={20} />}
+                  title={t('benchmarks.voiceArena.noProfilesTitle', {
+                    defaultValue: 'No saved voice profiles yet',
+                  })}
+                  description={t('benchmarks.voiceArena.noProfilesDesc', {
+                    defaultValue:
+                      'Save a cloned or LoRA voice profile in TTS Settings / Voice Training, or switch to Uploaded WAV mode.',
+                  })}
+                />
+              ) : (
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="text-[11px] font-medium text-[var(--fg-dim)]">
+                    {t('benchmarks.voiceArena.profileSelectLabel', {
+                      defaultValue: 'Voice profile',
+                    })}
+                  </label>
+                  <select
+                    data-testid="voice-arena-profile-select"
+                    value={selectedProfile?.id ?? ''}
+                    onChange={(e) => setSelectedProfileId(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[12px] text-[var(--fg)] min-w-60"
+                  >
+                    {voiceProfiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                        {p.lora_path ? ' · LoRA' : ''}
+                        {p.reference_audio_path ? ' · WAV' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {selectedProfile && (
+                    <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-[var(--fg-dim)]">
+                      {selectedProfile.reference_audio_path && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void playAudioFile(selectedProfile.reference_audio_path, 'profile-ref')
+                          }
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--panel)] text-[var(--accent)] cursor-pointer"
+                        >
+                          {playingId === 'profile-ref' ? <Square size={10} /> : <Play size={10} />}
+                          <span>
+                            {t('benchmarks.voiceArena.playRefBtn', { defaultValue: 'Play ref' })}
+                          </span>
+                        </button>
+                      )}
+                      {selectedProfile.lora_path && (
+                        <span className="font-mono">
+                          LoRA: {selectedProfile.lora_path.split(/[\\/]/).pop()} (
+                          {selectedProfile.lora_scale ?? 1})
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+
+            {(mode === 'upload' || mode === 'lora') && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+                {mode === 'lora' && (
+                  <div className="space-y-1.5 lg:col-span-2">
+                    <label className="text-[11px] font-medium text-[var(--fg-dim)]">
+                      {t('benchmarks.voiceArena.loraPathLabel', {
+                        defaultValue: 'Trained LoRA adapter (file or directory)',
+                      })}
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      <input
+                        type="text"
+                        data-testid="voice-arena-lora-path-input"
+                        value={loraPath}
+                        onChange={(e) => setLoraPath(e.target.value)}
+                        placeholder="D:/.../loras/voxcpm2/lora_weights.safetensors"
+                        className="flex-1 min-w-60 px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[11.5px] font-mono text-[var(--fg)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handlePickLora(false)}
+                        className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1 cursor-pointer"
+                      >
+                        <Upload size={12} />
+                        <span>
+                          {t('benchmarks.voiceArena.pickFileBtn', { defaultValue: 'File' })}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handlePickLora(true)}
+                        className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1 cursor-pointer"
+                      >
+                        <FolderOpen size={12} />
+                        <span>
+                          {t('benchmarks.voiceArena.pickFolderBtn', { defaultValue: 'Folder' })}
+                        </span>
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--fg-dim)]">
+                      <span className="font-medium">
+                        {t('benchmarks.voiceArena.loraScaleLabel', {
+                          defaultValue: 'LoRA scale',
+                        })}
+                        : <strong className="text-[var(--fg)] tabular-nums">{loraScale.toFixed(2)}</strong>
+                      </span>
+                      <input
+                        type="range"
+                        data-testid="voice-arena-lora-scale-slider"
+                        min={0.1}
+                        max={1.5}
+                        step={0.05}
+                        value={loraScale}
+                        onChange={(e) => setLoraScale(Number(e.target.value))}
+                        className="w-48 accent-[var(--accent)]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-[var(--fg-dim)]">
+                    {mode === 'lora'
+                      ? t('benchmarks.voiceArena.optionalRefLabel', {
+                          defaultValue: 'Optional reference audio (LoRA + zero-shot)',
+                        })
+                      : t('benchmarks.voiceArena.refAudioLabel', {
+                          defaultValue: 'Reference audio file (WAV / MP3 / FLAC / OGG)',
+                        })}
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      data-testid="voice-arena-ref-audio-input"
+                      value={referenceAudioPath}
+                      onChange={(e) => setReferenceAudioPath(e.target.value)}
+                      placeholder="D:/.../ref.wav"
+                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[11.5px] font-mono text-[var(--fg)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handlePickReferenceAudio()}
+                      className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <Upload size={12} />
+                      <span>
+                        {t('benchmarks.voiceArena.browseBtn', { defaultValue: 'Browse' })}
+                      </span>
+                    </button>
+                    {referenceAudioPath.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => void playAudioFile(referenceAudioPath.trim(), 'upload-ref')}
+                        className="btn-secondary !py-1 !px-2 text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
+                        title={t('benchmarks.voiceArena.playRefBtn', { defaultValue: 'Play ref' })}
+                      >
+                        {playingId === 'upload-ref' ? <Square size={12} /> : <Play size={12} />}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-[var(--fg-dim)]">
+                    {t('benchmarks.voiceArena.refTextLabel', {
+                      defaultValue: 'Reference transcript (optional, improves cloning)',
+                    })}
+                  </label>
+                  <input
+                    type="text"
+                    data-testid="voice-arena-ref-text-input"
+                    value={referenceText}
+                    onChange={(e) => setReferenceText(e.target.value)}
+                    placeholder={t('benchmarks.voiceArena.refTextPlaceholder', {
+                      defaultValue: 'Exact spoken words in the reference clip...',
+                    })}
+                    className="w-full px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[11.5px] text-[var(--fg)]"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Shared test sentence & QA toggles */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+            <div className="lg:col-span-2 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-[11px] font-medium text-[var(--fg-dim)]">
+                  {t('benchmarks.voiceArena.promptLabel', {
+                    defaultValue: 'Shared test line (identical across all models)',
+                  })}
+                </label>
+                <div className="flex flex-wrap gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLanguage('pl');
+                      setPromptText(PL_BENCHMARK_SENTENCE);
+                    }}
+                    className="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[10px] text-[var(--fg)] cursor-pointer"
+                  >
+                    {t('benchmarks.voiceArena.presetPlHard', { defaultValue: 'PL Hard' })}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLanguage('pl');
+                      setPromptText(PL_DIALOGUE_BENCHMARK_SENTENCE);
+                    }}
+                    className="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[10px] text-[var(--fg)] cursor-pointer"
+                  >
+                    {t('benchmarks.voiceArena.presetPlDialogue', { defaultValue: 'PL Dialogue' })}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLanguage('en');
+                      setPromptText(EN_REFERENCE_BENCHMARK_SENTENCE);
+                    }}
+                    className="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[10px] text-[var(--fg)] cursor-pointer"
+                  >
+                    {t('benchmarks.voiceArena.presetEn', { defaultValue: 'EN Ref' })}
+                  </button>
+                </div>
+              </div>
+              <textarea
+                data-testid="voice-arena-prompt-textarea"
+                rows={2}
+                value={promptText}
+                onChange={(e) => setPromptText(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[12px] text-[var(--fg)] resize-y"
+              />
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 p-2.5">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-[var(--fg-dim)]">
+                  {t('benchmarks.voiceArena.langLabel', { defaultValue: 'Language' })}
+                </span>
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  className="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--panel)] text-[11px] text-[var(--fg)]"
+                >
+                  <option value="pl">pl</option>
+                  <option value="en">en</option>
+                  <option value="de">de</option>
+                  <option value="ar">ar</option>
+                  <option value="ja">ja</option>
+                  <option value="zh">zh</option>
+                </select>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-[var(--fg-dim)]">
+                  {t('benchmarks.voiceArena.seedLabel', { defaultValue: 'Seed' })}
+                </span>
+                <input
+                  type="text"
+                  value={seedText}
+                  onChange={(e) => setSeedText(e.target.value)}
+                  placeholder="42"
+                  className="w-24 px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--panel)] text-[11px] font-mono text-[var(--fg)] text-end"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-[var(--fg-dim)]">
+                  {t('benchmarks.voiceArena.verifyWhisperLabel', {
+                    defaultValue: 'Verify WER (Whisper)',
+                  })}
+                </span>
+                <Switch
+                  checked={verifyWithWhisper}
+                  disabled={running}
+                  onChange={setVerifyWithWhisper}
+                  aria-label={t('benchmarks.voiceArena.verifyWhisperLabel', {
+                    defaultValue: 'Verify WER (Whisper)',
+                  })}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-[var(--fg-dim)] inline-flex items-center gap-1">
+                  <span>
+                    {t('benchmarks.voiceArena.spkSimLabel', { defaultValue: 'SPK_SIM check' })}
+                  </span>
+                  <HelpTip
+                    text={t('benchmarks.voiceArena.spkSimTooltip', {
+                      defaultValue:
+                        'Computes cosine speaker similarity vs the reference WAV using audio.cpp WeSpeaker (CC-BY-4.0 default).',
+                    })}
+                  />
+                </span>
+                <Switch
+                  checked={measureSpeakerSimilarity}
+                  disabled={running}
+                  onChange={setMeasureSpeakerSimilarity}
+                  aria-label={t('benchmarks.voiceArena.spkSimLabel', {
+                    defaultValue: 'SPK_SIM check',
+                  })}
+                />
+              </div>
+              {measureSpeakerSimilarity && !settings.ui?.commercial_safe_mode && (
+                <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                  <span className="text-[var(--fg-dim)]">
+                    {t('benchmarks.voiceArena.spkModelLabel', { defaultValue: 'Embedder' })}
+                  </span>
+                  <select
+                    value={speakerModelId}
+                    onChange={(e) =>
+                      setSpeakerModelId(
+                        e.target.value as 'wespeaker-resnet34-lm' | 'redimnet2-plus-lmft'
+                      )
+                    }
+                    className="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--panel)] text-[10.5px] text-[var(--fg)]"
+                  >
+                    <option value="wespeaker-resnet34-lm">WeSpeaker (CC-BY-4.0)</option>
+                    <option value="redimnet2-plus-lmft">ReDimNet2+ (NC warning)</option>
+                  </select>
+                </div>
+              )}
+              {mode === 'profile' && (
+                <input
+                  type="text"
+                  value={stylePrompt}
+                  onChange={(e) => setStylePrompt(e.target.value)}
+                  placeholder={t('benchmarks.voiceArena.styleOverridePlaceholder', {
+                    defaultValue: 'Optional style override...',
+                  })}
+                  className="w-full px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--panel)] text-[10.5px] text-[var(--fg)]"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Action toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--border)]/60">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleSelectVisibleRunnable}
+                disabled={running}
+                className="btn-secondary !py-1 !px-2 text-[11px] cursor-pointer disabled:opacity-45"
+              >
+                {t('benchmarks.voiceArena.selectRunnableBtn', { defaultValue: 'Select runnable' })}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedKeys(new Set())}
+                disabled={running}
+                className="btn-secondary !py-1 !px-2 text-[11px] cursor-pointer disabled:opacity-45"
+              >
+                {t('benchmarks.voiceArena.clearSelectionBtn', { defaultValue: 'Clear' })}
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="voice-arena-blind-ab-btn"
+                disabled={running || playableKeys.length < 2}
+                onClick={handleStartBlindRound}
+                className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+              >
+                <EyeOff size={12} />
+                <span>
+                  {t('benchmarks.voiceArena.blindAbBtn', { defaultValue: 'Blind A/B test' })}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="voice-arena-export-json-btn"
+                disabled={Object.keys(results).length === 0}
+                onClick={handleExportJson}
+                className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+              >
+                <Download size={12} />
+                <span>
+                  {t('benchmarks.voiceArena.exportJsonBtn', { defaultValue: 'Export JSON' })}
+                </span>
+              </button>
+              {running ? (
+                <button
+                  type="button"
+                  data-testid="voice-arena-stop-btn"
+                  onClick={handleStop}
+                  className="px-3 py-1 rounded-lg border border-[var(--c-errored)] bg-[var(--c-errored)]/15 text-[var(--c-errored)] text-[11.5px] font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Square size={12} />
+                  <span>{t('benchmarks.voiceArena.stopBtn', { defaultValue: 'Stop' })}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="voice-arena-run-btn"
+                  disabled={selectedRunnableCount === 0 || !promptText.trim()}
+                  onClick={() => void handleRunSelected()}
+                  className="px-3 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11.5px] font-semibold flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+                >
+                  <Play size={12} />
+                  <span>
+                    {t('benchmarks.voiceArena.runSelectedBtn', {
+                      count: selectedRunnableCount,
+                      defaultValue: 'Compare selected ({{count}})',
+                    })}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Pinned Side-by-Side A/B Strip */}
+        {(pinA || pinB) && (
+          <section
+            data-testid="voice-arena-ab-strip"
+            className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent)]/5 p-3 grid grid-cols-1 md:grid-cols-3 gap-3 items-center"
+          >
+            {[
+              { slot: 'A' as const, model: pinA, res: resA },
+              { slot: 'B' as const, model: pinB, res: resB },
+            ].map(({ slot, model, res }) => (
+              <div
+                key={slot}
+                className="rounded-lg border border-[var(--border)] bg-[var(--panel)] p-2.5 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold uppercase text-[var(--accent)]">
+                    {slot}
+                  </div>
+                  <div className="text-[12px] font-semibold text-[var(--fg-heading)] truncate">
+                    {model?.label ?? '—'}
+                  </div>
+                  <div className="text-[10.5px] font-mono text-[var(--fg-dim)] tabular-nums">
+                    {res?.status === 'ok'
+                      ? `${res.wallMs}ms · RTF ${res.rtf ?? '—'}${typeof res.speakerSimilarityPct === 'number' ? ` · SIM ${res.speakerSimilarityPct}%` : ''}${typeof res.werPct === 'number' ? ` · WER ${res.werPct}%` : ''}`
+                      : '—'}
+                  </div>
+                </div>
+                {res?.status === 'ok' && res.audioFile && (
+                  <button
+                    type="button"
+                    onClick={() => void playAudioFile(res.audioFile as string, `pin-${slot}`)}
+                    className="btn-secondary !py-1 !px-2 text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    {playingId === `pin-${slot}` ? <Square size={11} /> : <Play size={11} />}
+                    <span>{slot}</span>
+                  </button>
+                )}
+              </div>
+            ))}
+            <div className="text-[11px] text-[var(--fg-dim)] space-y-0.5 font-mono tabular-nums">
+              <div className="text-[10px] font-sans font-semibold text-[var(--fg-heading)]">
+                {t('benchmarks.voiceArena.abDeltaTitle', { defaultValue: 'Delta (B − A)' })}
+              </div>
+              <div>
+                RTF: {formatDelta(resA?.rtf, resB?.rtf, '', 2)} · DSP:{' '}
+                {formatDelta(resA?.acousticScore, resB?.acousticScore, '', 1)}
+              </div>
+              <div>
+                SIM: {formatDelta(resA?.speakerSimilarityPct, resB?.speakerSimilarityPct, '%', 1)} ·
+                WER: {formatDelta(resA?.werPct, resB?.werPct, '%', 0)}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Blind A/B Audition Panel */}
+        {blindRound && blindRound.length >= 2 && (
+          <section
+            data-testid="voice-arena-blind-panel"
+            className="rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[12px] font-semibold text-[var(--fg-heading)]">
+                {t('benchmarks.voiceArena.blindAbTitle', {
+                  defaultValue: 'Blind A/B Voice Audition',
+                })}
+              </span>
+              <span className="text-[10.5px] text-[var(--fg-dim)]">
+                {blindRevealed
+                  ? t('benchmarks.voiceArena.blindRevealed', {
+                      defaultValue: 'Models revealed — vote recorded.',
+                    })
+                  : t('benchmarks.voiceArena.blindHint', {
+                      defaultValue: 'Listen to shuffled outputs and vote for the best voice.',
+                    })}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {blindRound.map((cand) => {
+                const isWinner = blindRevealed && blindWinner === cand.key;
+                const modelLabel = allModels.find((m) => m.key === cand.key)?.label ?? cand.key;
+                return (
+                  <div
+                    key={cand.label}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] ${
+                      isWinner
+                        ? 'border-[var(--c-working)] bg-[var(--c-working)]/10'
+                        : 'border-[var(--border)] bg-[var(--control-bg)]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => void playAudioFile(cand.audioFile, `blind-${cand.label}`)}
+                      className="inline-flex items-center gap-1 text-[var(--accent)] cursor-pointer"
+                    >
+                      {playingId === `blind-${cand.label}` ? (
+                        <Square size={11} />
+                      ) : (
+                        <Play size={11} />
+                      )}
+                      <span className="font-medium">{cand.label}</span>
+                    </button>
+                    {blindRevealed ? (
+                      <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-[var(--fg)]">
+                        {isWinner && <Trophy size={11} className="text-[var(--c-working)]" />}
+                        {modelLabel}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleVoteBlind(cand)}
+                        className="px-1.5 py-0.5 rounded border border-[var(--border-strong)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[10px] text-[var(--fg)] cursor-pointer"
+                      >
+                        {t('benchmarks.voiceArena.pickWinnerBtn', { defaultValue: 'Pick' })}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Filter strip + Unified Matrix Table */}
+        <section className="rounded-xl border border-[var(--border)] bg-[var(--panel)] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="voice-arena-cat-tts"
+                onClick={() => setCategoryFilter('tts')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                  categoryFilter === 'tts'
+                    ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                    : 'bg-[var(--control-bg)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {t('benchmarks.voiceArena.catTts', { defaultValue: 'TTS & Voice' })} ({stats.tts})
+              </button>
+              <button
+                type="button"
+                data-testid="voice-arena-cat-all"
+                onClick={() => setCategoryFilter('all')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer flex items-center gap-1 ${
+                  categoryFilter === 'all'
+                    ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                    : 'bg-[var(--control-bg)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)]'
+                }`}
+              >
+                <Layers size={11} />
+                <span>
+                  {t('benchmarks.voiceArena.catAll', { defaultValue: 'All incl. Music/ASR' })} (
+                  {stats.total})
+                </span>
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search
+                size={12}
+                className="text-[var(--fg-dim)] absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type="text"
+                data-testid="voice-arena-search-input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('benchmarks.voiceArena.searchPlaceholder', {
+                  defaultValue: 'Filter models...',
+                })}
+                className="ps-7 pe-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[11.5px] text-[var(--fg)] w-48"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[var(--fg-dim)]">
+            {[
+              {
+                key: 'commercial',
+                checked: commercialSafeOnly,
+                set: setCommercialSafeOnly,
+                label: t('benchmarks.voiceArena.filterCommercial', {
+                  defaultValue: 'Commercial-safe only',
+                }),
+              },
+              {
+                key: 'pl',
+                checked: polishOnly,
+                set: setPolishOnly,
+                label: t('benchmarks.voiceArena.filterPolish', { defaultValue: 'Polish native' }),
+              },
+              {
+                key: 'lora',
+                checked: runtimeLoraOnly,
+                set: setRuntimeLoraOnly,
+                label: t('benchmarks.voiceArena.filterRuntimeLora', {
+                  defaultValue: 'Runtime LoRA',
+                }),
+              },
+              {
+                key: 'clone',
+                checked: cloneOnly,
+                set: setCloneOnly,
+                label: t('benchmarks.voiceArena.filterClone', { defaultValue: 'Voice cloning' }),
+              },
+              {
+                key: 'inst',
+                checked: installedOnly,
+                set: setInstalledOnly,
+                label: t('benchmarks.voiceArena.filterInstalled', {
+                  defaultValue: 'Installed only',
+                }),
+              },
+            ].map((f) => (
+              <label key={f.key} className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={f.checked}
+                  onChange={(e) => f.set(e.target.checked)}
+                  className="accent-[var(--accent)]"
+                />
+                <span>{f.label}</span>
+              </label>
+            ))}
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-[11.5px] border-collapse">
+              <thead>
+                <tr className="border-b border-[var(--border)] text-[var(--fg-dim)] text-start">
+                  <th className="py-1.5 pe-2 w-7 text-start" />
+                  <th className="py-1.5 pe-3 font-medium text-start">
+                    {t('benchmarks.voiceArena.colModel', { defaultValue: 'Model & Capabilities' })}
+                  </th>
+                  <th className="py-1.5 px-2 font-medium text-start">
+                    {t('benchmarks.voiceArena.colLicense', { defaultValue: 'License' })}
+                  </th>
+                  <th className="py-1.5 px-2 font-medium text-end">
+                    {t('benchmarks.voiceArena.colSpecs', { defaultValue: 'VRAM / Disk / SR' })}
+                  </th>
+                  <th className="py-1.5 px-2 font-medium text-start">
+                    {t('benchmarks.voiceArena.colModeFit', { defaultValue: 'Mode Fit' })}
+                  </th>
+                  <th className="py-1.5 px-2 font-medium text-start">
+                    {t('benchmarks.voiceArena.colMeasured', { defaultValue: 'Measured' })}
+                  </th>
+                  <th className="py-1.5 ps-2 font-medium text-end">
+                    {t('benchmarks.voiceArena.colActions', { defaultValue: 'Audition' })}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredModels.map((row: VoiceArenaModelEntry) => {
+                  const compat = evaluateModeCompatibility(row, mode, {
+                    hasRefAudio: Boolean(effectiveRefAudio),
+                    hasLoraPath: Boolean(effectiveLoraPath),
+                    language,
+                  });
+                  const r = results[row.key];
+                  const isRunningRow = running && activeModelKey === row.key;
+                  const checked = effectiveSelectedKeys.has(row.key);
+                  return (
+                    <tr
+                      key={row.key}
+                      data-testid={`voice-arena-row-${row.key}`}
+                      className="border-b border-[var(--border)]/50 last:border-b-0 hover:bg-[var(--panel-hover)]/40"
+                    >
+                      <td className="py-2 pe-2">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={!row.runnableInArena || running}
+                          onChange={() => toggleModelSelection(row.key)}
+                          className="accent-[var(--accent)]"
+                          aria-label={row.label}
+                        />
+                      </td>
+                      <td className="py-2 pe-3">
+                        <div className="font-semibold text-[var(--fg)] flex items-center gap-1.5">
+                          <span>{row.label}</span>
+                          {row.installed && (
+                            <span className="px-1.5 py-0 rounded bg-[var(--c-working)]/15 text-[var(--c-working)] text-[9.5px] font-semibold">
+                              {t('benchmarks.voiceArena.badgeInstalled', { defaultValue: 'Local' })}
+                            </span>
+                          )}
+                          {row.category !== 'tts' && (
+                            <span className="px-1.5 py-0 rounded bg-[var(--c-processing)]/15 text-[var(--c-processing)] text-[9.5px] uppercase">
+                              {row.category}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-1 mt-1 text-[9.5px]">
+                          {row.supportsNativeVoice && (
+                            <span className="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)]">
+                              {t('benchmarks.voiceArena.capNative', { defaultValue: 'Native' })}
+                            </span>
+                          )}
+                          {row.supportsZeroShotClone && (
+                            <span className="px-1.5 py-0.5 rounded border border-[var(--accent)]/35 bg-[var(--accent)]/10 text-[var(--accent)]">
+                              {t('benchmarks.voiceArena.capClone', { defaultValue: 'Clone' })}
+                            </span>
+                          )}
+                          {row.supportsRuntimeLora && (
+                            <span
+                              className="px-1.5 py-0.5 rounded border border-[var(--c-working)]/40 bg-[var(--c-working)]/10 text-[var(--c-working)]"
+                              title={row.loraPrefix ? `${row.loraPrefix}.lora` : undefined}
+                            >
+                              {t('benchmarks.voiceArena.capRuntimeLora', {
+                                defaultValue: 'Runtime LoRA',
+                              })}
+                            </span>
+                          )}
+                          {!row.supportsRuntimeLora && row.supportsMergeLora && (
+                            <span className="px-1.5 py-0.5 rounded border border-[var(--c-new)]/45 bg-[var(--c-new)]/10 text-[var(--c-new)]">
+                              {t('benchmarks.voiceArena.capMergeLora', {
+                                defaultValue: 'Merge LoRA',
+                              })}
+                            </span>
+                          )}
+                          {row.polishNative && (
+                            <span className="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--panel)] text-[var(--fg)] font-semibold">
+                              PL
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-2 px-2 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium ${
+                            row.licenseTier === 'commercial-safe'
+                              ? 'border-[var(--c-working)]/45 bg-[var(--c-working)]/10 text-[var(--c-working)]'
+                              : row.licenseTier === 'non-commercial'
+                                ? 'border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 text-[var(--c-errored)]'
+                                : 'border-[var(--c-new)]/50 bg-[var(--c-new)]/10 text-[var(--c-new)]'
+                          }`}
+                        >
+                          {row.licenseTier === 'commercial-safe' ? (
+                            <ShieldCheck size={10} />
+                          ) : (
+                            <ShieldAlert size={10} />
+                          )}
+                          <span className="max-w-36 truncate" title={row.license}>
+                            {row.license}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="py-2 px-2 text-end font-mono tabular-nums text-[10.5px] text-[var(--fg-dim)] whitespace-nowrap">
+                        {row.vramGb !== null ? `${row.vramGb.toFixed(1)}G` : '—'} /{' '}
+                        {row.diskGb !== null ? `${row.diskGb.toFixed(1)}G` : '—'} /{' '}
+                        {row.sampleRate !== null ? `${(row.sampleRate / 1000).toFixed(1)}k` : '—'}
+                      </td>
+                      <td className="py-2 px-2 whitespace-nowrap text-[10.5px]">
+                        <span
+                          className={`inline-flex items-center gap-1 ${
+                            compat.status === 'ready'
+                              ? 'text-[var(--c-working)]'
+                              : compat.status === 'warn'
+                                ? 'text-[var(--c-new)]'
+                                : 'text-[var(--fg-dim)]'
+                          }`}
+                        >
+                          {compat.status === 'ready' ? (
+                            <CheckCircle2 size={11} />
+                          ) : (
+                            <AlertTriangle size={11} />
+                          )}
+                          <span>
+                            {t(`benchmarks.voiceArena.compat.${compat.reasonKey}`, {
+                              defaultValue: compat.reasonKey,
+                            })}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="py-2 px-2 font-mono text-[10.5px] tabular-nums whitespace-nowrap">
+                        {isRunningRow ? (
+                          <span className="inline-flex items-center gap-1 text-[var(--accent)]">
+                            <Loader2 size={11} className="animate-spin" />
+                            <span>
+                              {t('benchmarks.voiceArena.runningLabel', {
+                                defaultValue: 'Generating...',
+                              })}
+                            </span>
+                          </span>
+                        ) : !r ? (
+                          <span className="text-[var(--fg-dim)]">—</span>
+                        ) : r.status === 'ok' ? (
+                          <span className="text-[var(--c-working)]">
+                            {r.wallMs}ms{r.rtf !== undefined ? ` · RTF ${r.rtf}` : ''}
+                            {typeof r.snrDb === 'number' ? ` · ${Math.round(r.snrDb)}dB` : ''}
+                            {typeof r.acousticScore === 'number'
+                              ? ` · DSP ${r.acousticScore.toFixed(1)}`
+                              : ''}
+                            {typeof r.werPct === 'number' ? ` · WER ${r.werPct}%` : ''}
+                            {typeof r.speakerSimilarityPct === 'number'
+                              ? ` · SIM ${r.speakerSimilarityPct}%`
+                              : ''}
+                          </span>
+                        ) : r.status === 'unavailable' ? (
+                          <span className="text-[var(--fg-dim)]" title={r.message}>
+                            {r.message ||
+                              t('benchmarks.voiceArena.notAvailable', {
+                                defaultValue: 'Unavailable',
+                              })}
+                          </span>
+                        ) : (
+                          <span className="text-[var(--c-errored)]" title={r.message}>
+                            {t('benchmarks.voiceArena.errorLabel', { defaultValue: 'Error' })}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 ps-2 text-end whitespace-nowrap">
+                        {r?.status === 'ok' && r.audioFile ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => void playAudioFile(r.audioFile as string, `row-${row.key}`)}
+                              className="btn-secondary !py-0.5 !px-1.5 text-[10.5px] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              {playingId === `row-${row.key}` ? (
+                                <Square size={10} />
+                              ) : (
+                                <Play size={10} />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPinAKey(row.key)}
+                              className={`px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
+                                pinAKey === row.key
+                                  ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                  : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                              }`}
+                            >
+                              A
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPinBKey(row.key)}
+                              className={`px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
+                                pinBKey === row.key
+                                  ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                  : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                              }`}
+                            >
+                              B
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[var(--fg-dim)] text-[10px]">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filteredModels.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-6 text-center text-[12px] text-[var(--fg-dim)]">
+                      {t('benchmarks.voiceArena.noMatch', {
+                        defaultValue: 'No models match the active filters.',
+                      })}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    );
+  }
+);

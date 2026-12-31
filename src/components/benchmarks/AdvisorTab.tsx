@@ -168,6 +168,7 @@ export interface AdvisorTabProps {
     engineBId?: string
   ) => void;
   onNavigateSettings?: () => void;
+  onOpenVoicesArena?: () => void;
 }
 
 const HYBRID_SHOWCASE_CASES: BenchmarkUseCaseId[] = [
@@ -248,6 +249,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
   onInspectEngine,
   onOpenHeadToHeadDiff,
   onNavigateSettings,
+  onOpenVoicesArena,
 }) => {
   const { t } = useTranslation();
   const [expandedDetailsIds, setExpandedDetailsIds] = useState<Record<string, boolean>>({});
@@ -1551,7 +1553,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
         onTestSingleTranslator={onTestSingleTranslator}
       />
 
-      <PolishTtsCatalogCard />
+      <PolishTtsCatalogCard onOpenVoicesArena={onOpenVoicesArena} />
 
       <DialogueAttributionBenchmarkCard settings={settings} />
 

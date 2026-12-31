@@ -53,7 +53,13 @@ const TARGET_PL_TTS_IDS = [
   'drama-3',
 ] as const;
 
-export const PolishTtsCatalogCard: React.FC = () => {
+export interface PolishTtsCatalogCardProps {
+  onOpenVoicesArena?: () => void;
+}
+
+export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
+  onOpenVoicesArena,
+}) => {
   const { t } = useTranslation();
   const [running, setRunning] = useState(false);
   const [verifyWithWhisper, setVerifyWithWhisper] = useState(false);
@@ -357,6 +363,21 @@ export const PolishTtsCatalogCard: React.FC = () => {
               {t('benchmarks.polishTts.exportJsonBtn', { defaultValue: 'Export JSON' })}
             </span>
           </button>
+          {onOpenVoicesArena && (
+            <button
+              type="button"
+              data-testid="polish-tts-open-arena-btn"
+              onClick={onOpenVoicesArena}
+              className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 cursor-pointer"
+            >
+              <Volume2 size={12} />
+              <span>
+                {t('benchmarks.polishTts.openArenaBtn', {
+                  defaultValue: 'Voices & LoRA Arena',
+                })}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             data-testid="polish-tts-run-benchmark-btn"

@@ -3,6 +3,7 @@ import {
   Award,
   BarChart3,
   Eye,
+  Mic,
   Play,
   Radar,
   RefreshCw,
@@ -17,7 +18,7 @@ import { useTranslation } from '../../i18n';
 import { Switch } from '../../shared-ui';
 import type { SnapshotModalTab } from './SnapshotDiffModal';
 
-export type BenchmarkSubTab = 'advisor' | 'charts' | 'inspector' | 'runner';
+export type BenchmarkSubTab = 'advisor' | 'charts' | 'inspector' | 'runner' | 'voices';
 
 export interface BenchmarkAvailabilitySummary {
   ocrTested: number;
@@ -298,6 +299,26 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
             <span>
               {t('benchmarks.tabRunner', {
                 defaultValue: 'Live Runner & Corpus',
+              })}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubTab === 'voices'}
+            data-testid="benchmark-tab-voices"
+            onClick={() => onSelectSubTab('voices')}
+            className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+              activeSubTab === 'voices'
+                ? 'bg-[var(--accent)] text-white shadow-xs'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+            }`}
+          >
+            <Mic size={14} />
+            <span>
+              {t('benchmarks.tabVoices', {
+                defaultValue: 'Voices & LoRA',
               })}
             </span>
           </button>
