@@ -7,7 +7,7 @@ import {
   evaluateModeCompatibility,
   filterVoiceArenaModels,
   type CatalogModelLite,
-} from './voiceArenaCatalog';
+} from './voiceArenaCatalog.ts';
 
 const MOCK_TRAINING_ENGINES: VoiceTrainingEngineDescriptor[] = [
   {

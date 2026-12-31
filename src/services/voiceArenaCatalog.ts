@@ -1,5 +1,5 @@
 import type { VoiceTrainingEngineDescriptor } from '../types';
-import { classifyModelLicense, type ModelLicenseTier } from '../utils/modelCenter';
+import { classifyModelLicense, type ModelLicenseTier } from '../utils/modelCenter.ts';
 
 export type VoiceArenaMode = 'native' | 'profile' | 'upload' | 'lora';
 

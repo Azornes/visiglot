@@ -3818,7 +3818,21 @@
       "showcaseLoadBtn": "تحميل مجلد العينات",
       "showcaseChangeBtn": "تغيير المجلد",
       "showcaseHint": "اختر مجلدًا يحتوي على manifest.json ومقاطع WAV/MP3 جاهزة لمقارنة الأصوات الأصلية والاستنساخ وLoRA فورًا دون تحميل أي نموذج.",
-      "showcaseLoadedToast": "تم تحميل {{count}} عينة صوتية."
+      "showcaseLoadedToast": "تم تحميل {{count}} عينة صوتية.",
+      "plTierStrong": "PL جيد",
+      "plTierNeedsTraining": "يحتاج تدريب PL",
+      "plTierWeakBase": "قاعدة PL ضعيفة",
+      "plTierEosCollapse": "خطر حلقة EOS",
+      "plTierUntested": "غير مختبر",
+      "plScalingTitle": "جاهزية البولندية وتدرج LoRA",
+      "plScalingHint": "يكتشف تلقائيًا النماذج ذات النطق البولندي الضعيف أو حلقات EOS اعتمادًا على العينات والقياسات الحية.",
+      "plScalingFilterClear": "كل المستويات",
+      "plMeasuredDelta": "PL WER {{from}}% → {{to}}% ({{steps}} خطوة، SIM {{sim}}%)",
+      "plRecLine": "أفضل إعداد PL: LR {{lr}} · {{epochs}} حقب · r={{rank}} · مقياس {{scale}} · {{hours}}h+",
+      "plScalingHelpsHigh": "المزيد من البيانات والتدريب يفيد كثيرًا",
+      "plScalingHelpsModerate": "قوي بالفعل؛ LoRA يحسّن نبرة الصوت",
+      "plScalingHelpsLimited": "تحسن محدود على قاعدة PL",
+      "plScalingHelpsNone": "غير مناسب للبولندية (محلل غير لاتيني)"
     }
   },
   "common": {
@@ -5536,6 +5550,25 @@
     "tritonFallbackBadge": "Triton: بديل PyTorch",
     "sharedRuntimeDirLabel": "البيئة المشتركة",
     "runtimeReadyBadge": "البيئة: جاهزة",
-    "runtimeMissingBadge": "البيئة: غير مثبّتة"
+    "runtimeMissingBadge": "البيئة: غير مثبّتة",
+    "plAdvisorTitle": "توصية LoRA للبولندية (مقاسة)",
+    "plAdvisorApplyBtn": "تطبيق أفضل إعداد PL",
+    "plAdvisorApplied": "تم تطبيق إعداد PL: LR {{lr}}، {{epochs}} حقب، r={{rank}}، مقياس {{scale}}.",
+    "plAdvisorMeta": "موصى به: LR {{lr}} · {{epochs}} حقب · r={{rank}} · مقياس {{scale}} · {{minHours}}–{{recHours}}h بيانات",
+    "plAdvisorDelta": "مقاس: WER {{from}}% → {{to}}% ({{clips}} مقاطع، {{steps}} خطوة، SIM {{sim}}%)",
+    "plScalingHigh": "زيادة البيانات ومدة التدريب تحسّن البولندية بشكل واضح",
+    "plScalingModerate": "البولندية قوية بالفعل — LoRA يطابق نبرة المتحدث أساسًا",
+    "plScalingLimited": "قاعدة غير بولندية — تحسن محدود حتى مع التدريب الأطول",
+    "plScalingNone": "محلل نص غير بولندي — لا يُنصح به للأصوات البولندية",
+    "plWarnEosCollapseRisk": "خطر حلقة EOS! استخدم LR ≤ {{value}} (القيم الأعلى سبّبت حلقة 655 ثانية).",
+    "plWarnUndertrainedPl": "عدد الحقب قليل لتكييف المفردات البولندية — يُنصح بـ ≥ {{value}} حقب.",
+    "plWarnLowRankPl": "رتبة LoRA منخفضة للبولندية — يُنصح بـ r={{value}}.",
+    "plWarnWrongScriptTokenizer": "يستخدم هذا المحرك محللًا غير بولندي ولا يُنصح به للغة البولندية.",
+    "plPitfallQwen3EosLr": "أبقِ LR عند 2e-6 والمقياس قرب 0.30. رفع LR إلى 2e-5 يكسر توقف EOS.",
+    "plPitfallChatterboxVocab": "المفردات الأساسية إنجليزية فقط (704). التوسعة إلى PL (2454) تحتاج ≥10 حقب (140+ خطوة).",
+    "plPitfallCosyvoice3Steps": "الوضع الصفري غير مفهوم (100% WER). عند r=32 تخفض 318 خطوة (0.24 س) خطأ S1 إلى 11.1%، وتوسيع التدريب إلى 1066 خطوة (1.21 س) يخفض S2 الصعب من 150% → 87.5% → 43.8% (CER 26.5%).",
+    "plPitfallVoxcpm1Steps": "يحتاج 100+ خطوة لخفض PL WER من 77.8% إلى 44.4%؛ VoxCPM2 أقوى بكثير للبولندية.",
+    "plPitfallNonLatinJa": "محلل ياباني (modernbert-ja-310m) — استخدمه لليابانية فقط.",
+    "plPitfallEnBaseOnly": "نموذج أساسي يركز على الإنجليزية — استنساخ نبرة ممتاز ونطق بولندي أضعف."
   }
 }

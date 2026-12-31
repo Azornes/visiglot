@@ -3818,7 +3818,21 @@
       "showcaseLoadBtn": "Wczytaj folder próbek",
       "showcaseChangeBtn": "Zmień folder",
       "showcaseHint": "Wybierz folder z manifest.json i gotowymi plikami WAV/MP3, aby od razu odsłuchiwać głosy natywne, klonowanie i wytrenowane LoRy bez ładowania żadnego modelu.",
-      "showcaseLoadedToast": "Wczytano gotowe próbki: {{count}}."
+      "showcaseLoadedToast": "Wczytano gotowe próbki: {{count}}.",
+      "plTierStrong": "PL OK",
+      "plTierNeedsTraining": "Wymaga treningu PL",
+      "plTierWeakBase": "Słaba baza PL",
+      "plTierEosCollapse": "Ryzyko pętli EOS",
+      "plTierUntested": "Nietestowane",
+      "plScalingTitle": "Gotowość PL i skalowanie LoRA",
+      "plScalingHint": "Automatycznie wykrywa modele ze słabą polską wymową lub pętlą EOS na podstawie próbek i pomiarów na żywo.",
+      "plScalingFilterClear": "Wszystkie",
+      "plMeasuredDelta": "WER PL {{from}}% → {{to}}% ({{steps}} kr., SIM {{sim}}%)",
+      "plRecLine": "Najlepszy preset PL: LR {{lr}} · {{epochs}} ep · r={{rank}} · skala {{scale}} · {{hours}}h+",
+      "plScalingHelpsHigh": "Dłuższy trening / więcej danych bardzo pomaga",
+      "plScalingHelpsModerate": "Już świetny; LoRA głównie dopieszcza barwę",
+      "plScalingHelpsLimited": "Ograniczony zysk na bazie PL",
+      "plScalingHelpsNone": "Nieodpowiedni do PL (obcy tokenizer)"
     }
   },
   "common": {
@@ -5536,6 +5550,25 @@
     "tritonFallbackBadge": "Triton: tryb awaryjny PyTorch",
     "sharedRuntimeDirLabel": "Wspólne środowisko",
     "runtimeReadyBadge": "Środowisko: gotowe",
-    "runtimeMissingBadge": "Środowisko: niezainstalowane"
+    "runtimeMissingBadge": "Środowisko: niezainstalowane",
+    "plAdvisorTitle": "Rekomendacja LoRA dla PL (pomiary)",
+    "plAdvisorApplyBtn": "Zastosuj optymalny preset PL",
+    "plAdvisorApplied": "Zastosowano preset PL: LR {{lr}}, {{epochs}} ep, r={{rank}}, skala {{scale}}.",
+    "plAdvisorMeta": "Zalecane: LR {{lr}} · {{epochs}} ep · r={{rank}} · skala {{scale}} · {{minHours}}–{{recHours}}h danych",
+    "plAdvisorDelta": "Zmierzone: WER {{from}}% → {{to}}% ({{clips}} klipów, {{steps}} kr., SIM {{sim}}%)",
+    "plScalingHigh": "Więcej danych / dłuższy trening wyraźnie poprawia polski",
+    "plScalingModerate": "Polski już jest mocny — LoRA głównie dopasowuje barwę głosu",
+    "plScalingLimited": "Baza bez natywnego PL — ograniczona poprawa nawet przy dłuższym treningu",
+    "plScalingNone": "Tokenizer niepolski — nie stosuj do polskich głosów",
+    "plWarnEosCollapseRisk": "Ryzyko pętli EOS / urwanego końca! Ustaw LR ≤ {{value}} (wyższy LR dał pętlę 655s w teście).",
+    "plWarnUndertrainedPl": "Za mało epok na adaptację polskiego słownika — zalecane ≥ {{value}} epok.",
+    "plWarnLowRankPl": "Za niski rank LoRA dla polskiego — zalecane r={{value}}.",
+    "plWarnWrongScriptTokenizer": "Ten silnik ma niepolski tokenizer i nie jest zalecany do języka polskiego.",
+    "plPitfallQwen3EosLr": "Trzymaj LR na 2e-6 i skalę ok. 0.30. Wyższe LR (2e-5) psuje zatrzymywanie EOS.",
+    "plPitfallChatterboxVocab": "Baza zna tylko EN (704 tokeny). Rozszerzenie pod PL (2454) wymaga ≥10 epok (140+ kroków).",
+    "plPitfallCosyvoice3Steps": "Zero-shot PL jest niezrozumiały (100% WER). Przy r=32 już 318 kroków (0.24 h) zbija S1 do 11.1% WER, a 1066 kroków (1.21 h) zbija trudny S2 ze 150% → 87.5% → 43.8% WER (CER 26.5%).",
+    "plPitfallVoxcpm1Steps": "Wymaga 100+ kroków, by zejść z 77.8% do 44.4% WER; VoxCPM2 radzi sobie znacznie lepiej z PL.",
+    "plPitfallNonLatinJa": "Japoński tokenizer (modernbert-ja-310m) — używaj wyłącznie do języka japońskiego.",
+    "plPitfallEnBaseOnly": "Baza skupiona na EN — świetne klonowanie barwy, słabsza polska dykcja."
   }
 }

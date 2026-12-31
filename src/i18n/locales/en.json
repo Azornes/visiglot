@@ -3818,7 +3818,21 @@
       "showcaseLoadBtn": "Load samples folder",
       "showcaseChangeBtn": "Change folder",
       "showcaseHint": "Select a folder with manifest.json and pre-rendered WAV/MP3 clips to compare native voices, cloning, and trained LoRAs instantly without loading any model.",
-      "showcaseLoadedToast": "Loaded {{count}} preview samples."
+      "showcaseLoadedToast": "Loaded {{count}} preview samples.",
+      "plTierStrong": "PL OK",
+      "plTierNeedsTraining": "Needs PL training",
+      "plTierWeakBase": "Weak PL base",
+      "plTierEosCollapse": "EOS loop risk",
+      "plTierUntested": "Untested",
+      "plScalingTitle": "Polish readiness & LoRA scaling",
+      "plScalingHint": "Automatically flags models with weak Polish pronunciation or EOS loops using loaded previews and live runs.",
+      "plScalingFilterClear": "All tiers",
+      "plMeasuredDelta": "PL WER {{from}}% → {{to}}% ({{steps}} steps, SIM {{sim}}%)",
+      "plRecLine": "Best PL preset: LR {{lr}} · {{epochs}} ep · r={{rank}} · scale {{scale}} · {{hours}}h+",
+      "plScalingHelpsHigh": "Longer / more data helps a lot",
+      "plScalingHelpsModerate": "Already strong; LoRA refines timbre",
+      "plScalingHelpsLimited": "Limited gain on PL base",
+      "plScalingHelpsNone": "Not suitable for PL (non-Latin base)"
     }
   },
   "common": {
@@ -5536,6 +5550,25 @@
     "tritonFallbackBadge": "Triton: pure-PyTorch fallback",
     "sharedRuntimeDirLabel": "Shared runtime",
     "runtimeReadyBadge": "Runtime: ready",
-    "runtimeMissingBadge": "Runtime: not installed"
+    "runtimeMissingBadge": "Runtime: not installed",
+    "plAdvisorTitle": "Polish LoRA recommendation (measured)",
+    "plAdvisorApplyBtn": "Apply best PL preset",
+    "plAdvisorApplied": "Applied recommended PL preset: LR {{lr}}, {{epochs}} ep, r={{rank}}, scale {{scale}}.",
+    "plAdvisorMeta": "Recommended: LR {{lr}} · {{epochs}} ep · r={{rank}} · scale {{scale}} · {{minHours}}–{{recHours}}h data",
+    "plAdvisorDelta": "Measured: WER {{from}}% → {{to}}% ({{clips}} clips, {{steps}} steps, SIM {{sim}}%)",
+    "plScalingHigh": "More data / longer training significantly improves Polish",
+    "plScalingModerate": "Polish is already strong — LoRA mainly matches speaker timbre",
+    "plScalingLimited": "Non-PL base — expect limited Polish accuracy even with longer runs",
+    "plScalingNone": "Non-Polish tokenizer — do not use for Polish narration",
+    "plWarnEosCollapseRisk": "Risk of EOS loop / runaway audio! Use LR ≤ {{value}} (higher LR produced 655s loops in testing).",
+    "plWarnUndertrainedPl": "Too few epochs for Polish vocabulary adaptation — recommended ≥ {{value}} epochs.",
+    "plWarnLowRankPl": "LoRA rank too low for Polish adaptation — recommended r={{value}}.",
+    "plWarnWrongScriptTokenizer": "This engine uses a non-Polish tokenizer and is not recommended for Polish voices.",
+    "plPitfallQwen3EosLr": "Keep LR at 2e-6 and scale near 0.30. Raising LR to 2e-5 breaks EOS stopping.",
+    "plPitfallChatterboxVocab": "Base vocab is EN-only (704 tokens). Extending to PL (2454) needs ≥10 epochs (140+ steps).",
+    "plPitfallCosyvoice3Steps": "Zero-shot PL is unintelligible (100% WER). At r=32, 318 steps (0.24 h) hit 11.1% WER on S1, and scaling to 1,066 steps (1.21 h) cuts hard S2 WER from 150% → 87.5% → 43.8% (CER 26.5%).",
+    "plPitfallVoxcpm1Steps": "Needs 100+ steps to cut PL WER from 77.8% down to 44.4%; VoxCPM2 is much stronger for PL.",
+    "plPitfallNonLatinJa": "Japanese tokenizer (modernbert-ja-310m) — use for Japanese voices only.",
+    "plPitfallEnBaseOnly": "English-focused base model — great timbre cloning, weaker Polish pronunciation."
   }
 }

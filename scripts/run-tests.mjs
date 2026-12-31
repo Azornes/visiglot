@@ -119,6 +119,8 @@ const TS_TESTS = [
   'src/services/benchmarkSnapshotDiff.test.ts',
   'src/services/benchmarkHistory.test.ts',
   'src/services/sceneCanvasRenderer.test.ts',
+  'src/services/voiceArenaCatalog.test.ts',
+  'src/services/voicePolishAdvisor.test.ts',
 ];
 
 function runStep(label, args) {

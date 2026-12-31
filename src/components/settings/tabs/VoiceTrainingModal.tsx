@@ -25,6 +25,10 @@ import { api } from '../../../api/tauri';
 import { useAudioDataUrlPreview } from '../../../hooks/useTtsAudioPlayback';
 import { useTranslation } from '../../../i18n';
 import { logger } from '../../../services/logger';
+import {
+  checkTrainingConfigWarnings,
+  getPolishTrainingProfile,
+} from '../../../services/voicePolishAdvisor';
 import { Modal, PathInput, ProgressBar, Switch } from '../../../shared-ui';
 import { ManagedPathInput } from '../../common/ManagedPathInput';
 import type {
@@ -366,6 +370,29 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   const canLaunchEngine = Boolean(
     activeEngine?.status === 'ready' || envStatus?.scriptExists || customScriptPath.trim()
   );
+  const polishProfile = getPolishTrainingProfile(selectedEngineId);
+  const polishParamWarnings = checkTrainingConfigWarnings(selectedEngineId, language, {
+    epochs,
+    learningRate,
+    loraRank: preset === 'expressive' ? 64 : loraRank,
+  });
+
+  const handleApplyPolishPreset = () => {
+    if (!polishProfile) return;
+    const rec = polishProfile.recommended;
+    setEpochs(rec.epochs);
+    setLearningRate(rec.learningRate);
+    setLoraRank(rec.loraRank);
+    setLoraScale(rec.loraScale);
+    setActivateScale(rec.loraScale);
+    if (preset === 'expressive' && rec.loraRank !== 64) {
+      setPreset('balanced');
+    }
+    logger.info(
+      'VoiceTraining',
+      `Applied measured PL preset for ${selectedEngineId}: lr=${rec.learningRate} ep=${rec.epochs} r=${rec.loraRank} scale=${rec.loraScale}`
+    );
+  };
 
   const handleSelectEngine = (engineId: string) => {
     setSelectedEngineId(engineId);
@@ -2086,6 +2113,104 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
               dialogTitle={t('voiceTraining.trainingOutputLabel')}
             />
           </div>
+
+          {polishProfile && (
+            <div
+              data-testid="voice-training-pl-advisor"
+              className="p-2.5 rounded-lg border border-[var(--accent)]/35 bg-[var(--accent)]/6 space-y-1.5 text-[11px]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-semibold text-[var(--fg-heading)]">
+                  {t('voiceTraining.plAdvisorTitle')}
+                </div>
+                <button
+                  type="button"
+                  data-testid="voice-training-apply-pl-preset"
+                  onClick={handleApplyPolishPreset}
+                  className="btn-secondary !py-1 !px-2 text-[10.5px] cursor-pointer"
+                >
+                  {t('voiceTraining.plAdvisorApplyBtn')}
+                </button>
+              </div>
+              <div className="text-[var(--fg)] font-mono text-[10.5px]">
+                {t('voiceTraining.plAdvisorMeta', {
+                  lr: polishProfile.recommended.learningRate,
+                  epochs: polishProfile.recommended.epochs,
+                  rank: polishProfile.recommended.loraRank,
+                  scale: polishProfile.recommended.loraScale,
+                  minHours: polishProfile.recommended.minHours,
+                  recHours: polishProfile.recommended.recommendedHours,
+                })}
+              </div>
+              <div className="text-[var(--c-new)] text-[10.5px]">
+                {t(
+                  polishProfile.scalingHelps === 'high'
+                    ? 'voiceTraining.plScalingHigh'
+                    : polishProfile.scalingHelps === 'moderate'
+                      ? 'voiceTraining.plScalingModerate'
+                      : polishProfile.scalingHelps === 'limited'
+                        ? 'voiceTraining.plScalingLimited'
+                        : 'voiceTraining.plScalingNone'
+                )}
+              </div>
+              {polishProfile.measuredGain && (
+                <div className="text-[var(--fg-dim)] font-mono text-[10px]">
+                  {t('voiceTraining.plAdvisorDelta', {
+                    from: polishProfile.measuredGain.fromWerPct.toFixed(1),
+                    to: polishProfile.measuredGain.toWerPct.toFixed(1),
+                    clips: polishProfile.measuredGain.clips,
+                    steps: polishProfile.measuredGain.steps,
+                    sim: polishProfile.measuredGain.bestSpkSimPct.toFixed(1),
+                  })}
+                </div>
+              )}
+              {polishProfile.pitfallKey && (
+                <div className="text-[var(--c-awaiting_permission)] text-[10.5px]">
+                  {t(
+                    polishProfile.pitfallKey === 'qwen3EosLr'
+                      ? 'voiceTraining.plPitfallQwen3EosLr'
+                      : polishProfile.pitfallKey === 'chatterboxVocab'
+                        ? 'voiceTraining.plPitfallChatterboxVocab'
+                        : polishProfile.pitfallKey === 'cosyvoice3Steps'
+                          ? 'voiceTraining.plPitfallCosyvoice3Steps'
+                          : polishProfile.pitfallKey === 'voxcpm1Steps'
+                            ? 'voiceTraining.plPitfallVoxcpm1Steps'
+                            : polishProfile.pitfallKey === 'nonLatinJa'
+                              ? 'voiceTraining.plPitfallNonLatinJa'
+                              : 'voiceTraining.plPitfallEnBaseOnly'
+                  )}
+                </div>
+              )}
+              {polishParamWarnings.length > 0 && (
+                <div className="space-y-1 pt-1 border-t border-[var(--border)]/50">
+                  {polishParamWarnings.map((w) => (
+                    <div
+                      key={w.code}
+                      className={`text-[10.5px] font-medium ${
+                        w.severity === 'error'
+                          ? 'text-[var(--c-errored)]'
+                          : 'text-[var(--c-awaiting_permission)]'
+                      }`}
+                    >
+                      {w.code === 'eosCollapseRisk'
+                        ? t('voiceTraining.plWarnEosCollapseRisk', {
+                            value: w.suggestedValue ?? '',
+                          })
+                        : w.code === 'undertrainedPl'
+                          ? t('voiceTraining.plWarnUndertrainedPl', {
+                              value: w.suggestedValue ?? '',
+                            })
+                          : w.code === 'lowRankPl'
+                            ? t('voiceTraining.plWarnLowRankPl', {
+                                value: w.suggestedValue ?? '',
+                              })
+                            : t('voiceTraining.plWarnWrongScriptTokenizer')}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <label className="space-y-1">

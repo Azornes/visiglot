@@ -45,6 +45,13 @@ import {
   type VoiceArenaModelEntry,
   type VoiceArenaRunResult,
 } from '../../services/voiceArenaCatalog';
+import {
+  assessModelPolishReadiness,
+  summarizePolishReadiness,
+  type PolishMetricObservation,
+  type PolishReadinessAssessment,
+  type PolishReadinessTier,
+} from '../../services/voicePolishAdvisor';
 import { downloadTextFile, EmptyState, HelpTip, Switch } from '../../shared-ui';
 import type {
   AppSettings,
@@ -156,6 +163,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
     const [polishOnly, setPolishOnly] = useState(false);
     const [runtimeLoraOnly, setRuntimeLoraOnly] = useState(false);
     const [cloneOnly, setCloneOnly] = useState(false);
+    const [polishTierFilter, setPolishTierFilter] = useState<PolishReadinessTier | null>(null);
     const [selectedKeys, setSelectedKeys] = useState<Set<string> | null>(null);
     const [expandNotInstalled, setExpandNotInstalled] = useState<boolean | null>(null);
     const [expandIncompatible, setExpandIncompatible] = useState(false);
@@ -329,6 +337,47 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
       [trainingEngines, catalogModels, installedModels]
     );
 
+    const polishAssessmentsByKey = useMemo(() => {
+      const map = new Map<string, PolishReadinessAssessment>();
+      for (const m of allModels) {
+        const obs: PolishMetricObservation[] = [];
+        const samples = showcaseByModelKey.get(m.key);
+        if (samples) {
+          for (const s of samples) {
+            obs.push({
+              language: s.language,
+              mode: s.mode,
+              werPct: s.werPct,
+              spkSimPct: s.spkSimPct,
+              durationSec: s.durationSec,
+              text: s.text,
+            });
+          }
+        }
+        const live = results[m.key];
+        if (live && live.status === 'ok') {
+          obs.push({
+            language,
+            mode: live.mode,
+            werPct: live.werPct,
+            spkSimPct: live.speakerSimilarityPct,
+            durationSec: live.durationSec,
+            text: promptText,
+          });
+        }
+        map.set(
+          m.key,
+          assessModelPolishReadiness(m.key, obs, { polishNative: m.polishNative })
+        );
+      }
+      return map;
+    }, [allModels, showcaseByModelKey, results, language, promptText]);
+
+    const polishSummary = useMemo(
+      () => summarizePolishReadiness(Array.from(polishAssessmentsByKey.values())),
+      [polishAssessmentsByKey]
+    );
+
     const filteredModels = useMemo(
       () =>
         filterVoiceArenaModels(allModels, {
@@ -339,7 +388,9 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
           runtimeLoraOnly,
           cloneOnly,
           installedOnly: false,
-        }),
+        }).filter((m) =>
+          polishTierFilter ? polishAssessmentsByKey.get(m.key)?.tier === polishTierFilter : true
+        ),
       [
         allModels,
         scopeTab,
@@ -348,6 +399,8 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
         polishOnly,
         runtimeLoraOnly,
         cloneOnly,
+        polishTierFilter,
+        polishAssessmentsByKey,
       ]
     );
 
@@ -971,6 +1024,36 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                       {t('benchmarks.voiceArena.badgeInstalled', { defaultValue: 'Local' })}
                     </span>
                   )}
+                  {(() => {
+                    const plAssess = polishAssessmentsByKey.get(row.key);
+                    if (!plAssess || plAssess.tier === 'untested') return null;
+                    if (plAssess.tier === 'strong') {
+                      return (
+                        <span className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full border border-[var(--c-new)]/40 bg-[var(--c-new)]/10 text-[var(--c-new)]">
+                          {t('benchmarks.voiceArena.plTierStrong')}
+                        </span>
+                      );
+                    }
+                    if (plAssess.tier === 'needs-training') {
+                      return (
+                        <span className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full border border-[var(--c-awaiting_permission)]/45 bg-[var(--c-awaiting_permission)]/10 text-[var(--c-awaiting_permission)]">
+                          {t('benchmarks.voiceArena.plTierNeedsTraining')}
+                        </span>
+                      );
+                    }
+                    if (plAssess.tier === 'eos-collapse') {
+                      return (
+                        <span className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full border border-[var(--c-errored)]/50 bg-[var(--c-errored)]/12 text-[var(--c-errored)]">
+                          {t('benchmarks.voiceArena.plTierEosCollapse')}
+                        </span>
+                      );
+                    }
+                    return (
+                      <span className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full border border-[var(--c-errored)]/40 bg-[var(--c-errored)]/10 text-[var(--c-errored)]">
+                        {t('benchmarks.voiceArena.plTierWeakBase')}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <div className="text-[10.5px] text-[var(--fg-dim)] flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                   <span>{capabilitySummary}</span>
@@ -1025,30 +1108,77 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
           {/* Instant pre-generated showcase speaker pills when loaded for this model */}
           {(() => {
             const rowSamples = showcaseByModelKey.get(row.key);
-            if (!rowSamples || rowSamples.length === 0) return null;
+            const plAssess = polishAssessmentsByKey.get(row.key);
+            const plProfile = plAssess?.profile ?? null;
+            const showAdvice =
+              plProfile &&
+              (plAssess?.tier === 'needs-training' ||
+                plAssess?.tier === 'weak-base' ||
+                plAssess?.tier === 'eos-collapse' ||
+                Boolean(rowSamples?.length));
+            if ((!rowSamples || rowSamples.length === 0) && !showAdvice) return null;
             return (
-              <div className="mt-2 pt-1.5 border-t border-[var(--border)]/45 flex flex-wrap items-center gap-1.5">
-                {rowSamples.map((sample) => {
-                  const id = `showcase-${sample.id}`;
-                  const isPlayingThis = playingId === id;
-                  return (
-                    <button
-                      key={sample.id}
-                      type="button"
-                      data-testid={`voice-arena-showcase-play-${sample.id}`}
-                      onClick={() => void handlePlayShowcaseSample(sample)}
-                      title={sample.text || sample.note || sample.label}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer transition-colors ${
-                        isPlayingThis
-                          ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                          : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] hover:border-[var(--accent)]/60'
-                      }`}
-                    >
-                      {isPlayingThis ? <Square size={9} /> : <Volume2 size={10} />}
-                      <span>{sample.label}</span>
-                    </button>
-                  );
-                })}
+              <div className="mt-2 pt-1.5 border-t border-[var(--border)]/45 space-y-1">
+                {rowSamples && rowSamples.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {rowSamples.map((sample) => {
+                      const id = `showcase-${sample.id}`;
+                      const isPlayingThis = playingId === id;
+                      return (
+                        <button
+                          key={sample.id}
+                          type="button"
+                          data-testid={`voice-arena-showcase-play-${sample.id}`}
+                          onClick={() => void handlePlayShowcaseSample(sample)}
+                          title={sample.text || sample.note || sample.label}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer transition-colors ${
+                            isPlayingThis
+                              ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                              : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] hover:border-[var(--accent)]/60'
+                          }`}
+                        >
+                          {isPlayingThis ? <Square size={9} /> : <Volume2 size={10} />}
+                          <span>{sample.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {showAdvice && plProfile && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[var(--fg-dim)]">
+                    {plProfile.measuredGain && (
+                      <span className="font-mono text-[var(--fg)]">
+                        {t('benchmarks.voiceArena.plMeasuredDelta', {
+                          from: plProfile.measuredGain.fromWerPct.toFixed(1),
+                          to: plProfile.measuredGain.toWerPct.toFixed(1),
+                          steps: plProfile.measuredGain.steps,
+                          sim: plProfile.measuredGain.bestSpkSimPct.toFixed(1),
+                        })}
+                      </span>
+                    )}
+                    <span className="text-[var(--c-new)]">
+                      {t(
+                        plProfile.scalingHelps === 'high'
+                          ? 'benchmarks.voiceArena.plScalingHelpsHigh'
+                          : plProfile.scalingHelps === 'moderate'
+                            ? 'benchmarks.voiceArena.plScalingHelpsModerate'
+                            : plProfile.scalingHelps === 'limited'
+                              ? 'benchmarks.voiceArena.plScalingHelpsLimited'
+                              : 'benchmarks.voiceArena.plScalingHelpsNone'
+                      )}
+                    </span>
+                    <span aria-hidden="true" className="opacity-35">·</span>
+                    <span className="font-mono">
+                      {t('benchmarks.voiceArena.plRecLine', {
+                        lr: plProfile.recommended.learningRate,
+                        epochs: plProfile.recommended.epochs,
+                        rank: plProfile.recommended.loraRank,
+                        scale: plProfile.recommended.loraScale,
+                        hours: plProfile.recommended.recommendedHours,
+                      })}
+                    </span>
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -1934,6 +2064,77 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                       {chip.label}
                     </button>
                   ))}
+                </div>
+              )}
+
+              {/* Automatic Polish readiness & scaling tier strip */}
+              {(language.toLowerCase().startsWith('pl') || showcaseManifest) && (
+                <div
+                  data-testid="voice-arena-polish-summary"
+                  className="pt-1.5 border-t border-[var(--border)]/45 flex flex-wrap items-center justify-between gap-2 text-[10px]"
+                >
+                  <span
+                    className="font-semibold text-[var(--fg-dim)]"
+                    title={t('benchmarks.voiceArena.plScalingHint')}
+                  >
+                    {t('benchmarks.voiceArena.plScalingTitle')}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {(
+                      [
+                        {
+                          tier: 'strong' as const,
+                          count: polishSummary.strong,
+                          label: t('benchmarks.voiceArena.plTierStrong'),
+                          tone: 'border-[var(--c-new)]/45 text-[var(--c-new)] bg-[var(--c-new)]/10',
+                        },
+                        {
+                          tier: 'needs-training' as const,
+                          count: polishSummary.needsTraining,
+                          label: t('benchmarks.voiceArena.plTierNeedsTraining'),
+                          tone: 'border-[var(--c-awaiting_permission)]/45 text-[var(--c-awaiting_permission)] bg-[var(--c-awaiting_permission)]/10',
+                        },
+                        {
+                          tier: 'weak-base' as const,
+                          count: polishSummary.weakBase,
+                          label: t('benchmarks.voiceArena.plTierWeakBase'),
+                          tone: 'border-[var(--c-errored)]/45 text-[var(--c-errored)] bg-[var(--c-errored)]/10',
+                        },
+                        {
+                          tier: 'eos-collapse' as const,
+                          count: polishSummary.eosCollapse,
+                          label: t('benchmarks.voiceArena.plTierEosCollapse'),
+                          tone: 'border-[var(--c-errored)]/60 text-[var(--c-errored)] bg-[var(--c-errored)]/15',
+                        },
+                      ] as const
+                    )
+                      .filter((item) => item.count > 0 || polishTierFilter === item.tier)
+                      .map((item) => {
+                        const active = polishTierFilter === item.tier;
+                        return (
+                          <button
+                            key={item.tier}
+                            type="button"
+                            data-testid={`voice-arena-pl-tier-${item.tier}`}
+                            onClick={() => setPolishTierFilter(active ? null : item.tier)}
+                            className={`px-2 py-0.5 rounded-full border font-semibold cursor-pointer transition-opacity ${item.tone} ${
+                              active ? 'ring-1 ring-[var(--accent)]' : 'opacity-85 hover:opacity-100'
+                            }`}
+                          >
+                            {item.label} ({item.count})
+                          </button>
+                        );
+                      })}
+                    {polishTierFilter && (
+                      <button
+                        type="button"
+                        onClick={() => setPolishTierFilter(null)}
+                        className="px-1.5 py-0.5 text-[var(--fg-dim)] hover:text-[var(--fg)] underline cursor-pointer"
+                      >
+                        {t('benchmarks.voiceArena.plScalingFilterClear')}
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
