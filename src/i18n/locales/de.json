@@ -3880,7 +3880,20 @@
       "sortSteps": "Trainingsschritte",
       "sortRtf": "Tempo (RTF)",
       "sortDirAsc": "Aufsteigend",
-      "sortDirDesc": "Absteigend"
+      "sortDirDesc": "Absteigend",
+      "showcaseLayoutLabel": "Ansicht:",
+      "showcaseLayoutTable": "Tabelle",
+      "showcaseLayoutMatrix": "Matrix",
+      "showcaseLayoutCards": "Karten",
+      "showcaseColSample": "Probe / Stufe",
+      "showcaseColModel": "Modell",
+      "showcaseColVoice": "Stimme",
+      "showcaseColLang": "Spr.",
+      "showcaseColSentence": "Satz",
+      "showcaseColDuration": "Dauer",
+      "showcaseColDataset": "Daten / Schr.",
+      "showcaseColParams": "Parameter",
+      "showcaseColDelta": "Δ WER"
     }
   },
   "common": {

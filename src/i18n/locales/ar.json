@@ -3880,7 +3880,20 @@
       "sortSteps": "خطوات التدريب",
       "sortRtf": "السرعة (RTF)",
       "sortDirAsc": "تصاعدي",
-      "sortDirDesc": "تنازلي"
+      "sortDirDesc": "تنازلي",
+      "showcaseLayoutLabel": "العرض:",
+      "showcaseLayoutTable": "جدول",
+      "showcaseLayoutMatrix": "مصفوفة",
+      "showcaseLayoutCards": "بطاقات",
+      "showcaseColSample": "العينة / المرحلة",
+      "showcaseColModel": "النموذج",
+      "showcaseColVoice": "الصوت",
+      "showcaseColLang": "اللغة",
+      "showcaseColSentence": "الجملة",
+      "showcaseColDuration": "المدة",
+      "showcaseColDataset": "البيانات / الخطوات",
+      "showcaseColParams": "المعاملات",
+      "showcaseColDelta": "Δ WER"
     }
   },
   "common": {

@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { VoiceShowcaseSample } from '../types/index.ts';
 import {
   buildNestedShowcaseSections,
+  buildShowcaseMatrix,
   defaultSortDirForKey,
   filterShowcaseSamples,
   formatCompactLearningRate,
@@ -11,6 +12,7 @@ import {
   formatShortTimestamp,
   formatTrainDuration,
   getAvailableShowcaseLanguages,
+  getAvailableShowcaseSentences,
   getAvailableShowcaseStages,
   getAvailableShowcaseVoices,
   groupShowcaseSamples,
@@ -277,4 +279,63 @@ test('sorts showcase groups by size, date, WER, and SPK_SIM with nulls last', ()
     bySpkDesc.map((g) => g.key),
     ['zonos3-mini', 'drama-3', 'irodori-tts-v5']
   );
+});
+
+test('builds Model x Stage matrix with WER delta and sentence filter', () => {
+  const rows: VoiceShowcaseSample[] = [
+    {
+      id: 'cv3-zs',
+      modelKey: 'cosyvoice3',
+      mode: 'clone',
+      stage: 'zero-shot',
+      label: 'Klon PL',
+      audioPath: '/a/zs.wav',
+      text: 'Wieczorem...',
+      language: 'pl',
+      sentenceId: 'pl-s1',
+      sentenceLabel: 'PL S1 · proste',
+      werPct: 100.0,
+    },
+    {
+      id: 'cv3-full',
+      modelKey: 'cosyvoice3',
+      mode: 'lora',
+      stage: 'full',
+      label: 'LoRA 1.21h',
+      audioPath: '/a/full.wav',
+      text: 'Wieczorem...',
+      language: 'pl',
+      sentenceId: 'pl-s1',
+      sentenceLabel: 'PL S1 · proste',
+      werPct: 11.1,
+    },
+    {
+      id: 'cv3-en',
+      modelKey: 'cosyvoice3',
+      mode: 'clone',
+      stage: 'zero-shot',
+      label: 'Klon EN',
+      audioPath: '/a/en.wav',
+      text: 'In the evening...',
+      language: 'en',
+      sentenceId: 'en-s1',
+      sentenceLabel: 'EN · proste',
+      werPct: 0.0,
+    },
+  ];
+
+  assert.deepEqual(
+    getAvailableShowcaseSentences(rows).map((s) => s.key),
+    ['pl-s1', 'en-s1']
+  );
+
+  const matrix = buildShowcaseMatrix(rows, 'wer', 'asc', {
+    getModelLabel: (k) => (k === 'cosyvoice3' ? 'CosyVoice 3' : k),
+    sentenceFilter: 'pl-s1',
+  });
+  assert.deepEqual(matrix.stages, ['zero-shot', 'full']);
+  assert.equal(matrix.rows.length, 1);
+  assert.equal(matrix.rows[0].modelLabel, 'CosyVoice 3');
+  assert.equal(matrix.rows[0].werDeltaPp, -88.9);
+  assert.equal(matrix.rows[0].cells.full.length, 1);
 });

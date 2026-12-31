@@ -3880,7 +3880,20 @@
       "sortSteps": "Training steps",
       "sortRtf": "Speed (RTF)",
       "sortDirAsc": "Ascending",
-      "sortDirDesc": "Descending"
+      "sortDirDesc": "Descending",
+      "showcaseLayoutLabel": "View:",
+      "showcaseLayoutTable": "Table",
+      "showcaseLayoutMatrix": "Matrix",
+      "showcaseLayoutCards": "Cards",
+      "showcaseColSample": "Sample / stage",
+      "showcaseColModel": "Model",
+      "showcaseColVoice": "Voice",
+      "showcaseColLang": "Lang",
+      "showcaseColSentence": "Sentence",
+      "showcaseColDuration": "Dur.",
+      "showcaseColDataset": "Data / steps",
+      "showcaseColParams": "Params",
+      "showcaseColDelta": "WER Δ"
     }
   },
   "common": {

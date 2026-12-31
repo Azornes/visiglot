@@ -58,11 +58,7 @@ import {
   buildNestedShowcaseSections,
   defaultSortDirForKey,
   filterShowcaseSamples,
-  formatCompactLearningRate,
   formatDatasetSummary,
-  formatSampleRateKhz,
-  formatShortTimestamp,
-  formatTrainDuration,
   getAvailableShowcaseLanguages,
   getAvailableShowcaseStages,
   getAvailableShowcaseVoices,
@@ -79,7 +75,9 @@ import {
   type ShowcaseSortDir,
   type ShowcaseSortKey,
   type ShowcaseStage,
+  type ShowcaseViewLayout,
 } from '../../services/voiceShowcaseGrouping';
+import { VoiceShowcaseViews } from './VoiceShowcaseViews';
 import { downloadTextFile, EmptyState, HelpTip, Switch } from '../../shared-ui';
 import type {
   AppSettings,
@@ -235,6 +233,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
     const [runnerSortDir, setRunnerSortDir] = useState<ShowcaseSortDir>('asc');
     const [showcaseSortBy, setShowcaseSortBy] = useState<ShowcaseSortKey>('default');
     const [showcaseSortDir, setShowcaseSortDir] = useState<ShowcaseSortDir>('asc');
+    const [showcaseLayout, setShowcaseLayout] = useState<ShowcaseViewLayout>('table');
 
     // Runner state
     const [running, setRunning] = useState(false);
@@ -393,30 +392,40 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
       [showcaseManifest, showcaseStageFilter, showcaseLanguageFilter, showcaseVoiceFilter]
     );
 
-    const showcaseNestedGroups = useMemo(() => {
+    const { modelLabelMap, modelMetaMap } = useMemo(() => {
       const builtModels = buildVoiceArenaModels(trainingEngines, catalogModels, installedModels);
-      const modelLabelMap = new Map<string, string>();
-      const modelMetaMap = new Map<string, ShowcaseModelMeta>();
+      const labels = new Map<string, string>();
+      const metas = new Map<string, ShowcaseModelMeta>();
       for (const m of builtModels) {
-        modelLabelMap.set(m.key, m.label);
-        modelMetaMap.set(m.key, { diskGb: m.diskGb, vramGb: m.vramGb });
+        labels.set(m.key, m.label);
+        metas.set(m.key, { diskGb: m.diskGb, vramGb: m.vramGb });
       }
+      return { modelLabelMap: labels, modelMetaMap: metas };
+    }, [trainingEngines, catalogModels, installedModels]);
+
+    const getShowcaseModelLabel = useCallback(
+      (k: string) => modelLabelMap.get(k) ?? k,
+      [modelLabelMap]
+    );
+    const getShowcaseModelMeta = useCallback(
+      (k: string) => modelMetaMap.get(k),
+      [modelMetaMap]
+    );
+
+    const showcaseNestedGroups = useMemo(() => {
       const nested = buildNestedShowcaseSections(filteredShowcaseSamples, showcaseGroupBy, {
-        getModelLabel: (k) => modelLabelMap.get(k) ?? k,
+        getModelLabel: getShowcaseModelLabel,
         fallbackNativeVoice: t('benchmarks.voiceArena.showcaseVoiceNativeFallback'),
         fallbackClonedVoice: t('benchmarks.voiceArena.showcaseVoiceClonedFallback'),
       });
-      return sortNestedShowcaseGroups(nested, showcaseSortBy, showcaseSortDir, (k) =>
-        modelMetaMap.get(k)
-      );
+      return sortNestedShowcaseGroups(nested, showcaseSortBy, showcaseSortDir, getShowcaseModelMeta);
     }, [
       filteredShowcaseSamples,
       showcaseGroupBy,
       showcaseSortBy,
       showcaseSortDir,
-      trainingEngines,
-      catalogModels,
-      installedModels,
+      getShowcaseModelLabel,
+      getShowcaseModelMeta,
       t,
     ]);
 
@@ -1713,6 +1722,38 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
               )}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
+              {showcaseManifest && showcaseManifest.samples.length > 0 && (
+                <div
+                  className="inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]"
+                  role="group"
+                  aria-label={t('benchmarks.voiceArena.showcaseLayoutLabel')}
+                >
+                  {(['table', 'matrix', 'cards'] as const).map((lv) => {
+                    const active = showcaseLayout === lv;
+                    const lk =
+                      lv === 'table'
+                        ? 'benchmarks.voiceArena.showcaseLayoutTable'
+                        : lv === 'matrix'
+                          ? 'benchmarks.voiceArena.showcaseLayoutMatrix'
+                          : 'benchmarks.voiceArena.showcaseLayoutCards';
+                    return (
+                      <button
+                        key={lv}
+                        type="button"
+                        data-testid={`voice-arena-showcase-layout-${lv}`}
+                        onClick={() => setShowcaseLayout(lv)}
+                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-[var(--accent)] text-white'
+                            : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                        }`}
+                      >
+                        {t(lk)}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <button
                 type="button"
                 data-testid="voice-arena-showcase-pick-btn"
@@ -1962,200 +2003,25 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   {t('benchmarks.voiceArena.showcaseNoFilteredMatches')}
                 </p>
               ) : (
-                <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-3 items-start">
-                  {showcaseNestedGroups.map((group) => (
-                    <div
-                      key={group.key}
-                      data-testid={`voice-arena-showcase-group-card-${group.key}`}
-                      className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/45 p-2.5 space-y-2"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[var(--border)]/60">
-                        <span className="text-[12px] font-semibold text-[var(--fg-heading)] truncate">
-                          {group.label}
-                        </span>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[9.5px] font-mono text-[var(--fg-dim)] tabular-nums shrink-0">
-                          {showcaseGroupBy === 'model' && group.stats.diskGb !== null && (
-                            <span>{group.stats.diskGb.toFixed(1)} GB</span>
-                          )}
-                          {showcaseGroupBy === 'model' && group.stats.vramGb !== null && (
-                            <span>{group.stats.vramGb}G VRAM</span>
-                          )}
-                          {group.stats.latestDateMs !== null && (
-                            <span>{formatShortTimestamp(group.stats.latestDateMs)}</span>
-                          )}
-                          <span className="px-1 py-0 rounded bg-[var(--control-bg)] text-[var(--fg)]">
-                            {group.sampleCount}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        {group.subgroups.map((sub) => (
-                          <div
-                            key={`${group.key}-${sub.key}`}
-                            className="rounded-md border border-[var(--border)]/55 bg-[var(--panel)]/45 p-2 space-y-1.5"
-                          >
-                            {/* Subgroup Header: Voice name + Language */}
-                            <div className="flex flex-wrap items-center justify-between gap-1.5">
-                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                                {showcaseGroupBy !== 'voice' && (
-                                  <span className="text-[10.5px] font-semibold text-[var(--fg-heading)] truncate">
-                                    {sub.voiceLabel}
-                                  </span>
-                                )}
-                                {showcaseGroupBy !== 'language' && (
-                                  <span className="px-1.5 py-0 rounded border border-[var(--border-strong)] bg-[var(--control-bg)] font-mono text-[9px] font-semibold text-[var(--fg)]">
-                                    {sub.language}
-                                  </span>
-                                )}
-                              </div>
-                              <span className="text-[9px] font-mono text-[var(--fg-dim)] tabular-nums">
-                                {sub.sampleCount}
-                              </span>
-                            </div>
-
-                            {/* Level 3: LoRA / Track buckets */}
-                            <div className="space-y-1.5 ps-2 border-s-2 border-[var(--border)]/70">
-                              {sub.buckets.map((bucket) => (
-                                <div key={`${sub.key}-${bucket.track}`} className="space-y-1">
-                                  <div
-                                    className={`text-[9.5px] font-semibold uppercase tracking-wide ${showcaseTrackTextClass(bucket.track)}`}
-                                  >
-                                    {showcaseTrackLabel(bucket.track)}
-                                  </div>
-                                  <div className="space-y-1">
-                                    {bucket.samples.map((sample) => {
-                                      const id = `showcase-${sample.id}`;
-                                      const isPlayingThis = playingId === id;
-                                      const modelLabel =
-                                        allModels.find((m) => m.key === sample.modelKey)?.label ??
-                                        sample.modelKey;
-                                      const datasetSummary = formatDatasetSummary(sample);
-                                      const metaItems: string[] = [];
-                                      if (typeof sample.durationSec === 'number') {
-                                        metaItems.push(`${sample.durationSec.toFixed(2)}s`);
-                                      }
-                                      if (typeof sample.sampleRate === 'number') {
-                                        metaItems.push(formatSampleRateKhz(sample.sampleRate));
-                                      }
-                                      if (datasetSummary) {
-                                        metaItems.push(datasetSummary);
-                                      }
-                                      if (typeof sample.trainSteps === 'number') {
-                                        metaItems.push(
-                                          t('benchmarks.voiceArena.showcaseStepsShort', {
-                                            steps: sample.trainSteps,
-                                          })
-                                        );
-                                      }
-                                      if (typeof sample.epochs === 'number') {
-                                        metaItems.push(
-                                          t('benchmarks.voiceArena.showcaseEpochsShort', {
-                                            epochs: sample.epochs,
-                                          })
-                                        );
-                                      }
-                                      if (typeof sample.trainSec === 'number') {
-                                        metaItems.push(
-                                          t('benchmarks.voiceArena.showcaseTrainTimeShort', {
-                                            time: formatTrainDuration(sample.trainSec),
-                                          })
-                                        );
-                                      }
-                                      if (typeof sample.loraRank === 'number') {
-                                        metaItems.push(`r=${sample.loraRank}`);
-                                      }
-                                      if (typeof sample.learningRate === 'number') {
-                                        metaItems.push(
-                                          `lr ${formatCompactLearningRate(sample.learningRate)}`
-                                        );
-                                      }
-                                      if (typeof sample.loraScale === 'number') {
-                                        metaItems.push(`×${sample.loraScale}`);
-                                      }
-
-                                      return (
-                                        <button
-                                          key={sample.id}
-                                          type="button"
-                                          onClick={() => void handlePlayShowcaseSample(sample)}
-                                          title={sample.note || sample.text || sample.label}
-                                          className={`w-full text-start rounded-md border px-2 py-1.5 cursor-pointer transition-colors ${
-                                            isPlayingThis
-                                              ? 'border-[var(--accent)] bg-[var(--accent)]/12'
-                                              : 'border-[var(--border)]/65 bg-[var(--panel)]/85 hover:border-[var(--accent)]/55'
-                                          }`}
-                                        >
-                                          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-                                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                                              <span
-                                                className={`inline-flex items-center justify-center w-4 h-4 rounded-full shrink-0 ${
-                                                  isPlayingThis
-                                                    ? 'bg-[var(--accent)] text-white'
-                                                    : 'bg-[var(--control-bg)] text-[var(--fg)]'
-                                                }`}
-                                              >
-                                                {isPlayingThis ? (
-                                                  <Square size={8} />
-                                                ) : (
-                                                  <Play size={8} />
-                                                )}
-                                              </span>
-                                              <span className="text-[11px] font-medium text-[var(--fg-heading)]">
-                                                {showcaseGroupBy === 'model'
-                                                  ? sample.label
-                                                  : `${modelLabel} · ${sample.label}`}
-                                              </span>
-                                              {showcaseGroupBy !== 'sentence' &&
-                                                sample.sentenceLabel && (
-                                                  <span className="text-[9.5px] text-[var(--fg-dim)]">
-                                                    {sample.sentenceLabel}
-                                                  </span>
-                                                )}
-                                            </div>
-
-                                            <div className="flex items-center gap-2 font-mono text-[9.5px] tabular-nums shrink-0">
-                                              {typeof sample.werPct === 'number' && (
-                                                <span className={showcaseWerToneClass(sample.werPct)}>
-                                                  WER {sample.werPct.toFixed(1)}%
-                                                </span>
-                                              )}
-                                              {typeof sample.cerPct === 'number' && (
-                                                <span className="text-[var(--fg-dim)]">
-                                                  CER {sample.cerPct.toFixed(1)}%
-                                                </span>
-                                              )}
-                                              {typeof sample.spkSimPct === 'number' && (
-                                                <span className="text-[var(--fg)]">
-                                                  SIM {sample.spkSimPct.toFixed(1)}%
-                                                </span>
-                                              )}
-                                            </div>
-                                          </div>
-
-                                          {metaItems.length > 0 && (
-                                            <div className="mt-0.5 ps-5.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 font-mono text-[9.5px] text-[var(--fg-dim)] tabular-nums">
-                                              {metaItems.map((m, idx) => (
-                                                <React.Fragment key={`${sample.id}-m-${idx}`}>
-                                                  {idx > 0 && <span className="opacity-40">·</span>}
-                                                  <span>{m}</span>
-                                                </React.Fragment>
-                                              ))}
-                                            </div>
-                                          )}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <VoiceShowcaseViews
+                  layout={showcaseLayout}
+                  groups={showcaseNestedGroups}
+                  filteredSamples={filteredShowcaseSamples}
+                  showcaseGroupBy={showcaseGroupBy}
+                  sortBy={showcaseSortBy}
+                  sortDir={showcaseSortDir}
+                  playingId={playingId}
+                  getModelLabel={getShowcaseModelLabel}
+                  getModelMeta={getShowcaseModelMeta}
+                  onPlaySample={(sample) => void handlePlayShowcaseSample(sample)}
+                  stageLabel={showcaseStageLabel}
+                  trackLabel={showcaseTrackLabel}
+                  stageBadgeClass={showcaseStageBadgeClass}
+                  trackTextClass={showcaseTrackTextClass}
+                  werToneClass={showcaseWerToneClass}
+                  fallbackNativeVoice={t('benchmarks.voiceArena.showcaseVoiceNativeFallback')}
+                  fallbackClonedVoice={t('benchmarks.voiceArena.showcaseVoiceClonedFallback')}
+                />
               )}
 
               {activeShowcaseSample && (

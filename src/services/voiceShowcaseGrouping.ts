@@ -7,6 +7,21 @@ import type { VoiceShowcaseSample } from '../types/index.ts';
 
 export type ShowcaseGroupBy = 'model' | 'voice' | 'language' | 'sentence';
 
+export type ShowcaseViewLayout = 'table' | 'matrix' | 'cards';
+
+export interface ShowcaseMatrixRow {
+  modelKey: string;
+  modelLabel: string;
+  diskGb: number | null;
+  vramGb: number | null;
+  latestDateMs: number | null;
+  bestWerPct: number | null;
+  bestCerPct: number | null;
+  bestSpkSimPct: number | null;
+  werDeltaPp: number | null;
+  cells: Record<ShowcaseStage, VoiceShowcaseSample[]>;
+}
+
 export type ShowcaseSortKey =
   | 'default'
   | 'name'
@@ -635,4 +650,148 @@ export function formatShortTimestamp(ms: number): string {
   const hh = String(d.getHours()).padStart(2, '0');
   const min = String(d.getMinutes()).padStart(2, '0');
   return `${dd}.${mm} ${hh}:${min}`;
+}
+
+/**
+ * Builds a Model × Stage comparison matrix so users can compare native, zero-shot,
+ * smoke, pilot, and full LoRA side-by-side in a single scannable grid.
+ */
+export function buildShowcaseMatrix(
+  samples: readonly VoiceShowcaseSample[],
+  sortBy: ShowcaseSortKey,
+  sortDir: ShowcaseSortDir,
+  opts: {
+    getModelLabel?: (modelKey: string) => string;
+    getModelMeta?: (modelKey: string) => ShowcaseModelMeta | undefined;
+    sentenceFilter?: string | null;
+  } = {}
+): { stages: ShowcaseStage[]; rows: ShowcaseMatrixRow[] } {
+  const getModelLabel = opts.getModelLabel ?? ((k) => k);
+  const scoped = opts.sentenceFilter
+    ? samples.filter((s) => resolveShowcaseSentenceKey(s) === opts.sentenceFilter)
+    : samples;
+
+  const stages = getAvailableShowcaseStages(scoped);
+  const byModel = new Map<string, VoiceShowcaseSample[]>();
+  for (const s of scoped) {
+    const list = byModel.get(s.modelKey) ?? [];
+    list.push(s);
+    byModel.set(s.modelKey, list);
+  }
+
+  const rows: ShowcaseMatrixRow[] = [];
+  for (const [modelKey, list] of byModel.entries()) {
+    const cells: Record<ShowcaseStage, VoiceShowcaseSample[]> = {
+      native: [],
+      'zero-shot': [],
+      smoke: [],
+      pilot: [],
+      full: [],
+    };
+    for (const s of list) {
+      cells[resolveShowcaseStage(s)].push(s);
+    }
+    for (const st of SHOWCASE_STAGE_ORDER) {
+      cells[st] = sortShowcaseSamples(cells[st]);
+    }
+    const wers = list
+      .map((s) => s.werPct)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    const cers = list
+      .map((s) => s.cerPct)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    const spks = list
+      .map((s) => s.spkSimPct)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    const dates = list
+      .map((s) => parseSampleTimestampMs(s))
+      .filter((v): v is number => v !== null);
+    const meta = opts.getModelMeta?.(modelKey);
+
+    // Baseline = best zero-shot WER (fallback: native WER); trained = best LoRA WER
+    const baselineSamples = cells['zero-shot'].length > 0 ? cells['zero-shot'] : cells.native;
+    const baseWers = baselineSamples
+      .map((s) => s.werPct)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    const trainedWers = [...cells.smoke, ...cells.pilot, ...cells.full]
+      .map((s) => s.werPct)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    const werDeltaPp =
+      baseWers.length > 0 && trainedWers.length > 0
+        ? Math.min(...trainedWers) - Math.min(...baseWers)
+        : null;
+
+    rows.push({
+      modelKey,
+      modelLabel: getModelLabel(modelKey),
+      diskGb: typeof meta?.diskGb === 'number' && Number.isFinite(meta.diskGb) ? meta.diskGb : null,
+      vramGb: typeof meta?.vramGb === 'number' && Number.isFinite(meta.vramGb) ? meta.vramGb : null,
+      latestDateMs: dates.length > 0 ? Math.max(...dates) : null,
+      bestWerPct: wers.length > 0 ? Math.min(...wers) : null,
+      bestCerPct: cers.length > 0 ? Math.min(...cers) : null,
+      bestSpkSimPct: spks.length > 0 ? Math.max(...spks) : null,
+      werDeltaPp,
+      cells,
+    });
+  }
+
+  if (sortBy !== 'default') {
+    rows.sort((a, b) => {
+      let cmp = 0;
+      switch (sortBy) {
+        case 'name':
+          cmp =
+            sortDir === 'asc'
+              ? a.modelLabel.localeCompare(b.modelLabel)
+              : b.modelLabel.localeCompare(a.modelLabel);
+          break;
+        case 'wer':
+          cmp = compareNullableNum(a.bestWerPct, b.bestWerPct, sortDir);
+          break;
+        case 'cer':
+          cmp = compareNullableNum(a.bestCerPct, b.bestCerPct, sortDir);
+          break;
+        case 'spk':
+          cmp = compareNullableNum(a.bestSpkSimPct, b.bestSpkSimPct, sortDir);
+          break;
+        case 'model-size':
+          cmp = compareNullableNum(a.diskGb ?? a.vramGb, b.diskGb ?? b.vramGb, sortDir);
+          break;
+        case 'vram':
+          cmp = compareNullableNum(a.vramGb, b.vramGb, sortDir);
+          break;
+        case 'date':
+          cmp = compareNullableNum(a.latestDateMs, b.latestDateMs, sortDir);
+          break;
+        default:
+          cmp = 0;
+      }
+      return cmp !== 0 ? cmp : a.modelLabel.localeCompare(b.modelLabel);
+    });
+  }
+
+  return { stages, rows };
+}
+
+export function getAvailableShowcaseSentences(
+  samples: readonly VoiceShowcaseSample[]
+): Array<{ key: string; label: string }> {
+  const map = new Map<string, string>();
+  for (const s of samples) {
+    const key = resolveShowcaseSentenceKey(s);
+    if (!map.has(key)) {
+      map.set(key, resolveShowcaseSentenceLabel(s));
+    }
+  }
+  const order = ['pl-s1', 'pl-s2', 'en-s1', 'ja-s1'];
+  return Array.from(map.entries())
+    .map(([key, label]) => ({ key, label }))
+    .sort((a, b) => {
+      const ia = order.indexOf(a.key);
+      const ib = order.indexOf(b.key);
+      if (ia !== -1 || ib !== -1) {
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      }
+      return a.label.localeCompare(b.label);
+    });
 }

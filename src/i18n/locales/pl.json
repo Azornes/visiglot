@@ -3880,7 +3880,20 @@
       "sortSteps": "Kroki treningu",
       "sortRtf": "Szybkość (RTF)",
       "sortDirAsc": "Rosnąco",
-      "sortDirDesc": "Malejąco"
+      "sortDirDesc": "Malejąco",
+      "showcaseLayoutLabel": "Widok:",
+      "showcaseLayoutTable": "Tabela",
+      "showcaseLayoutMatrix": "Macierz",
+      "showcaseLayoutCards": "Karty",
+      "showcaseColSample": "Próbka / etap",
+      "showcaseColModel": "Model",
+      "showcaseColVoice": "Głos",
+      "showcaseColLang": "Język",
+      "showcaseColSentence": "Zdanie",
+      "showcaseColDuration": "Czas",
+      "showcaseColDataset": "Dane / kroki",
+      "showcaseColParams": "Parametry",
+      "showcaseColDelta": "Δ WER"
     }
   },
   "common": {
