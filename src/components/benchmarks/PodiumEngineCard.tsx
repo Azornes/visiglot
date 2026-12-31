@@ -344,7 +344,6 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
         <span className="text-[var(--fg-dim)] truncate">{bestFor[0] || ''}</span>
 
         <div className="flex items-center gap-3 shrink-0">
-          {footerExtraActions}
           <button
             type="button"
             data-testid={`toggle-${kind}-details-${engineId}`}
@@ -427,8 +426,9 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
             )}
           </div>
 
-          {(onInspectEngine || (onOpenHeadToHeadDiff && opponentId)) && (
-            <div className="flex items-center gap-2 pt-1">
+          {(onInspectEngine || (onOpenHeadToHeadDiff && opponentId) || footerExtraActions) && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {footerExtraActions}
               {onInspectEngine && (
                 <button
                   type="button"

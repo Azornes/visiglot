@@ -580,14 +580,6 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
           category: heroTranslatorItem.engine.category,
         });
         const combinedHudCostUsd = heroOcrCost.usdPerHourLiveHud + heroTrCost.usdPerHourLiveHud;
-        const isNearTieWithActive = Boolean(
-          activeDelta &&
-          !activeDelta.isAlreadyOptimal &&
-          activeDelta.scoreDelta !== null &&
-          activeDelta.latencyDeltaMs !== null &&
-          Math.abs(activeDelta.scoreDelta) <= 1.5 &&
-          activeDelta.latencyDeltaMs >= -15
-        );
         const hudBudget = computeHudFrameBudget({
           ocrWarmMs: heroOcrItem.engine.warmP50Ms || heroOcrItem.engine.avgLatencyMs,
           translatorWarmMs:
@@ -691,12 +683,6 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] pt-1"
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                  <span className="text-[var(--fg-dim)] shrink-0">
-                    {t('benchmarks.currentVsRecommended', {
-                      defaultValue: 'Your current setup vs Recommended',
-                    })}
-                    :
-                  </span>
                   {activeDelta.isAlreadyOptimal ? (
                     <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
                       <Check size={13} />
@@ -707,26 +693,22 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       </span>
                     </span>
                   ) : activeDelta.scoreDelta !== null && activeDelta.latencyDeltaMs !== null ? (
-                    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums">
+                    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 tabular-nums">
                       <span className="text-[var(--fg-dim)]">
-                        {t('benchmarks.currentSetupScoreLabel', { defaultValue: 'Current:' })}{' '}
-                        <strong className="font-mono text-[var(--fg)]">
-                          {formatDeltaPoints(activeDelta.activeCombinedScore ?? 0)} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
-                        </strong>
+                        {t('benchmarks.currentVsCompact', {
+                          score: formatDeltaPoints(activeDelta.activeCombinedScore ?? 0),
+                          defaultValue: `vs current (${formatDeltaPoints(activeDelta.activeCombinedScore ?? 0)} pts):`,
+                        })}
                       </span>
-                      <span aria-hidden="true" className="opacity-40">·</span>
-                      <span className={activeDelta.scoreDelta > 1.5 ? 'text-emerald-400 font-semibold' : activeDelta.scoreDelta < -1.5 ? 'text-amber-400 font-semibold' : 'text-[var(--fg-dim)]'}>
+                      <span className={activeDelta.scoreDelta > 1.5 ? 'text-emerald-400 font-semibold' : activeDelta.scoreDelta < -1.5 ? 'text-amber-400 font-semibold' : 'text-[var(--fg)] font-medium'}>
                         {activeDelta.scoreDelta > 0
-                          ? t('benchmarks.betterByScore', {
-                              defaultValue: `+${formatDeltaPoints(activeDelta.scoreDelta)} pts higher quality`,
-                              delta: formatDeltaPoints(activeDelta.scoreDelta),
-                            })
+                          ? `+${formatDeltaPoints(activeDelta.scoreDelta)} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`
                           : activeDelta.scoreDelta < 0
                             ? `${formatDeltaPoints(activeDelta.scoreDelta)} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`
                             : t('benchmarks.equalQuality', { defaultValue: 'Equal quality' })}
                       </span>
                       <span aria-hidden="true" className="opacity-40">·</span>
-                      <span className={activeDelta.latencyDeltaMs <= 0 ? 'text-emerald-400 font-semibold' : 'text-[var(--fg)]'}>
+                      <span className={activeDelta.latencyDeltaMs <= 0 ? 'text-emerald-400 font-semibold' : 'text-[var(--fg-dim)]'}>
                         {activeDelta.latencyDeltaMs <= 0
                           ? t('benchmarks.fasterByMs', {
                               defaultValue: `${Math.abs(activeDelta.latencyDeltaMs)} ms faster`,
@@ -738,9 +720,14 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                             })}
                       </span>
                       {Math.abs(activeDelta.scoreDelta) <= 1.5 && (
-                        <span className="text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-[var(--control-bg)] text-[var(--fg)]">
+                        <span
+                          className="text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]"
+                          title={t('benchmarks.deltaNearTieHint', {
+                            defaultValue: 'Your current setup performs almost identically — keeping it is completely fine',
+                          })}
+                        >
                           {t('benchmarks.deltaNearTieVerdict', {
-                            defaultValue: '≈ Virtually tied — keeping current is fine',
+                            defaultValue: '≈ Tied',
                           })}
                         </span>
                       )}
@@ -761,7 +748,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     data-testid="quick-test-active-pair-btn"
                     disabled={isQuickTestingActivePair || Boolean(testingEngineId) || isBatchRunning}
                     onClick={onQuickTestActivePair}
-                    className="px-2 py-1 rounded-md bg-transparent hover:bg-[var(--control-bg)] disabled:opacity-50 text-[var(--fg-dim)] hover:text-[var(--fg-heading)] font-medium text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                    className="px-2.5 py-1 rounded-md bg-transparent hover:bg-[var(--control-bg)] border border-[var(--border)]/70 disabled:opacity-50 text-[var(--fg)] hover:text-[var(--fg-heading)] font-medium text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Zap size={12} />
                     <span>
@@ -908,11 +895,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     heroTranslatorItem.engine.id
                   )
                 }
-                className={`w-full px-4 py-2.5 rounded-lg font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                  isNearTieWithActive
-                    ? 'bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)]'
-                    : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,white)] shadow-xs'
-                }`}
+                className="w-full px-4 py-2.5 rounded-lg font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,white)] shadow-xs"
               >
                 <Zap size={14} />
                 <span>
