@@ -43,6 +43,7 @@ import { AudiobookImportModal } from './AudiobookImportModal';
 import { AudiobookMetadataModal } from './AudiobookMetadataModal';
 import { AudiobookExportModal } from './AudiobookExportModal';
 import { AudiobookAiModal } from './AudiobookAiModal';
+import { VoiceTrainingModal } from '../settings/tabs/VoiceTrainingModal';
 import { AudiobookMiniPlayer } from './AudiobookMiniPlayer';
 import { useAudiobookQueue } from './useAudiobookQueue';
 import { useAudiobookLibrary } from './useAudiobookLibrary';
@@ -75,6 +76,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
   const [showImportModal, setShowImportModal] = useState(false);
   const [showMetadataModal, setShowMetadataModal] = useState(false);
   const [showAiModal, setShowAiModal] = useState(false);
+  const [showVoiceTrainingModal, setShowVoiceTrainingModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showFindReplace, setShowFindReplace] = useState(false);
   const [globalFind, setGlobalFind] = useState('');
@@ -622,6 +624,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         onSaveProjectFile={() => void handleSaveProjectFile()}
         onOpenMetadata={() => setShowMetadataModal(true)}
         onOpenAiTools={() => setShowAiModal(true)}
+        onOpenVoiceTraining={() => setShowVoiceTrainingModal(true)}
         onToggleFindReplace={() => setShowFindReplace((v) => !v)}
         onOpenExport={() => setShowExportModal(true)}
         onOpenTtsSettings={() => onOpenTtsSettings?.()}
@@ -969,6 +972,33 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
           onApplySegments={(nextSegments) =>
             updateChapter(activeChapter.id, (ch) => ({ ...ch, segments: nextSegments }))
           }
+        />
+      )}
+
+      {showVoiceTrainingModal && (
+        <VoiceTrainingModal
+          defaultLanguage={
+            project?.metadata.language ||
+            (settings.speech.language && settings.speech.language !== 'auto'
+              ? settings.speech.language
+              : settings.translation.target_language || 'pl')
+          }
+          commercialSafeMode={Boolean(settings.ui?.commercial_safe_mode)}
+          onClose={() => setShowVoiceTrainingModal(false)}
+          onProfileActivated={(profile) => {
+            const existing = settings.tts.voice_profiles ?? [];
+            const exists = existing.some((p) => p.id === profile.id);
+            const nextProfiles = exists
+              ? existing.map((p) => (p.id === profile.id ? profile : p))
+              : [...existing, profile];
+            const nextSettings = {
+              ...settings,
+              tts: { ...settings.tts, voice_profiles: nextProfiles },
+            };
+            void api.saveSettings(nextSettings);
+            onSettingsUpdated?.(nextSettings);
+            setShowVoiceTrainingModal(false);
+          }}
         />
       )}
 

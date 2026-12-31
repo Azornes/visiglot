@@ -107,7 +107,8 @@ pub fn normalize_dbfs_capped(samples: &mut [f32], target_dbfs: f32, max_abs_gain
     }
 }
 
-/// Simple prosody-aware energy VAD that segments mono PCM into `(start, end)` sample ranges.
+/// Prosody-aware energy VAD with dual-threshold hysteresis and short hangover that segments
+/// mono PCM into `(start, end)` sample ranges without chopping soft Polish endings/fricatives.
 /// Merges gaps shorter than `merge_gap_ms` and drops segments shorter than `min_sec` after clamping.
 pub fn segment_speech_rms(
     samples: &[f32],
@@ -129,18 +130,34 @@ pub fn segment_speech_rms(
     sorted.sort_by(|a, b| a.total_cmp(b));
     let noise_floor = sorted[((sorted.len() - 1) * 15) / 100];
     let peak = sorted[((sorted.len() - 1) * 95) / 100];
-    let threshold = (noise_floor * 3.0).max(peak * 0.08).max(0.008);
+    let enter_threshold = (noise_floor * 3.5).max(peak * 0.10).max(0.010);
+    let exit_threshold = (noise_floor * 2.0).max(peak * 0.045).max(0.005).min(enter_threshold);
+    let hangover_frames = 2usize;
 
     let mut raw_ranges: Vec<(usize, usize)> = Vec::new();
     let mut in_speech = false;
     let mut start_frame = 0usize;
+    let mut quiet_streak = 0usize;
     for (idx, &e) in frame_energies.iter().enumerate() {
-        if e >= threshold && !in_speech {
-            in_speech = true;
-            start_frame = idx;
-        } else if e < threshold && in_speech {
-            in_speech = false;
-            raw_ranges.push((start_frame * frame_len, (idx * frame_len).min(samples.len())));
+        if !in_speech {
+            if e >= enter_threshold {
+                in_speech = true;
+                start_frame = idx;
+                quiet_streak = 0;
+            }
+        } else if e >= exit_threshold {
+            quiet_streak = 0;
+        } else {
+            quiet_streak += 1;
+            if quiet_streak > hangover_frames {
+                let end_frame = idx.saturating_sub(quiet_streak.saturating_sub(1));
+                in_speech = false;
+                quiet_streak = 0;
+                raw_ranges.push((
+                    start_frame * frame_len,
+                    (end_frame * frame_len).min(samples.len()),
+                ));
+            }
         }
     }
     if in_speech {
@@ -181,6 +198,38 @@ pub fn segment_speech_rms(
     }
 
     final_ranges
+}
+
+/// Splits mono PCM into overlapping sub-windows (default 2.0 s window, 1.0 s hop) so speaker
+/// identity verification can catch a second speaker entering mid-clip.
+pub fn extract_sub_windows(
+    samples: &[f32],
+    sample_rate: u32,
+    window_sec: f32,
+    hop_sec: f32,
+    max_windows: usize,
+) -> Vec<&[f32]> {
+    if sample_rate == 0 || max_windows == 0 {
+        return Vec::new();
+    }
+    let win_len = (window_sec.max(0.5) * sample_rate as f32) as usize;
+    let hop_len = (hop_sec.max(0.25) * sample_rate as f32) as usize;
+    if samples.len() <= win_len {
+        return vec![samples];
+    }
+    let mut windows = Vec::new();
+    let mut start = 0usize;
+    while start + win_len <= samples.len() && windows.len() < max_windows {
+        windows.push(&samples[start..start + win_len]);
+        start += hop_len;
+    }
+    if windows.len() < max_windows
+        && let Some(tail_start) = samples.len().checked_sub(win_len)
+        && tail_start > start.saturating_sub(hop_len)
+    {
+        windows.push(&samples[tail_start..]);
+    }
+    windows
 }
 
 /// Computes cosine similarity between two speaker embedding vectors.
@@ -442,6 +491,51 @@ pub fn delete_dataset_clip(
     Ok(remaining)
 }
 
+/// Updates a single clip's transcript (and optional inline VoxCPM 2 style tags like
+/// `(whispering, tense)`) in `manifest.json` and immediately regenerates `train.jsonl` / `val.jsonl`.
+pub fn update_dataset_clip_text(
+    dataset_dir: &str,
+    clip_path: &str,
+    new_text: &str,
+) -> Result<Vec<DatasetClipMeta>, String> {
+    let cleaned = new_text.trim();
+    if cleaned.is_empty() {
+        return Err("Transcript text cannot be empty.".to_string());
+    }
+    let root = Path::new(dataset_dir.trim());
+    let manifest_path = root.join("manifest.json");
+    let raw = fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("Failed reading manifest.json: {e}"))?;
+    let val: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("Failed parsing manifest.json: {e}"))?;
+    let mut report: DatasetPrepReport = val
+        .get("report")
+        .cloned()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let mut clips: Vec<DatasetClipMeta> = val
+        .get("clips")
+        .cloned()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+
+    let target = clip_path.trim();
+    let mut found = false;
+    for clip in &mut clips {
+        if clip.path == target {
+            clip.text = cleaned.to_string();
+            found = true;
+            break;
+        }
+    }
+    if !found {
+        return Err(format!("Clip not found in manifest: {target}"));
+    }
+
+    write_manifest_and_splits(root, &mut report, &clips)?;
+    Ok(clips)
+}
+
 pub fn prepare_dataset_with_progress<F>(
     cfg: &DatasetPrepConfig,
     audiocpp: &AudioCppState,
@@ -653,6 +747,7 @@ where
             }
 
             // Optional speaker identity similarity gate via ReDimNet2+ / WeSpeaker.
+            // Checks both full-clip embedding and overlapping 2 s sub-windows to catch mid-clip overlap.
             let sim = if let Some(ref ref_emb) = ref_embedding {
                 match audiocpp
                     .lock()
@@ -660,12 +755,41 @@ where
                     .speaker_embedding(&cfg.speaker_model, &wav_bytes, None, None)
                 {
                     Ok(emb) => {
-                        let s = cosine_similarity(ref_emb, &emb);
-                        if s.is_some_and(|v| v < cfg.speaker_similarity_threshold) {
+                        let mut worst_sim = cosine_similarity(ref_emb, &emb);
+                        if worst_sim.is_some_and(|v| v < cfg.speaker_similarity_threshold) {
                             report.rejected_speaker_sim += 1;
                             continue;
                         }
-                        s
+                        if cfg.run_speaker_subwindow_check && duration_sec >= 3.2 {
+                            let sub_windows =
+                                extract_sub_windows(&seg, target_sr, 2.0, 1.0, 8);
+                            let mut overlap_detected = false;
+                            if sub_windows.len() > 1 {
+                                for win in sub_windows {
+                                    let Ok(win_wav) = encode_mono_pcm16_wav(win, target_sr) else {
+                                        continue;
+                                    };
+                                    let win_emb = audiocpp
+                                        .lock()
+                                        .map_err(|_| "audio.cpp mutex poisoned".to_string())?
+                                        .speaker_embedding(&cfg.speaker_model, &win_wav, None, None);
+                                    if let Ok(we) = win_emb
+                                        && let Some(ws) = cosine_similarity(ref_emb, &we)
+                                    {
+                                        worst_sim = Some(worst_sim.map_or(ws, |cur| cur.min(ws)));
+                                        if ws < cfg.speaker_similarity_threshold {
+                                            overlap_detected = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            if overlap_detected {
+                                report.rejected_speaker_overlap += 1;
+                                continue;
+                            }
+                        }
+                        worst_sim
                     }
                     Err(err) => {
                         report
@@ -725,6 +849,45 @@ where
                 let _ = fs::remove_file(&clip_path);
                 report.rejected_asr_rate += 1;
                 continue;
+            }
+
+            // Optional Dual-ASR agreement check to reject noisy or hallucinated transcriptions.
+            if let Some(sec_req) = cfg
+                .secondary_asr_model
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("none"))
+            {
+                let sec_model = super::resolve_effective_asr_model(sec_req, lang_opt, settings_manager);
+                if !sec_model.eq_ignore_ascii_case(&effective_asr) {
+                    match super::transcribe_clip_with_asr(
+                        &clip_path,
+                        &sec_model,
+                        lang_opt,
+                        audiocpp,
+                        settings_manager,
+                    ) {
+                        Ok(sec_raw) => {
+                            let sec_cleaned = if cfg.strip_bracket_tags {
+                                strip_non_speech_tags(&sec_raw)
+                            } else {
+                                sec_raw.trim().to_string()
+                            };
+                            let disagreement = super::qa::compute_wer(&cleaned, &sec_cleaned);
+                            let max_wer = cfg.dual_asr_max_wer.clamp(0.02, 0.80);
+                            if disagreement > max_wer {
+                                let _ = fs::remove_file(&clip_path);
+                                report.rejected_dual_asr += 1;
+                                continue;
+                            }
+                        }
+                        Err(err) => {
+                            report.warnings.push(format!(
+                                "Secondary ASR ({sec_model}) skipped on clip {clip_idx}: {err}"
+                            ));
+                        }
+                    }
+                }
             }
 
             kept.push(DatasetClipMeta {
@@ -870,5 +1033,59 @@ mod tests {
         assert_eq!(remaining.len(), 1);
         assert!(!p2.exists());
         assert!(p1.exists());
+    }
+
+    #[test]
+    fn hysteresis_vad_preserves_soft_tail_and_subwindows_overlap() {
+        let sr = 16_000_u32;
+        let mut samples = vec![0.0_f32; sr as usize]; // 1s lead silence
+        // 2s strong speech + 0.4s soft tail (above exit threshold, below enter threshold)
+        samples.extend(std::iter::repeat_n(0.25_f32, (2.0 * sr as f32) as usize));
+        samples.extend(std::iter::repeat_n(0.015_f32, (0.4 * sr as f32) as usize));
+        samples.extend(std::iter::repeat_n(0.0_f32, sr as usize));
+
+        let ranges = segment_speech_rms(&samples, sr, 1.5, 10.0, 0, 200);
+        assert_eq!(ranges.len(), 1);
+        let dur_sec = (ranges[0].1 - ranges[0].0) as f32 / sr as f32;
+        assert!(dur_sec >= 2.25, "expected soft tail retained, got {dur_sec}");
+
+        let clip_5s = vec![0.1_f32; (5.0 * sr as f32) as usize];
+        let wins = extract_sub_windows(&clip_5s, sr, 2.0, 1.0, 8);
+        assert_eq!(wins.len(), 4);
+        assert!(wins.iter().all(|w| w.len() == (2.0 * sr as f32) as usize));
+    }
+
+    #[test]
+    fn updates_clip_transcript_and_rewrites_jsonl() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let clips_dir = tmp.path().join("clips");
+        fs::create_dir_all(&clips_dir).expect("mkdir");
+        let p1 = clips_dir.join("clip_00001.wav");
+        fs::write(&p1, b"wav1").expect("w1");
+
+        let clips = vec![DatasetClipMeta {
+            path: p1.to_string_lossy().into_owned(),
+            text: "To nie może się skończyć.".to_string(),
+            duration_sec: 3.2,
+            snr_db: 21.0,
+            speaker_similarity: Some(0.84),
+            split: "train".to_string(),
+        }];
+        let mut report = DatasetPrepReport {
+            output_dir: tmp.path().to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        write_manifest_and_splits(tmp.path(), &mut report, &clips).expect("write manifest");
+
+        let updated = update_dataset_clip_text(
+            &tmp.path().to_string_lossy(),
+            &p1.to_string_lossy(),
+            "(whispering, tense) To nie może się skończyć.",
+        )
+        .expect("update");
+        assert_eq!(updated[0].text, "(whispering, tense) To nie może się skończyć.");
+        let jsonl = fs::read_to_string(tmp.path().join("train.jsonl")).expect("read jsonl");
+        assert!(jsonl.contains("(whispering, tense)"));
+        assert!(update_dataset_clip_text(&tmp.path().to_string_lossy(), &p1.to_string_lossy(), "   ").is_err());
     }
 }

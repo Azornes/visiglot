@@ -16,15 +16,58 @@ use tauri::{AppHandle, Emitter};
 use crate::audiocpp::AudioCppState;
 
 use super::{
-    CudaProbeResult, SetupProgressEvent, TrainingConfig, TrainingEngineDescriptor,
+    CloudBundleRequest, CloudBundleResult, CudaProbeResult, MergedGgufExportRequest,
+    MergedGgufExportResult, SetupProgressEvent, TrainingConfig, TrainingEngineDescriptor,
     TrainingEnvStatus, TrainingProgressEvent, TrainingStatus, VoxCpmPreset,
 };
 
 const MAX_LOG_TAIL: usize = 80;
+const VOXCPM_TRAIN_SCRIPT_COMMIT: &str = "9d95dd132ad4c54b42ed50561ff878b18e4c75de";
 const VOXCPM_TRAIN_SCRIPT_URL: &str =
-    "https://raw.githubusercontent.com/OpenBMB/VoxCPM/main/scripts/train_voxcpm_finetune.py";
+    "https://raw.githubusercontent.com/OpenBMB/VoxCPM/9d95dd132ad4c54b42ed50561ff878b18e4c75de/scripts/train_voxcpm_finetune.py";
+const VOXCPM_TRAIN_SCRIPT_SHA256: &str =
+    "e14751108d231afa2b2c59705e1aee2c677cdd816d9af1dd4023142bf82987a4";
 const UV_WINDOWS_ZIP_URL: &str =
     "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
+
+const ALLOWED_QUANT_TYPES: &[&str] = &[
+    "orig", "f32", "f16", "bf16", "q8_0", "q4_0", "q2_k", "q3_k", "q4_k", "q5_k", "q6_k",
+];
+
+fn verify_sha256_hex(bytes: &[u8], expected_hex: &str) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(bytes);
+    let actual_hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    if actual_hex.eq_ignore_ascii_case(expected_hex.trim()) {
+        Ok(())
+    } else {
+        Err(format!(
+            "SHA-256 verification failed (expected {expected_hex}, got {actual_hex}). Refusing to save untrusted trainer script."
+        ))
+    }
+}
+
+/// Counts non-empty lines in a JSONL manifest file. Returns `None` if the file cannot be read.
+pub fn count_jsonl_nonempty_lines(path: &Path) -> Option<usize> {
+    let raw = fs::read_to_string(path).ok()?;
+    let count = raw.lines().filter(|l| !l.trim().is_empty()).count();
+    (count > 0).then_some(count)
+}
+
+/// Computes `(steps_per_epoch, total_iters)` from real dataset clip count and effective batch size.
+pub fn compute_num_iters(
+    train_clips: usize,
+    batch_size: u32,
+    grad_accum_steps: u32,
+    epochs: u32,
+) -> (usize, u32) {
+    let eff_batch = (batch_size.max(1) as usize).saturating_mul(grad_accum_steps.max(1) as usize);
+    let steps_per_epoch = train_clips.div_ceil(eff_batch.max(1)).max(1);
+    let total = steps_per_epoch
+        .saturating_mul(epochs.max(1) as usize)
+        .clamp(1, u32::MAX as usize) as u32;
+    (steps_per_epoch, total)
+}
 
 /// Returns the catalog of supported isolated training engines.
 /// Each engine receives its own `<sidecar>/engines/<id>/.venv` to prevent
@@ -42,6 +85,7 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             status: "ready".to_string(),
             min_vram_gb: 12,
             repo_url: "https://github.com/OpenBMB/VoxCPM".to_string(),
+            pinned_commit: Some(VOXCPM_TRAIN_SCRIPT_COMMIT.to_string()),
         },
         TrainingEngineDescriptor {
             id: "chatterbox".to_string(),
@@ -54,6 +98,7 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             status: "experimental".to_string(),
             min_vram_gb: 8,
             repo_url: "https://github.com/gokhaneraslan/chatterbox-finetuning".to_string(),
+            pinned_commit: None,
         },
         TrainingEngineDescriptor {
             id: "zonos3-mini".to_string(),
@@ -66,6 +111,7 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             status: "experimental".to_string(),
             min_vram_gb: 12,
             repo_url: "https://github.com/Zyphra/ZONOS3_finetuning".to_string(),
+            pinned_commit: None,
         },
     ]
 }
@@ -213,14 +259,21 @@ fn yaml_quote(val: &str) -> String {
     format!("\"{escaped}\"")
 }
 
-/// Generates a locked VoxCPM 2 LoRA YAML configuration compatible with
-/// `OpenBMB/VoxCPM/scripts/train_voxcpm_finetune.py` (`argbind`).
-/// CRITICAL: `sample_rate` is hardcoded to `16000` (AudioVAE encoder contract).
-pub fn build_voxcpm_lora_yaml(cfg: &TrainingConfig) -> String {
+/// Engine-specific launch configuration produced before spawning the isolated `uv` trainer.
+pub struct EngineLaunchSpec {
+    pub config_filename: String,
+    pub config_content: String,
+    pub cli_flag: &'static str,
+}
+
+fn build_voxcpm_lora_yaml_with_paths(
+    cfg: &TrainingConfig,
+    train_manifest_str: &str,
+    val_manifest_str: &str,
+    save_path_str: &str,
+    train_clip_count_override: Option<usize>,
+) -> String {
     let (rank, alpha, batch_size, grad_accum, lr, epochs) = apply_preset_defaults(cfg);
-    let dataset_dir = Path::new(cfg.dataset_dir.trim());
-    let train_manifest = dataset_dir.join("train.jsonl");
-    let val_manifest = dataset_dir.join("val.jsonl");
     let base_model = cfg
         .base_model_path
         .as_deref()
@@ -228,9 +281,26 @@ pub fn build_voxcpm_lora_yaml(cfg: &TrainingConfig) -> String {
         .filter(|s| !s.is_empty())
         .unwrap_or("openbmb/VoxCPM2");
 
+    let (num_iters, iters_comment) = if let Some(clip_count) = train_clip_count_override {
+        let (steps_per_epoch, total) = compute_num_iters(clip_count, batch_size, grad_accum, epochs);
+        (
+            total,
+            format!("# Auto-computed from {clip_count} train clips ({steps_per_epoch} steps/epoch * {epochs} epochs)"),
+        )
+    } else {
+        (
+            epochs.saturating_mul(500),
+            "# Note: train.jsonl not found yet; using fallback estimate (500 steps/epoch)".to_string(),
+        )
+    };
+    let warmup_steps = (num_iters / 10).clamp(5, 100);
+    let effective_valid = cfg.valid_interval.max(25).min(num_iters.max(25));
+    let effective_save = cfg.save_interval.max(25).min(num_iters.max(25));
+
     format!(
         r#"# Generated by Visiglot Voice Training Wizard (VoxCPM 2 LoRA)
 # AudioVAE encoder contract: MUST remain 16000 Hz (decoder outputs 48 kHz)
+{iters_comment}
 pretrained_path: {pretrained}
 train_manifest: {train}
 val_manifest: {val}
@@ -245,7 +315,7 @@ max_batch_tokens: 8192
 max_grad_norm: 1.0
 learning_rate: {lr:.8}
 weight_decay: 0.01
-warmup_steps: 100
+warmup_steps: {warmup_steps}
 log_interval: 25
 valid_interval: {valid_interval}
 save_interval: {save_interval}
@@ -260,19 +330,107 @@ lora:
   alpha: {alpha}
   dropout: 0.0
 "#,
+        iters_comment = iters_comment,
         pretrained = yaml_quote(base_model),
-        train = yaml_quote(&train_manifest.to_string_lossy()),
-        val = yaml_quote(&val_manifest.to_string_lossy()),
-        save_path = yaml_quote(cfg.output_dir.trim()),
+        train = yaml_quote(train_manifest_str),
+        val = yaml_quote(val_manifest_str),
+        save_path = yaml_quote(save_path_str),
         batch_size = batch_size,
         grad_accum = grad_accum,
-        num_iters = epochs.saturating_mul(500),
+        num_iters = num_iters,
         lr = lr,
-        valid_interval = cfg.valid_interval.max(50),
-        save_interval = cfg.save_interval.max(50),
+        warmup_steps = warmup_steps,
+        valid_interval = effective_valid,
+        save_interval = effective_save,
         rank = rank,
         alpha = alpha,
     )
+}
+
+/// Generates a locked VoxCPM 2 LoRA YAML configuration compatible with
+/// `OpenBMB/VoxCPM/scripts/train_voxcpm_finetune.py` (`argbind`).
+/// CRITICAL: `sample_rate` is hardcoded to `16000` (AudioVAE encoder contract).
+pub fn build_voxcpm_lora_yaml(cfg: &TrainingConfig) -> String {
+    let dataset_dir = Path::new(cfg.dataset_dir.trim());
+    let train_manifest = dataset_dir.join("train.jsonl");
+    let val_manifest = dataset_dir.join("val.jsonl");
+    let clip_count = count_jsonl_nonempty_lines(&train_manifest);
+    build_voxcpm_lora_yaml_with_paths(
+        cfg,
+        &train_manifest.to_string_lossy(),
+        &val_manifest.to_string_lossy(),
+        cfg.output_dir.trim(),
+        clip_count,
+    )
+}
+
+/// Builds the engine-specific config file and CLI flag for `voxcpm2`, `chatterbox`, or `zonos3-mini`.
+pub fn build_engine_launch_spec(cfg: &TrainingConfig) -> EngineLaunchSpec {
+    let desc = resolve_engine_descriptor(&cfg.engine_id);
+    let dataset_dir = Path::new(cfg.dataset_dir.trim());
+    let train_manifest = dataset_dir.join("train.jsonl");
+    let val_manifest = dataset_dir.join("val.jsonl");
+    let (rank, alpha, batch_size, grad_accum, lr, epochs) = apply_preset_defaults(cfg);
+    let clip_count = count_jsonl_nonempty_lines(&train_manifest);
+
+    match desc.id.as_str() {
+        "chatterbox" => {
+            let content = serde_json::json!({
+                "engine": "chatterbox",
+                "train_manifest": train_manifest.to_string_lossy(),
+                "val_manifest": val_manifest.to_string_lossy(),
+                "output_dir": cfg.output_dir.trim(),
+                "sample_rate": 16_000,
+                "max_duration_sec": 15.0,
+                "epochs": epochs,
+                "train_clips": clip_count,
+                "batch_size": batch_size,
+                "grad_accum_steps": grad_accum,
+                "learning_rate": lr,
+                "bf16": true,
+                "gradient_checkpointing": true,
+                "lora": {
+                    "r": rank,
+                    "alpha": alpha,
+                    "dropout": 0.05
+                }
+            });
+            EngineLaunchSpec {
+                config_filename: "chatterbox_lora.json".to_string(),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "--config",
+            }
+        }
+        "zonos3-mini" => {
+            let content = serde_json::json!({
+                "engine": "zonos3-mini",
+                "train_manifest": train_manifest.to_string_lossy(),
+                "val_manifest": val_manifest.to_string_lossy(),
+                "output_dir": cfg.output_dir.trim(),
+                "sample_rate": 44_100,
+                "epochs": epochs,
+                "train_clips": clip_count,
+                "batch_size": batch_size,
+                "grad_accum_steps": grad_accum,
+                "learning_rate": lr,
+                "lora": {
+                    "r": rank.max(64),
+                    "alpha": alpha.max(64),
+                    "dropout": 0.0
+                }
+            });
+            EngineLaunchSpec {
+                config_filename: "zonos3_lora.json".to_string(),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "--config",
+            }
+        }
+        _ => EngineLaunchSpec {
+            config_filename: "voxcpm2_lora.yaml".to_string(),
+            config_content: build_voxcpm_lora_yaml(cfg),
+            cli_flag: "--config_path",
+        },
+    }
 }
 
 /// Generates an isolated `pyproject.toml` tailored to a specific training engine
@@ -525,7 +683,10 @@ pub async fn install_sidecar_env(
                 app_handle.as_ref(),
                 "download_script",
                 45.0,
-                "Downloading OpenBMB/VoxCPM train_voxcpm_finetune.py...",
+                format!(
+                    "Downloading pinned OpenBMB/VoxCPM train_voxcpm_finetune.py ({})...",
+                    &VOXCPM_TRAIN_SCRIPT_COMMIT[..8]
+                ),
             );
             let client = reqwest::Client::builder()
                 .timeout(Duration::from_secs(60))
@@ -542,11 +703,12 @@ pub async fn install_sidecar_env(
                     resp.status()
                 ));
             }
-            let body = resp
-                .text()
+            let body_bytes = resp
+                .bytes()
                 .await
                 .map_err(|e| format!("Failed reading train_voxcpm_finetune.py: {e}"))?;
-            fs::write(&script_path, body)
+            verify_sha256_hex(&body_bytes, VOXCPM_TRAIN_SCRIPT_SHA256)?;
+            fs::write(&script_path, &body_bytes)
                 .map_err(|e| format!("Failed saving train_voxcpm_finetune.py: {e}"))?;
         }
     }
@@ -809,9 +971,16 @@ impl VoiceTrainingManager {
             );
         }
         let dataset_dir = PathBuf::from(cfg.dataset_dir.trim());
-        if !dataset_dir.join("train.jsonl").is_file() {
+        let train_manifest = dataset_dir.join("train.jsonl");
+        if !train_manifest.is_file() {
             return Err(format!(
                 "train.jsonl not found in {}. Run Dataset Builder first.",
+                dataset_dir.display()
+            ));
+        }
+        if count_jsonl_nonempty_lines(&train_manifest).unwrap_or(0) == 0 {
+            return Err(format!(
+                "train.jsonl in {} is empty. Prepare at least 1 valid clip before training.",
                 dataset_dir.display()
             ));
         }
@@ -831,9 +1000,10 @@ impl VoiceTrainingManager {
         fs::create_dir_all(&output_dir)
             .map_err(|e| format!("Failed creating training output dir: {e}"))?;
         let _ = fs::remove_file(output_dir.join(".stop_requested"));
-        let yaml_path = output_dir.join(format!("{}_lora.yaml", desc.id));
-        fs::write(&yaml_path, build_voxcpm_lora_yaml(&cfg))
-            .map_err(|e| format!("Failed writing training YAML: {e}"))?;
+        let launch = build_engine_launch_spec(&cfg);
+        let config_path = output_dir.join(&launch.config_filename);
+        fs::write(&config_path, &launch.config_content)
+            .map_err(|e| format!("Failed writing training config: {e}"))?;
 
         let uv_bin = find_uv_binary(&sidecar_root).ok_or_else(|| {
             "uv binary not found. Click 'Install Training Env' or install uv from https://docs.astral.sh/uv/."
@@ -849,7 +1019,9 @@ impl VoiceTrainingManager {
             .unwrap_or_else(|| engine_dir.join(&desc.script_filename));
         if !script_path.is_file() {
             return Err(format!(
-                "Training script not found at {}. Install/place {} from {}.",
+                "Engine '{}' ({}) training script not found at {}. Place {} from {} or provide trainScriptPath.",
+                desc.id,
+                desc.status,
                 script_path.display(),
                 desc.script_filename,
                 desc.repo_url
@@ -877,8 +1049,8 @@ impl VoiceTrainingManager {
                 "3.12",
                 "python",
                 &script_path.to_string_lossy(),
-                "--config_path",
-                &yaml_path.to_string_lossy(),
+                launch.cli_flag,
+                &config_path.to_string_lossy(),
             ])
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -900,11 +1072,11 @@ impl VoiceTrainingManager {
             state: "running".to_string(),
             run_name: Some(cfg.run_name.clone()),
             output_dir: Some(output_dir.to_string_lossy().into_owned()),
-            yaml_path: Some(yaml_path.to_string_lossy().into_owned()),
+            yaml_path: Some(config_path.to_string_lossy().into_owned()),
             log_tail: vec![format!(
                 "Started isolated uv training [{}]: {}",
                 desc.id,
-                yaml_path.display()
+                config_path.display()
             )],
             ..Default::default()
         };
@@ -1141,4 +1313,274 @@ mod tests {
         assert_eq!(recommend_preset_for_vram(16_384), "balanced");
         assert_eq!(recommend_preset_for_vram(24_576), "expressive");
     }
+
+    #[test]
+    fn computes_real_num_iters_from_train_jsonl_and_verifies_sha256() {
+        let (spe, total) = compute_num_iters(100, 2, 8, 3);
+        // 100 / (2*8=16) => ceil=7 steps/epoch * 3 epochs = 21 iters
+        assert_eq!(spe, 7);
+        assert_eq!(total, 21);
+
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let lines = (0..32)
+            .map(|i| format!("{{\"audio\":\"c{i}.wav\",\"text\":\"ok\",\"duration\":4.0}}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        fs::write(tmp.path().join("train.jsonl"), lines).expect("write jsonl");
+
+        let cfg = TrainingConfig {
+            engine_id: "voxcpm2".to_string(),
+            run_name: "real_iters".to_string(),
+            dataset_dir: tmp.path().to_string_lossy().into_owned(),
+            output_dir: tmp.path().join("out").to_string_lossy().into_owned(),
+            base_model_path: None,
+            preset: VoxCpmPreset::Balanced,
+            epochs: 2,
+            learning_rate: 1e-4,
+            lora_rank: 32,
+            lora_alpha: 32,
+            batch_size: 2,
+            grad_accum_steps: 8,
+            valid_interval: 250,
+            save_interval: 250,
+            default_lora_scale: 1.0,
+            voice_rights_confirmed: true,
+            train_script_path: None,
+        };
+        let yaml = build_voxcpm_lora_yaml(&cfg);
+        assert!(yaml.contains("num_iters: 4"), "got:\n{yaml}");
+        assert!(yaml.contains("Auto-computed from 32 train clips"));
+
+        let chat_cfg = TrainingConfig { engine_id: "chatterbox".to_string(), ..cfg.clone() };
+        let spec = build_engine_launch_spec(&chat_cfg);
+        assert_eq!(spec.config_filename, "chatterbox_lora.json");
+        assert_eq!(spec.cli_flag, "--config");
+        assert!(spec.config_content.contains("\"gradient_checkpointing\": true"));
+
+        let bundle = export_cloud_bundle(&CloudBundleRequest {
+            config: cfg,
+            provider: "runpod".to_string(),
+            output_dir: tmp.path().join("cloud").to_string_lossy().into_owned(),
+        })
+        .expect("cloud bundle");
+        assert!(Path::new(&bundle.script_path).is_file());
+        assert!(Path::new(&bundle.pyproject_path).is_file());
+        assert!(Path::new(&bundle.job_manifest_path).is_file());
+
+        // SHA-256 verification catches tampering
+        let sample = b"visiglot";
+        let ok_hash = "95cf2d8f87f7c4f0a8e1d9e0f20c1a0e9a0a642f7e48f20e21b8008dc803c1b0";
+        assert!(verify_sha256_hex(sample, ok_hash).is_err());
+        let empty_sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        assert!(verify_sha256_hex(b"", empty_sha256).is_ok());
+    }
+}
+
+/// Merges a trained VoxCPM 2 LoRA adapter into a standalone GGUF file using `0xShug0/audio.cpp`'s
+/// `tools/lora/merge_lora.py` CLI (`--family voxcpm2 --base ... --adapter ... --type ... --output ...`).
+pub fn export_merged_gguf(
+    req: &MergedGgufExportRequest,
+    app_data_dir: Option<&Path>,
+) -> Result<MergedGgufExportResult, String> {
+    let lora_path = Path::new(req.lora_path.trim());
+    let base_path = Path::new(req.base_model_path.trim());
+    let merge_script = Path::new(req.merge_script_path.trim());
+    let converter = Path::new(req.audiocpp_gguf_bin.trim());
+    let output_path = Path::new(req.output_gguf_path.trim());
+
+    if !lora_path.exists() {
+        return Err(format!("LoRA adapter path not found: {}", lora_path.display()));
+    }
+    if !base_path.exists() {
+        return Err(format!("Base BF16/F16 model not found: {}", base_path.display()));
+    }
+    if !merge_script.is_file() {
+        return Err(format!("merge_lora.py not found: {}", merge_script.display()));
+    }
+    if !converter.is_file() {
+        return Err(format!("audiocpp_gguf binary not found: {}", converter.display()));
+    }
+    if output_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_none_or(|e| !e.eq_ignore_ascii_case("gguf"))
+    {
+        return Err("Output path must end with .gguf".to_string());
+    }
+    let quant = req.quant_type.trim().to_ascii_lowercase();
+    if !ALLOWED_QUANT_TYPES.contains(&quant.as_str()) {
+        return Err(format!("Unsupported GGUF quantization type: {quant}"));
+    }
+
+    let sidecar_root = resolve_sidecar_dir(app_data_dir);
+    let engine_dir = resolve_engine_dir(app_data_dir, "voxcpm2");
+    let uv_bin = find_uv_binary(&sidecar_root).ok_or_else(|| {
+        "uv binary not found. Install the VoxCPM 2 training env first.".to_string()
+    })?;
+
+    if let Some(parent) = output_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed creating output folder: {e}"))?;
+    }
+
+    let mut cmd = Command::new(&uv_bin);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let output = cmd
+        .current_dir(&engine_dir)
+        .env("UV_PYTHON_INSTALL_DIR", sidecar_root.join("python"))
+        .env("UV_CACHE_DIR", sidecar_root.join("cache"))
+        .args([
+            "run",
+            "--python",
+            "3.12",
+            "python",
+            &merge_script.to_string_lossy(),
+            "--family",
+            "voxcpm2",
+            "--base",
+            &base_path.to_string_lossy(),
+            "--adapter",
+            &lora_path.to_string_lossy(),
+            "--type",
+            &quant,
+            "--converter",
+            &converter.to_string_lossy(),
+            "--output",
+            &output_path.to_string_lossy(),
+            "--overwrite",
+        ])
+        .output()
+        .map_err(|e| format!("Failed executing merge_lora.py: {e}"))?;
+
+    let mut tail: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .chain(String::from_utf8_lossy(&output.stderr).lines())
+        .map(ToOwned::to_owned)
+        .collect();
+    if tail.len() > MAX_LOG_TAIL {
+        tail = tail.split_off(tail.len() - MAX_LOG_TAIL);
+    }
+    if !output.status.success() {
+        return Err(format!(
+            "merge_lora.py failed (exit {:?}): {}",
+            output.status.code(),
+            tail.join(" | ")
+        ));
+    }
+    Ok(MergedGgufExportResult {
+        output_gguf_path: output_path.to_string_lossy().into_owned(),
+        log_tail: tail,
+    })
+}
+
+/// Exports a self-contained RunPod/Modal training bundle referencing the pinned `pyproject.toml`,
+/// Linux-path engine config, and `run_train.sh` launcher.
+pub fn export_cloud_bundle(req: &CloudBundleRequest) -> Result<CloudBundleResult, String> {
+    let provider = req.provider.trim().to_ascii_lowercase();
+    let provider_clean = if provider == "modal" { "modal" } else { "runpod" };
+    let desc = resolve_engine_descriptor(&req.config.engine_id);
+    let bundle_dir = PathBuf::from(req.output_dir.trim()).join(format!("cloud_bundle_{provider_clean}"));
+    fs::create_dir_all(&bundle_dir)
+        .map_err(|e| format!("Failed creating cloud bundle dir: {e}"))?;
+
+    let pyproject_path = bundle_dir.join("pyproject.toml");
+    fs::write(&pyproject_path, build_engine_pyproject_toml(&desc.id))
+        .map_err(|e| format!("Failed writing cloud pyproject.toml: {e}"))?;
+
+    let train_clips = count_jsonl_nonempty_lines(&Path::new(req.config.dataset_dir.trim()).join("train.jsonl"));
+    let (config_filename, config_content, cli_flag) = if desc.id == "voxcpm2" {
+        (
+            "voxcpm2_lora.yaml".to_string(),
+            build_voxcpm_lora_yaml_with_paths(
+                &req.config,
+                "/workspace/dataset/train.jsonl",
+                "/workspace/dataset/val.jsonl",
+                "/workspace/output",
+                train_clips,
+            ),
+            "--config_path",
+        )
+    } else {
+        let mut cloud_cfg = req.config.clone();
+        cloud_cfg.dataset_dir = "/workspace/dataset".to_string();
+        cloud_cfg.output_dir = "/workspace/output".to_string();
+        let spec = build_engine_launch_spec(&cloud_cfg);
+        (spec.config_filename, spec.config_content, spec.cli_flag)
+    };
+    let config_path = bundle_dir.join(&config_filename);
+    fs::write(&config_path, config_content)
+        .map_err(|e| format!("Failed writing cloud config: {e}"))?;
+
+    let script_fetch = if desc.id == "voxcpm2" {
+        format!(
+            "if [ ! -f \"{}\" ]; then curl -fsSL \"{}\" -o \"{}\"; echo \"{}  {}\" | sha256sum -c -; fi",
+            desc.script_filename,
+            VOXCPM_TRAIN_SCRIPT_URL,
+            desc.script_filename,
+            VOXCPM_TRAIN_SCRIPT_SHA256,
+            desc.script_filename
+        )
+    } else {
+        format!(
+            "test -f \"{}\" || {{ echo \"Place {} from {} in this folder\"; exit 1; }}",
+            desc.script_filename, desc.script_filename, desc.repo_url
+        )
+    };
+    let run_sh = format!(
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+mkdir -p /workspace/output
+{script_fetch}
+uv sync --python 3.12
+uv run --python 3.12 python "{script}" {cli_flag} "{config}"
+"#,
+        script_fetch = script_fetch,
+        script = desc.script_filename,
+        cli_flag = cli_flag,
+        config = config_filename,
+    );
+    let script_path = bundle_dir.join("run_train.sh");
+    fs::write(&script_path, run_sh)
+        .map_err(|e| format!("Failed writing run_train.sh: {e}"))?;
+
+    let job_manifest = serde_json::json!({
+        "provider": provider_clean,
+        "engine": desc.id,
+        "sampleRate": desc.sample_rate,
+        "pinnedCommit": desc.pinned_commit,
+        "recommendedExecutionTimeoutMs": 21_600_000_u64,
+        "notes": if provider_clean == "runpod" {
+            vec![
+                "Mount a Network Volume to cache base weights across runs.",
+                "Set execution_timeout_ms >= 21600000 (6h) instead of default 5m.",
+                "Copy trained adapter artifacts out within 30 minutes after completion."
+            ]
+        } else {
+            vec![
+                "Mount a Modal Volume for /workspace/dataset and base model cache.",
+                "Set function timeout >= 21600s (6h) for 5h dialogue datasets."
+            ]
+        }
+    });
+    let job_manifest_path = bundle_dir.join("cloud_job.json");
+    fs::write(
+        &job_manifest_path,
+        serde_json::to_string_pretty(&job_manifest).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| format!("Failed writing cloud_job.json: {e}"))?;
+
+    Ok(CloudBundleResult {
+        bundle_dir: bundle_dir.to_string_lossy().into_owned(),
+        config_path: config_path.to_string_lossy().into_owned(),
+        script_path: script_path.to_string_lossy().into_owned(),
+        pyproject_path: pyproject_path.to_string_lossy().into_owned(),
+        job_manifest_path: job_manifest_path.to_string_lossy().into_owned(),
+    })
 }

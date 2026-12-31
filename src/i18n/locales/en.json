@@ -5334,6 +5334,22 @@
     "engineLabel": "Training engine (isolated venv)",
     "isolatedVenvHint": "Isolated env: engines/{{engine}}/.venv",
     "asrModelLabel": "ASR Model",
-    "asrAutoOption": "Auto (Whisper for PL)"
+    "asrAutoOption": "Auto (Whisper for PL)",
+    "subwindowCheckLabel": "Check 2 s sub-windows for speaker overlap (ReDimNet2+)",
+    "secondaryAsrLabel": "Dual-ASR agreement model",
+    "secondaryAsrNone": "Off (single ASR)",
+    "dualAsrMaxWerLabel": "Dual-ASR max WER",
+    "reportRejectedExtra": "overlap: {{overlap}}, Dual-ASR: {{dualAsr}}.",
+    "editClipBtn": "Edit transcript / style tag",
+    "clipTextSaved": "Clip transcript updated and JSONL manifests rewritten.",
+    "experimentalScriptNotice": "Engine {{engine}} is experimental: place {{script}} from {{repo}} in its isolated engines/{{engine}}/ folder (or set trainScriptPath) to enable training.",
+    "exportCloudBtn": "Export Cloud Bundle",
+    "cloudBundleExported": "Cloud training bundle exported to {{path}}.",
+    "mergeGgufToggle": "Export Standalone Merged GGUF (optional)",
+    "mergeGgufDesc": "Merges a VoxCPM 2 LoRA adapter into a BF16/F16 base using audio.cpp tools/lora/merge_lora.py and audiocpp_gguf.",
+    "mergeBasePlaceholder": "Base BF16/F16 GGUF model",
+    "mergeOutputPlaceholder": "Output merged GGUF path",
+    "mergeExportBtn": "Merge to GGUF",
+    "mergeExportDone": "Merged GGUF exported to {{path}}."
   }
 }

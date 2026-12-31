@@ -24,6 +24,8 @@ import type {
   CenterChannelExtractResult,
   ChunkTranslationResponse,
   CleanupOrphanedAudioResult,
+  CloudBundleRequest,
+  CloudBundleResult,
   CudaGpuInfo,
   DetectedLine,
   DictationHotkeyActionEvent,
@@ -49,6 +51,8 @@ import type {
   MarketplaceIndexResponse,
   MediaBoundariesResult,
   MediaFileProbeResult,
+  MergedGgufExportRequest,
+  MergedGgufExportResult,
   ModelInventoryRequest,
   ModelListResult,
   ModelLoadRequest,
@@ -96,7 +100,7 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 215 as const;
+export const IPC_COMMAND_COUNT = 219 as const;
 
 export interface IpcCommandMap {
   voice_training_list_engines: { args: Record<string, never>; return: unknown[] };
@@ -107,7 +111,11 @@ export interface IpcCommandMap {
   voice_training_cancel_dataset: { args: Record<string, never>; return: void };
   voice_training_list_dataset_clips: { args: { datasetDir: string }; return: unknown[] };
   voice_training_delete_dataset_clip: { args: { datasetDir: string; clipPath: string }; return: unknown[] };
+  voice_training_update_dataset_clip: { args: { datasetDir: string; clipPath: string; text: string }; return: unknown[] };
   voice_training_build_voxcpm_yaml: { args: { config: unknown }; return: string };
+  voice_training_build_engine_config: { args: { config: unknown }; return: string };
+  voice_training_export_merged_gguf: { args: { request: MergedGgufExportRequest }; return: MergedGgufExportResult };
+  voice_training_export_cloud_bundle: { args: { request: CloudBundleRequest }; return: CloudBundleResult };
   voice_training_start: { args: { config: unknown }; return: unknown };
   voice_training_stop: { args: Record<string, never>; return: boolean };
   voice_training_get_status: { args: Record<string, never>; return: unknown };
@@ -329,7 +337,11 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'voice_training_cancel_dataset',
   'voice_training_list_dataset_clips',
   'voice_training_delete_dataset_clip',
+  'voice_training_update_dataset_clip',
   'voice_training_build_voxcpm_yaml',
+  'voice_training_build_engine_config',
+  'voice_training_export_merged_gguf',
+  'voice_training_export_cloud_bundle',
   'voice_training_start',
   'voice_training_stop',
   'voice_training_get_status',

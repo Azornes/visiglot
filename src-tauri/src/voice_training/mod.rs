@@ -27,8 +27,14 @@ pub struct DatasetPrepConfig {
     pub run_denoise_low_snr: bool,
     #[serde(default = "default_true")]
     pub run_speaker_filter: bool,
+    #[serde(default = "default_true")]
+    pub run_speaker_subwindow_check: bool,
     #[serde(default = "default_speaker_threshold")]
     pub speaker_similarity_threshold: f32,
+    #[serde(default)]
+    pub secondary_asr_model: Option<String>,
+    #[serde(default = "default_dual_asr_max_wer")]
+    pub dual_asr_max_wer: f32,
     #[serde(default = "default_min_clip_sec")]
     pub min_clip_sec: f32,
     #[serde(default = "default_max_clip_sec")]
@@ -59,6 +65,10 @@ fn default_true() -> bool {
 
 fn default_speaker_threshold() -> f32 {
     0.60
+}
+
+fn default_dual_asr_max_wer() -> f32 {
+    0.15
 }
 
 fn default_min_clip_sec() -> f32 {
@@ -276,7 +286,9 @@ pub struct DatasetPrepReport {
     pub rejected_duration: usize,
     pub rejected_clipping: usize,
     pub rejected_speaker_sim: usize,
+    pub rejected_speaker_overlap: usize,
     pub rejected_asr_rate: usize,
+    pub rejected_dual_asr: usize,
     pub rejected_empty_text: usize,
     pub warnings: Vec<String>,
 }
@@ -379,6 +391,8 @@ pub struct TrainingEngineDescriptor {
     pub status: String,
     pub min_vram_gb: u32,
     pub repo_url: String,
+    #[serde(default)]
+    pub pinned_commit: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -543,4 +557,50 @@ pub struct ActivateLoraProfileRequest {
     pub reference_text: Option<String>,
     #[serde(default)]
     pub style_prompt: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergedGgufExportRequest {
+    pub lora_path: String,
+    pub base_model_path: String,
+    pub merge_script_path: String,
+    pub audiocpp_gguf_bin: String,
+    pub output_gguf_path: String,
+    #[serde(default = "default_quant_type")]
+    pub quant_type: String,
+}
+
+fn default_quant_type() -> String {
+    "q8_0".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergedGgufExportResult {
+    pub output_gguf_path: String,
+    pub log_tail: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudBundleRequest {
+    pub config: TrainingConfig,
+    #[serde(default = "default_cloud_provider")]
+    pub provider: String,
+    pub output_dir: String,
+}
+
+fn default_cloud_provider() -> String {
+    "runpod".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudBundleResult {
+    pub bundle_dir: String,
+    pub config_path: String,
+    pub script_path: String,
+    pub pyproject_path: String,
+    pub job_manifest_path: String,
 }

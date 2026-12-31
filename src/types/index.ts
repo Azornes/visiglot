@@ -2100,7 +2100,10 @@ export interface VoiceTrainingDatasetConfig {
   runMeSeparation: boolean;
   runDenoiseLowSnr: boolean;
   runSpeakerFilter: boolean;
+  runSpeakerSubwindowCheck?: boolean;
   speakerSimilarityThreshold: number;
+  secondaryAsrModel?: string | null;
+  dualAsrMaxWer?: number;
   minClipSec: number;
   maxClipSec: number;
   paddingMs: number;
@@ -2171,7 +2174,9 @@ export interface VoiceTrainingDatasetReport {
   rejectedDuration: number;
   rejectedClipping: number;
   rejectedSpeakerSim: number;
+  rejectedSpeakerOverlap: number;
   rejectedAsrRate: number;
+  rejectedDualAsr: number;
   rejectedEmptyText: number;
   warnings: string[];
 }
@@ -2189,6 +2194,7 @@ export interface VoiceTrainingEngineDescriptor {
   status: string;
   minVramGb: number;
   repoUrl: string;
+  pinnedCommit?: string | null;
 }
 
 export interface VoiceTrainingConfig {
@@ -2304,6 +2310,34 @@ export interface ActivateLoraProfileRequest {
   referenceAudioPath?: string | null;
   referenceText?: string | null;
   stylePrompt?: string | null;
+}
+
+export interface MergedGgufExportRequest {
+  loraPath: string;
+  baseModelPath: string;
+  mergeScriptPath: string;
+  audiocppGgufBin: string;
+  outputGgufPath: string;
+  quantType: string;
+}
+
+export interface MergedGgufExportResult {
+  outputGgufPath: string;
+  logTail: string[];
+}
+
+export interface CloudBundleRequest {
+  config: VoiceTrainingConfig;
+  provider: 'runpod' | 'modal';
+  outputDir: string;
+}
+
+export interface CloudBundleResult {
+  bundleDir: string;
+  configPath: string;
+  scriptPath: string;
+  pyprojectPath: string;
+  jobManifestPath: string;
 }
 
 

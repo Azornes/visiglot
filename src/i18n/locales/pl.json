@@ -5334,6 +5334,22 @@
     "engineLabel": "Silnik treningowy (izolowane venv)",
     "isolatedVenvHint": "Izolowane środowisko: engines/{{engine}}/.venv",
     "asrModelLabel": "Model ASR",
-    "asrAutoOption": "Auto (Whisper dla PL)"
+    "asrAutoOption": "Auto (Whisper dla PL)",
+    "subwindowCheckLabel": "Sprawdzaj 2-sek. pod-okna pod kątem nakładania mówców (ReDimNet2+)",
+    "secondaryAsrLabel": "Drugi model ASR (Dual-ASR)",
+    "secondaryAsrNone": "Wyłączony (jeden ASR)",
+    "dualAsrMaxWerLabel": "Maks. rozbieżność WER (Dual-ASR)",
+    "reportRejectedExtra": "nakładki: {{overlap}}, Dual-ASR: {{dualAsr}}.",
+    "editClipBtn": "Edytuj transkrypcję / tag stylu",
+    "clipTextSaved": "Zaktualizowano transkrypcję klipu i przepisano manifesty JSONL.",
+    "experimentalScriptNotice": "Silnik {{engine}} jest eksperymentalny: umieść {{script}} z {{repo}} w izolowanym folderze engines/{{engine}}/ (lub podaj trainScriptPath), aby włączyć trening.",
+    "exportCloudBtn": "Eksportuj pakiet chmurowy",
+    "cloudBundleExported": "Wyeksportowano pakiet treningowy do chmury: {{path}}.",
+    "mergeGgufToggle": "Eksportuj scalony plik GGUF (opcjonalnie)",
+    "mergeGgufDesc": "Scala adapter VoxCPM 2 LoRA z bazą BF16/F16 przez audio.cpp tools/lora/merge_lora.py i audiocpp_gguf.",
+    "mergeBasePlaceholder": "Bazowy model BF16/F16 GGUF",
+    "mergeOutputPlaceholder": "Ścieżka wyjściowa scalonego GGUF",
+    "mergeExportBtn": "Scal do GGUF",
+    "mergeExportDone": "Wyeksportowano scalony plik GGUF: {{path}}."
   }
 }

@@ -6,14 +6,19 @@ use crate::{
     audiocpp::AudioCppState,
     config::{SettingsManager, settings::VoiceProfile},
     voice_training::{
-        ActivateLoraProfileRequest, CudaProbeResult, DatasetClipMeta, DatasetPrepConfig,
-        DatasetPrepReport, QaCandidateInput, QaCandidateScore, QaSweepCandidateResult,
+        ActivateLoraProfileRequest, CloudBundleRequest, CloudBundleResult, CudaProbeResult,
+        DatasetClipMeta, DatasetPrepConfig, DatasetPrepReport, MergedGgufExportRequest,
+        MergedGgufExportResult, QaCandidateInput, QaCandidateScore, QaSweepCandidateResult,
         QaSweepRequest, TrainingConfig, TrainingEngineDescriptor, TrainingEnvStatus,
         TrainingStatus, VoiceTrainingState,
-        dataset::{delete_dataset_clip, list_dataset_clips, prepare_dataset_with_progress},
+        dataset::{
+            delete_dataset_clip, list_dataset_clips, prepare_dataset_with_progress,
+            update_dataset_clip_text,
+        },
         qa::{run_qa_sweep, score_candidates},
         trainer::{
-            build_voxcpm_lora_yaml, get_env_status, install_sidecar_env, list_training_engines,
+            build_engine_launch_spec, build_voxcpm_lora_yaml, export_cloud_bundle,
+            export_merged_gguf, get_env_status, install_sidecar_env, list_training_engines,
             probe_cuda,
         },
     },
@@ -116,8 +121,40 @@ pub fn voice_training_delete_dataset_clip(
 }
 
 #[tauri::command]
+pub fn voice_training_update_dataset_clip(
+    dataset_dir: String,
+    clip_path: String,
+    text: String,
+) -> Result<Vec<DatasetClipMeta>, String> {
+    update_dataset_clip_text(&dataset_dir, &clip_path, &text)
+}
+
+#[tauri::command]
 pub fn voice_training_build_voxcpm_yaml(config: TrainingConfig) -> Result<String, String> {
     Ok(build_voxcpm_lora_yaml(&config))
+}
+
+#[tauri::command]
+pub fn voice_training_build_engine_config(config: TrainingConfig) -> Result<String, String> {
+    Ok(build_engine_launch_spec(&config).config_content)
+}
+
+#[tauri::command]
+pub async fn voice_training_export_merged_gguf(
+    app: AppHandle,
+    request: MergedGgufExportRequest,
+) -> Result<MergedGgufExportResult, String> {
+    let app_data_dir = app.path().app_data_dir().ok();
+    tokio::task::spawn_blocking(move || export_merged_gguf(&request, app_data_dir.as_deref()))
+        .await
+        .map_err(|e| format!("Merged GGUF export task error: {e}"))?
+}
+
+#[tauri::command]
+pub fn voice_training_export_cloud_bundle(
+    request: CloudBundleRequest,
+) -> Result<CloudBundleResult, String> {
+    export_cloud_bundle(&request)
 }
 
 #[tauri::command]

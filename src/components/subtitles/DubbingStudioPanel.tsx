@@ -76,6 +76,8 @@ import { DubbingTimingAssistantModal } from './DubbingTimingAssistantModal';
 import { DubbingQualityReviewModal } from './DubbingQualityReviewModal';
 import type { VideoExportInitialOptions } from './VideoExportMuxView';
 import { DubbingAssetsModal } from './DubbingAssetsModal';
+import { VoiceTrainingModal } from '../settings/tabs/VoiceTrainingModal';
+import { api } from '../../api/tauri';
 import { DubbingAdvancedToolsModal } from './DubbingAdvancedToolsModal';
 import { DubbingTimeline } from './DubbingTimeline';
 import type { RecastSnapshot } from '../../services/dubbingUpgrades';
@@ -348,6 +350,7 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   const [showQualityReview, setShowQualityReview] = useState(false);
   const [showAssetsModal, setShowAssetsModal] = useState(false);
   const [showAdvancedTools, setShowAdvancedTools] = useState(false);
+  const [showVoiceTrainingModal, setShowVoiceTrainingModal] = useState(false);
   const [localRecastSnapshots, setLocalRecastSnapshots] = useState<RecastSnapshot[]>([]);
   const recastSnapshots = externalRecastSnapshots ?? localRecastSnapshots;
   const handleSaveRecastSnapshot = (snap: RecastSnapshot) => {
@@ -791,6 +794,18 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                 >
                   <FolderSearch size={12} />
                   <span>{t('subtitles.dubbingAssetsBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="dubbing-train-lora-btn"
+                  onClick={() => {
+                    setShowVoiceTrainingModal(true);
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start cursor-pointer"
+                >
+                  <Sparkles size={12} className="text-[var(--accent)]" />
+                  <span>{t('voiceTraining.openWizardBtn')}</span>
                 </button>
                 <button
                   type="button"
@@ -1821,6 +1836,32 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
           onJumpToRow={onJumpToRow}
           onSelectRows={onSelectRows}
           onClose={() => setShowAdvancedTools(false)}
+        />
+      )}
+
+      {showVoiceTrainingModal && (
+        <VoiceTrainingModal
+          defaultLanguage={
+            settings.speech.language && settings.speech.language !== 'auto'
+              ? settings.speech.language
+              : settings.translation.target_language || 'pl'
+          }
+          commercialSafeMode={Boolean(settings.ui?.commercial_safe_mode)}
+          onClose={() => setShowVoiceTrainingModal(false)}
+          onProfileActivated={(profile) => {
+            const existing = settings.tts.voice_profiles ?? [];
+            const exists = existing.some((p) => p.id === profile.id);
+            const nextProfiles = exists
+              ? existing.map((p) => (p.id === profile.id ? profile : p))
+              : [...existing, profile];
+            const nextSettings = {
+              ...settings,
+              tts: { ...settings.tts, voice_profiles: nextProfiles },
+            };
+            void api.saveSettings(nextSettings);
+            onUpdateSettings(nextSettings);
+            setShowVoiceTrainingModal(false);
+          }}
         />
       )}
     </div>

@@ -2,16 +2,20 @@ import React, { useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import {
   CheckCircle2,
+  CloudUpload,
   Cpu,
   Database,
   Download,
   FlaskConical,
   Loader2,
+  PackageCheck,
+  Pencil,
   Play,
   ShieldCheck,
   Sparkles,
   Square,
   Trash2,
+  X,
 } from 'lucide-react';
 import { api } from '../../../api/tauri';
 import { useAudioDataUrlPreview } from '../../../hooks/useTtsAudioPlayback';
@@ -59,6 +63,13 @@ const DATASET_LANGUAGES = [
   { value: 'zh', label: '中文 (zh)' },
 ];
 
+const STYLE_TAG_CHIPS = [
+  '(whispering, tense)',
+  '(angry, loud)',
+  '(calm, warm)',
+  '(laughing, playful)',
+];
+
 function joinChildPath(base: string, child: string): string {
   const trimmed = base.trim().replace(/[\\/]+$/, '');
   if (!trimmed) return child;
@@ -87,9 +98,12 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   const [referenceAudioPath, setReferenceAudioPath] = useState('');
   const [language, setLanguage] = useState(defaultLanguage || 'pl');
   const [asrModel, setAsrModel] = useState('auto');
+  const [secondaryAsrModel, setSecondaryAsrModel] = useState('none');
+  const [dualAsrMaxWer, setDualAsrMaxWer] = useState(0.15);
   const [runMeSeparation, setRunMeSeparation] = useState(true);
   const [runDenoiseLowSnr, setRunDenoiseLowSnr] = useState(false);
   const [runSpeakerFilter, setRunSpeakerFilter] = useState(true);
+  const [runSpeakerSubwindowCheck, setRunSpeakerSubwindowCheck] = useState(true);
   const [speakerThreshold, setSpeakerThreshold] = useState(0.6);
   const [minClipSec, setMinClipSec] = useState(3.0);
   const [maxClipSec, setMaxClipSec] = useState(15.0);
@@ -98,6 +112,8 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     useState<VoiceTrainingDatasetProgressEvent | null>(null);
   const [clips, setClips] = useState<VoiceTrainingClipMeta[]>([]);
   const [showClips, setShowClips] = useState(false);
+  const [editingClipPath, setEditingClipPath] = useState<string | null>(null);
+  const [editingClipText, setEditingClipText] = useState('');
 
   // Step 2: Training state
   const [engines, setEngines] = useState<VoiceTrainingEngineDescriptor[]>([]);
@@ -120,6 +136,13 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   const [profileName, setProfileName] = useState('');
   const [loraPath, setLoraPath] = useState('');
   const [activateScale, setActivateScale] = useState(0.75);
+  const [cloudProvider, setCloudProvider] = useState<'runpod' | 'modal'>('runpod');
+  const [mergeBasePath, setMergeBasePath] = useState('');
+  const [mergeScriptPath, setMergeScriptPath] = useState('');
+  const [mergeConverterBin, setMergeConverterBin] = useState('');
+  const [mergeOutputPath, setMergeOutputPath] = useState('');
+  const [mergeQuantType, setMergeQuantType] = useState('q8_0');
+  const [showMergeExport, setShowMergeExport] = useState(false);
   const [qaResults, setQaResults] = useState<VoiceTrainingQaSweepCandidateResult[]>([]);
   const [playingQaId, setPlayingQaId] = useState<string | null>(null);
   const qaAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -218,10 +241,31 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     if (!datasetDir.trim()) return;
     try {
       if (playingClipPath === clipPath) stopClipPreview();
+      if (editingClipPath === clipPath) setEditingClipPath(null);
       const remaining = await api.voiceTrainingDeleteDatasetClip(datasetDir.trim(), clipPath);
       setClips(remaining);
     } catch (err) {
       setErrorMsg(String(err));
+    }
+  };
+
+  const handleSaveClipText = async (clipPath: string) => {
+    if (!datasetDir.trim() || !editingClipText.trim()) return;
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      const updated = await api.voiceTrainingUpdateDatasetClip(
+        datasetDir.trim(),
+        clipPath,
+        editingClipText.trim()
+      );
+      setClips(updated);
+      setEditingClipPath(null);
+      setInfoMsg(t('voiceTraining.clipTextSaved'));
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -248,7 +292,10 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         runMeSeparation,
         runDenoiseLowSnr,
         runSpeakerFilter,
+        runSpeakerSubwindowCheck,
         speakerSimilarityThreshold: speakerThreshold,
+        secondaryAsrModel: secondaryAsrModel === 'none' ? null : secondaryAsrModel,
+        dualAsrMaxWer,
         minClipSec,
         maxClipSec,
         paddingMs: 250,
@@ -361,10 +408,60 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   const handlePreviewYaml = async () => {
     setErrorMsg(null);
     try {
-      const yaml = await api.voiceTrainingBuildVoxcpmYaml(buildTrainingConfig());
-      setYamlPreview(yaml);
+      const configText = await api.voiceTrainingBuildEngineConfig(buildTrainingConfig());
+      setYamlPreview(configText);
     } catch (err) {
       setErrorMsg(String(err));
+    }
+  };
+
+  const handleExportCloudBundle = async () => {
+    const out = outputDir.trim() || datasetDir.trim();
+    if (!out) return;
+    setBusy(true);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    try {
+      const res = await api.voiceTrainingExportCloudBundle({
+        config: buildTrainingConfig(),
+        provider: cloudProvider,
+        outputDir: out,
+      });
+      setInfoMsg(t('voiceTraining.cloudBundleExported', { path: res.bundleDir }));
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportMergedGguf = async () => {
+    if (
+      !loraPath.trim() ||
+      !mergeBasePath.trim() ||
+      !mergeScriptPath.trim() ||
+      !mergeConverterBin.trim() ||
+      !mergeOutputPath.trim()
+    ) {
+      return;
+    }
+    setBusy(true);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    try {
+      const res = await api.voiceTrainingExportMergedGguf({
+        loraPath: loraPath.trim(),
+        baseModelPath: mergeBasePath.trim(),
+        mergeScriptPath: mergeScriptPath.trim(),
+        audiocppGgufBin: mergeConverterBin.trim(),
+        outputGgufPath: mergeOutputPath.trim(),
+        quantType: mergeQuantType,
+      });
+      setInfoMsg(t('voiceTraining.mergeExportDone', { path: res.outputGgufPath }));
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -623,6 +720,47 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
               <span className="text-[11px]">{t('voiceTraining.speakerFilter')}</span>
               <Switch checked={runSpeakerFilter} onChange={setRunSpeakerFilter} />
             </label>
+            <label className="flex items-center justify-between gap-2 sm:col-span-3 pt-1 border-t border-[var(--border)]/40">
+              <span className="text-[11px]">{t('voiceTraining.subwindowCheckLabel')}</span>
+              <Switch
+                checked={runSpeakerSubwindowCheck}
+                onChange={setRunSpeakerSubwindowCheck}
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="space-y-1">
+              <span className="text-[11px] text-[var(--fg-dim)]">
+                {t('voiceTraining.secondaryAsrLabel')}
+              </span>
+              <select
+                value={secondaryAsrModel}
+                onChange={(e) => setSecondaryAsrModel(e.target.value)}
+                className="form-input text-xs w-full"
+              >
+                <option value="none">{t('voiceTraining.secondaryAsrNone')}</option>
+                <option value="whisper">Whisper (GGUF)</option>
+                <option value="parakeet">Parakeet TDT v3</option>
+                <option value="qwen3-asr">Qwen3-ASR</option>
+                <option value="crisperwhisper">CrisperWhisper</option>
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-[var(--fg-dim)]">
+                {t('voiceTraining.dualAsrMaxWerLabel')}
+              </span>
+              <input
+                type="number"
+                min={0.05}
+                max={0.5}
+                step={0.05}
+                disabled={secondaryAsrModel === 'none'}
+                value={dualAsrMaxWer}
+                onChange={(e) => setDualAsrMaxWer(Number(e.target.value) || 0.15)}
+                className="form-input text-xs w-full font-mono disabled:opacity-50"
+              />
+            </label>
           </div>
 
           <div className="grid grid-cols-3 gap-3">
@@ -730,51 +868,110 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                   dur: datasetReport.rejectedDuration,
                   asr: datasetReport.rejectedAsrRate,
                 })}
+                {(datasetReport.rejectedSpeakerOverlap > 0 || datasetReport.rejectedDualAsr > 0) && (
+                  <span className="ms-2">
+                    {t('voiceTraining.reportRejectedExtra', {
+                      overlap: datasetReport.rejectedSpeakerOverlap,
+                      dualAsr: datasetReport.rejectedDualAsr,
+                    })}
+                  </span>
+                )}
               </div>
             </div>
           )}
 
           {showClips && clips.length > 0 && (
-            <div className="max-h-44 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--panel)] divide-y divide-[var(--border)]/50">
-              {clips.slice(0, 50).map((clip) => (
-                <div
-                  key={clip.path}
-                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[var(--fg)]">{clip.text}</div>
-                    <div className="text-[10px] font-mono text-[var(--fg-dim)]">
-                      {clip.durationSec.toFixed(1)}s · SNR {clip.snrDb.toFixed(0)} dB
-                      {clip.speakerSimilarity != null
-                        ? ` · sim ${clip.speakerSimilarity.toFixed(2)}`
-                        : ''}{' '}
-                      · {clip.split}
+            <div className="max-h-60 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--panel)] divide-y divide-[var(--border)]/50">
+              {clips.slice(0, 50).map((clip) => {
+                const isEditing = editingClipPath === clip.path;
+                return (
+                  <div key={clip.path} className="px-2.5 py-1.5 text-[11px] space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[var(--fg)]">{clip.text}</div>
+                        <div className="text-[10px] font-mono text-[var(--fg-dim)]">
+                          {clip.durationSec.toFixed(1)}s · SNR {clip.snrDb.toFixed(0)} dB
+                          {clip.speakerSimilarity != null
+                            ? ` · sim ${clip.speakerSimilarity.toFixed(2)}`
+                            : ''}{' '}
+                          · {clip.split}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isEditing) {
+                            setEditingClipPath(null);
+                          } else {
+                            setEditingClipPath(clip.path);
+                            setEditingClipText(clip.text);
+                          }
+                        }}
+                        className="btn-secondary !px-2 !py-1"
+                        title={t('voiceTraining.editClipBtn')}
+                      >
+                        {isEditing ? <X size={10} /> : <Pencil size={10} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (playingClipPath === clip.path) {
+                            stopClipPreview();
+                          } else {
+                            void playClipFromPath(clip.path, clip.path);
+                          }
+                        }}
+                        className="btn-secondary !px-2 !py-1"
+                        title={t('voiceTraining.playClipBtn')}
+                      >
+                        {playingClipPath === clip.path ? <Square size={10} /> : <Play size={10} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteClip(clip.path)}
+                        className="btn-secondary !px-2 !py-1 text-[var(--c-errored)]"
+                        title={t('common.delete')}
+                      >
+                        <Trash2 size={10} />
+                      </button>
                     </div>
+                    {isEditing && (
+                      <div className="space-y-1.5 pt-1">
+                        <input
+                          type="text"
+                          value={editingClipText}
+                          onChange={(e) => setEditingClipText(e.target.value)}
+                          className="form-input text-[11px] w-full"
+                        />
+                        <div className="flex flex-wrap items-center gap-1">
+                          {STYLE_TAG_CHIPS.map((chip) => (
+                            <button
+                              key={chip}
+                              type="button"
+                              onClick={() =>
+                                setEditingClipText((prev) =>
+                                  prev.startsWith('(') ? prev : `${chip} ${prev}`
+                                )
+                              }
+                              className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--control-bg)] border border-[var(--border)] hover:bg-[var(--panel-hover)]"
+                            >
+                              {chip}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            disabled={busy || !editingClipText.trim()}
+                            onClick={() => void handleSaveClipText(clip.path)}
+                            className="btn-primary !px-2 !py-0.5 text-[10px] ms-auto"
+                          >
+                            {t('common.save')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (playingClipPath === clip.path) {
-                        stopClipPreview();
-                      } else {
-                        void playClipFromPath(clip.path, clip.path);
-                      }
-                    }}
-                    className="btn-secondary !px-2 !py-1"
-                    title={t('voiceTraining.playClipBtn')}
-                  >
-                    {playingClipPath === clip.path ? <Square size={10} /> : <Play size={10} />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteClip(clip.path)}
-                    className="btn-secondary !px-2 !py-1 text-[var(--c-errored)]"
-                    title={t('common.delete')}
-                  >
-                    <Trash2 size={10} />
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -977,10 +1174,39 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
             <span className="text-[11px]">{t('voiceTraining.rightsConfirm')}</span>
           </label>
 
+          {activeEngine?.status === 'experimental' && !envStatus?.scriptExists && (
+            <div className="px-3 py-2 rounded-md border border-[var(--c-processing)]/40 bg-[var(--c-processing)]/10 text-[var(--fg)] text-[11px]">
+              {t('voiceTraining.experimentalScriptNotice', {
+                engine: activeEngine.id,
+                script: activeEngine.scriptFilename,
+                repo: activeEngine.repoUrl,
+              })}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={handlePreviewYaml} className="btn-secondary text-xs">
               {t('voiceTraining.previewYamlBtn')}
             </button>
+            <div className="flex items-center gap-1">
+              <select
+                value={cloudProvider}
+                onChange={(e) => setCloudProvider(e.target.value as 'runpod' | 'modal')}
+                className="form-input text-xs !py-1"
+              >
+                <option value="runpod">RunPod</option>
+                <option value="modal">Modal</option>
+              </select>
+              <button
+                type="button"
+                disabled={busy || (!outputDir.trim() && !datasetDir.trim())}
+                onClick={() => void handleExportCloudBundle()}
+                className="btn-secondary inline-flex items-center gap-1.5 text-xs disabled:opacity-50"
+              >
+                <CloudUpload size={12} />
+                <span>{t('voiceTraining.exportCloudBtn')}</span>
+              </button>
+            </div>
             {trainStatus.state === 'running' ? (
               <button
                 type="button"
@@ -993,7 +1219,13 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
             ) : (
               <button
                 type="button"
-                disabled={busy || !voiceRightsConfirmed || !datasetDir.trim() || !outputDir.trim()}
+                disabled={
+                  busy ||
+                  !voiceRightsConfirmed ||
+                  !datasetDir.trim() ||
+                  !outputDir.trim() ||
+                  (activeEngine?.status === 'experimental' && !envStatus?.scriptExists)
+                }
                 onClick={handleStartTraining}
                 className="btn-primary inline-flex items-center gap-1.5 text-xs disabled:opacity-50"
               >
@@ -1166,6 +1398,78 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
             <CheckCircle2 size={13} />
             <span>{t('voiceTraining.activateBtn')}</span>
           </button>
+
+          <div className="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 space-y-2">
+            <button
+              type="button"
+              onClick={() => setShowMergeExport((v) => !v)}
+              className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)] cursor-pointer"
+            >
+              <PackageCheck size={13} />
+              <span>{t('voiceTraining.mergeGgufToggle')}</span>
+            </button>
+            {showMergeExport && (
+              <div className="space-y-2 pt-1">
+                <p className="text-[11px] text-[var(--fg-dim)]">
+                  {t('voiceTraining.mergeGgufDesc')}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <PathInput
+                    value={mergeBasePath}
+                    onChange={setMergeBasePath}
+                    placeholder={t('voiceTraining.mergeBasePlaceholder')}
+                    dialogTitle={t('voiceTraining.mergeBasePlaceholder')}
+                  />
+                  <PathInput
+                    value={mergeScriptPath}
+                    onChange={setMergeScriptPath}
+                    placeholder="tools/lora/merge_lora.py"
+                    dialogTitle="merge_lora.py"
+                  />
+                  <PathInput
+                    value={mergeConverterBin}
+                    onChange={setMergeConverterBin}
+                    placeholder="audiocpp_gguf.exe"
+                    dialogTitle="audiocpp_gguf"
+                  />
+                  <PathInput
+                    value={mergeOutputPath}
+                    onChange={setMergeOutputPath}
+                    placeholder="merged_voice_q8_0.gguf"
+                    dialogTitle={t('voiceTraining.mergeOutputPlaceholder')}
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={mergeQuantType}
+                    onChange={(e) => setMergeQuantType(e.target.value)}
+                    className="form-input text-xs"
+                  >
+                    <option value="q8_0">q8_0</option>
+                    <option value="bf16">bf16</option>
+                    <option value="f16">f16</option>
+                    <option value="q4_k">q4_k</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={
+                      busy ||
+                      !loraPath.trim() ||
+                      !mergeBasePath.trim() ||
+                      !mergeScriptPath.trim() ||
+                      !mergeConverterBin.trim() ||
+                      !mergeOutputPath.trim()
+                    }
+                    onClick={() => void handleExportMergedGguf()}
+                    className="btn-secondary inline-flex items-center gap-1.5 text-xs disabled:opacity-50"
+                  >
+                    <PackageCheck size={12} />
+                    <span>{t('voiceTraining.mergeExportBtn')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </Modal>

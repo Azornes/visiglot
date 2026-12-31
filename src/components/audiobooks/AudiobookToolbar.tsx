@@ -71,6 +71,7 @@ export interface AudiobookToolbarProps {
   onSaveProjectFile: () => void;
   onOpenMetadata: () => void;
   onOpenAiTools: () => void;
+  onOpenVoiceTraining?: () => void;
   onToggleFindReplace?: () => void;
   onOpenExport: () => void;
   onOpenTtsSettings: () => void;
@@ -114,6 +115,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
   onSaveProjectFile,
   onOpenMetadata,
   onOpenAiTools,
+  onOpenVoiceTraining,
   onToggleFindReplace,
   onOpenExport,
   onOpenTtsSettings,
@@ -316,6 +318,17 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                 <Wand2 size={13} className="text-[var(--accent)]" />
                 <span>{t('audiobooks.ai.toolbarBtn', { defaultValue: 'AI Tools' })}</span>
               </button>
+              {onOpenVoiceTraining && (
+                <button
+                  type="button"
+                  onClick={onOpenVoiceTraining}
+                  data-testid="audiobook-train-lora-btn"
+                  className="h-7 px-2.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Sparkles size={13} className="text-[var(--accent)]" />
+                  <span>{t('voiceTraining.openWizardBtn')}</span>
+                </button>
+              )}
               {onToggleFindReplace && (
                 <button
                   type="button"

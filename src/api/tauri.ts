@@ -4,6 +4,10 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   AppSettings,
   ActivateLoraProfileRequest,
+  CloudBundleRequest,
+  CloudBundleResult,
+  MergedGgufExportRequest,
+  MergedGgufExportResult,
   VoiceProfile,
   VoiceTrainingClipMeta,
   VoiceTrainingConfig,
@@ -1592,8 +1596,40 @@ export const api = {
     })) as VoiceTrainingClipMeta[];
   },
 
+  async voiceTrainingUpdateDatasetClip(
+    datasetDir: string,
+    clipPath: string,
+    text: string
+  ): Promise<VoiceTrainingClipMeta[]> {
+    return (await invokeTyped('voice_training_update_dataset_clip', {
+      datasetDir,
+      clipPath,
+      text,
+    })) as VoiceTrainingClipMeta[];
+  },
+
   async voiceTrainingBuildVoxcpmYaml(config: VoiceTrainingConfig): Promise<string> {
     return await invokeTyped('voice_training_build_voxcpm_yaml', { config });
+  },
+
+  async voiceTrainingBuildEngineConfig(config: VoiceTrainingConfig): Promise<string> {
+    return await invokeTyped('voice_training_build_engine_config', { config });
+  },
+
+  async voiceTrainingExportMergedGguf(
+    request: MergedGgufExportRequest
+  ): Promise<MergedGgufExportResult> {
+    return (await invokeTyped('voice_training_export_merged_gguf', {
+      request,
+    })) as MergedGgufExportResult;
+  },
+
+  async voiceTrainingExportCloudBundle(
+    request: CloudBundleRequest
+  ): Promise<CloudBundleResult> {
+    return (await invokeTyped('voice_training_export_cloud_bundle', {
+      request,
+    })) as CloudBundleResult;
   },
 
   async voiceTrainingStart(config: VoiceTrainingConfig): Promise<VoiceTrainingStatus> {

@@ -5334,6 +5334,22 @@
     "engineLabel": "محرك التدريب (بيئة معزولة)",
     "isolatedVenvHint": "بيئة معزولة: engines/{{engine}}/.venv",
     "asrModelLabel": "نموذج التعرف على الكلام (ASR)",
-    "asrAutoOption": "تلقائي (Whisper للبولندية)"
+    "asrAutoOption": "تلقائي (Whisper للبولندية)",
+    "subwindowCheckLabel": "فحص نوافذ 2 ثانية لاكتشاف تداخل المتحدثين (ReDimNet2+)",
+    "secondaryAsrLabel": "نموذج ASR الثاني (Dual-ASR)",
+    "secondaryAsrNone": "إيقاف (ASR واحد)",
+    "dualAsrMaxWerLabel": "أقصى WER مسموح (Dual-ASR)",
+    "reportRejectedExtra": "تداخل: {{overlap}}، Dual-ASR: {{dualAsr}}.",
+    "editClipBtn": "تعديل النص / وسم الأسلوب",
+    "clipTextSaved": "تم تحديث نص المقطع وإعادة كتابة ملفات JSONL.",
+    "experimentalScriptNotice": "المحرك {{engine}} تجريبي: ضع {{script}} من {{repo}} داخل مجلد engines/{{engine}}/ المعزول (أو حدد trainScriptPath) لتفعيل التدريب.",
+    "exportCloudBtn": "تصدير حزمة السحابة",
+    "cloudBundleExported": "تم تصدير حزمة التدريب السحابي إلى {{path}}.",
+    "mergeGgufToggle": "تصدير ملف GGUF مدمج مستقل (اختياري)",
+    "mergeGgufDesc": "يدمج محول VoxCPM 2 LoRA مع نموذج أساس BF16/F16 باستخدام tools/lora/merge_lora.py وaudiocpp_gguf.",
+    "mergeBasePlaceholder": "نموذج أساس BF16/F16 GGUF",
+    "mergeOutputPlaceholder": "مسار ملف GGUF المدمج",
+    "mergeExportBtn": "دمج إلى GGUF",
+    "mergeExportDone": "تم تصدير ملف GGUF المدمج إلى {{path}}."
   }
 }
