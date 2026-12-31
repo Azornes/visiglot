@@ -29,6 +29,12 @@ pub const SHARED_TRANSFORMERS_VERSION: &str = "5.27.1";
 pub const SHARED_PEFT_VERSION: &str = "0.22.0";
 pub const SHARED_DIFFUSERS_SPEC: &str = ">=0.37.1,<0.45.0";
 pub const SHARED_NUMPY_SPEC: &str = ">=1.26.0,<2.3.0";
+pub const SHARED_PROTOBUF_SPEC: &str = ">=6.31.1";
+pub const SHARED_SETUPTOOLS_SPEC: &str = ">=75.0.0,<81.0.0";
+pub const VOXCPM_GIT_SPEC: &str =
+    "voxcpm @ git+https://github.com/OpenBMB/VoxCPM.git@9d95dd132ad4c54b42ed50561ff878b18e4c75de";
+pub const DACVAE_GIT_SPEC: &str =
+    "dacvae @ git+https://github.com/facebookresearch/dacvae@414c20785fc3a28373073ea8ef7a1316eeeaca6e";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -357,6 +363,26 @@ dependencies = [
     "lightning>=2.5.0",
     "torchdata>=0.11.0",
     "tqdm>=4.67.0",
+    "argbind>=0.3.7",
+    "{voxcpm_spec}",
+    "qwen-asr>=0.0.6",
+    "qwen-tts>=0.1.1",
+    "descript-audio-codec>=1.0.0",
+    "{dacvae_spec}",
+    "ffmpy>=0.3.0",
+    "absl-py>=2.0.0",
+    "resemble-perth>=1.0.1",
+    "conformer>=0.3.2",
+    "s3tokenizer>=0.2.0",
+    "vector-quantize-pytorch>=1.27.15",
+    "pypinyin>=0.50.0",
+    "jieba>=0.42.1",
+    "rjieba>=0.1.0",
+    "unidecode>=1.3.0",
+    "pywavelets>=1.9.0",
+    "tensorboard>=2.18.0",
+    "matplotlib>=3.7.5",
+    "setuptools{setuptools_spec}",
 ]
 
 [[tool.uv.index]]
@@ -370,7 +396,9 @@ torchaudio = {{ index = "{index_name}" }}
 torchvision = {{ index = "{index_name}" }}
 
 [tool.uv]
-# Prevent legacy upstream packages from silently downgrading the unified runtime core.
+# Prevent legacy upstream packages from silently downgrading the unified runtime core
+# (e.g. qwen-asr/qwen-tts pin transformers 4.57.x, descript-audiotools pins protobuf<3.20,
+# and setuptools>=81 removed pkg_resources needed by resemble-perth).
 override-dependencies = [
     "torch=={torch_ver}",
     "torchaudio=={ta_ver}",
@@ -378,6 +406,8 @@ override-dependencies = [
     "transformers=={tf_ver}",
     "peft=={peft_ver}",
     "numpy{np_spec}",
+    "protobuf{protobuf_spec}",
+    "setuptools{setuptools_spec}",
 ]
 "#,
         id = profile.id.replace('_', "-"),
@@ -390,6 +420,10 @@ override-dependencies = [
         peft_ver = profile.peft_version,
         diff_spec = SHARED_DIFFUSERS_SPEC,
         np_spec = SHARED_NUMPY_SPEC,
+        voxcpm_spec = VOXCPM_GIT_SPEC,
+        dacvae_spec = DACVAE_GIT_SPEC,
+        setuptools_spec = SHARED_SETUPTOOLS_SPEC,
+        protobuf_spec = SHARED_PROTOBUF_SPEC,
         index_name = index_name,
         index_url = profile.index_url,
     )
@@ -423,7 +457,11 @@ def _triton_available() -> bool:
 
 
 def _patch_hub_kernels_if_no_triton() -> None:
-    if _triton_available():
+    # Always disable automatic remote HF Hub kernel downloads by default (both security &
+    # Windows stability — kernels==0.19.3 refuses unverified publisher trust status on cu132).
+    # Local triton-windows remains fully available for @triton.jit / torch.compile.
+    # Users may opt in explicitly with VISIGLOT_ALLOW_HUB_KERNELS=1.
+    if os.environ.get("VISIGLOT_ALLOW_HUB_KERNELS") == "1" and _triton_available():
         return
     os.environ.setdefault("USE_KERNELS", "0")
     os.environ.setdefault("TRANSFORMERS_NO_KERNELS", "1")
@@ -439,6 +477,8 @@ def _patch_hub_kernels_if_no_triton() -> None:
         import transformers.modeling_utils as mu
 
         mu.is_kernels_available = lambda: False
+        if hasattr(mu, "PreTrainedModel") and hasattr(mu.PreTrainedModel, "set_use_kernels"):
+            mu.PreTrainedModel.set_use_kernels = lambda self, *a, **kw: None  # type: ignore[method-assign]
     except Exception:
         pass
 
@@ -475,7 +515,461 @@ def _patch_torchaudio_load_fallback() -> None:
     torchaudio.load = _safe_load
 
 
+def _patch_torch_jit_script_compat() -> None:
+    """Restore eager no-op @torch.jit.script removed in PyTorch 2.16+ so voxcpm,
+    descript-audio-codec, and dacvae import and train cleanly in both runtimes."""
+    try:
+        import torch
+
+        if not hasattr(torch, "jit"):
+            return
+        if not hasattr(torch.jit, "script"):
+            def _eager_script(obj=None, *args, **kwargs):
+                if obj is None:
+                    return lambda fn: fn
+                return obj
+
+            torch.jit.script = _eager_script  # type: ignore[attr-defined]
+        if not hasattr(torch.jit, "script_if_tracing"):
+            torch.jit.script_if_tracing = lambda fn: fn  # type: ignore[attr-defined]
+        if not hasattr(torch.jit, "unused"):
+            torch.jit.unused = lambda fn: fn  # type: ignore[attr-defined]
+        if not hasattr(torch.jit, "ignore"):
+            torch.jit.ignore = lambda fn=None, **kw: fn if fn is not None else (lambda f: f)  # type: ignore[attr-defined]
+        if not hasattr(torch.jit, "export"):
+            torch.jit.export = lambda fn: fn  # type: ignore[attr-defined]
+    except Exception:
+        pass
+
+
+def _patch_perth_watermarker_fallback() -> None:
+    """Fallback to DummyWatermarker if resemble-perth could not load PerthImplicitWatermarker
+    (e.g. if an external venv upgraded setuptools>=81 and removed pkg_resources)."""
+    try:
+        import perth
+
+        if getattr(perth, "PerthImplicitWatermarker", None) is None and hasattr(
+            perth, "DummyWatermarker"
+        ):
+            perth.PerthImplicitWatermarker = perth.DummyWatermarker
+    except Exception:
+        pass
+
+
 def _patch_transformers_cross_version() -> None:
+    # 0. Support both @check_model_inputs() (transformers 4.x) and @check_model_inputs (5.x)
+    #    needed by qwen-asr==0.0.6 and qwen-tts==0.1.1 on transformers 5.27.1.
+    try:
+        import inspect
+        import transformers.utils.generic as tug
+
+        orig_check = getattr(tug, "check_model_inputs", None)
+        if orig_check is not None and not getattr(orig_check, "_visiglot_patched", False):
+            sig = inspect.signature(orig_check)
+            params = list(sig.parameters.values())
+            if len(params) == 1 and params[0].default is inspect.Parameter.empty:
+                def _compat_check_model_inputs(func=None, *args, **kwargs):
+                    if func is None:
+                        return lambda fn: orig_check(fn)
+                    return orig_check(func)
+
+                _compat_check_model_inputs._visiglot_patched = True  # type: ignore[attr-defined]
+                tug.check_model_inputs = _compat_check_model_inputs
+                try:
+                    import transformers.utils as tu
+
+                    if hasattr(tu, "check_model_inputs"):
+                        tu.check_model_inputs = _compat_check_model_inputs
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+    # 0b. Allow duplicate AutoModel/AutoConfig/AutoProcessor registrations (e.g. VibeVoice
+    #     custom model modules colliding with built-in transformers 5.x registry entries).
+    try:
+        from transformers.models.auto import auto_factory as af
+
+        lazy_cls = getattr(af, "_LazyAutoMapping", None)
+        if lazy_cls is not None and not getattr(lazy_cls.register, "_visiglot_patched", False):
+            orig_lazy_reg = lazy_cls.register
+
+            def _compat_lazy_reg(self, key, value, exist_ok=False):
+                return orig_lazy_reg(self, key, value, exist_ok=True)
+
+            _compat_lazy_reg._visiglot_patched = True  # type: ignore[attr-defined]
+            lazy_cls.register = _compat_lazy_reg  # type: ignore[method-assign]
+
+        cls = af._BaseAutoModelClass
+        if not getattr(cls.register, "_visiglot_patched", False):
+            orig_reg = cls.register.__func__
+
+            @classmethod  # type: ignore[misc]
+            def _compat_register(subcls, config_class, model_class, exist_ok=False):
+                return orig_reg(subcls, config_class, model_class, exist_ok=True)
+
+            _compat_register._visiglot_patched = True  # type: ignore[attr-defined]
+            cls.register = _compat_register  # type: ignore[method-assign]
+    except Exception:
+        pass
+    try:
+        from transformers.models.auto import configuration_auto as ca
+
+        cm = ca.CONFIG_MAPPING
+        if not getattr(cm.register, "_visiglot_patched", False):
+            orig_cm_reg = cm.register
+
+            def _compat_cm_register(key, value, exist_ok=False):
+                return orig_cm_reg(key, value, exist_ok=True)
+
+            _compat_cm_register._visiglot_patched = True  # type: ignore[attr-defined]
+            cm.register = _compat_cm_register  # type: ignore[method-assign]
+
+        AutoConfig = ca.AutoConfig
+        orig_attr = AutoConfig.__dict__.get("register")
+        if orig_attr is not None and not getattr(
+            getattr(orig_attr, "__func__", orig_attr), "_visiglot_patched", False
+        ):
+            orig_fn = orig_attr.__func__ if isinstance(orig_attr, staticmethod) else orig_attr
+
+            def _compat_cfg_register(model_type, config, exist_ok=False):
+                return orig_fn(model_type, config, exist_ok=True)
+
+            _compat_cfg_register._visiglot_patched = True  # type: ignore[attr-defined]
+            AutoConfig.register = staticmethod(_compat_cfg_register)  # type: ignore[method-assign]
+    except Exception:
+        pass
+
+    # 0c. Allow Qwen3TTSTokenizerV2Encoder (qwen-tts==0.1.1) to assign None to MimiModel's
+    #     read-only deprecated properties (upsample, downsample, decoder_transformer) on 5.27.1.
+    try:
+        import inspect
+        import transformers.models.mimi.modeling_mimi as mm
+
+        mimi_cls = getattr(mm, "MimiModel", None)
+        if mimi_cls is not None:
+            for _prop_name in ("upsample", "downsample", "decoder_transformer"):
+                _prop = inspect.getattr_static(mimi_cls, _prop_name, None)
+                if isinstance(_prop, property) and _prop.fset is None and _prop.fget is not None:
+                    def _make_rw(pname, orig_get):
+                        backing = f"_visiglot_override_{pname}"
+
+                        def _getter(self):
+                            if backing in self.__dict__:
+                                return self.__dict__[backing]
+                            return orig_get(self)
+
+                        def _setter(self, value):
+                            self.__dict__[backing] = value
+
+                        return property(_getter, _setter)
+
+                    setattr(mimi_cls, _prop_name, _make_rw(_prop_name, _prop.fget))
+    except Exception:
+        pass
+
+    # 0e. Prevent ResidualFSQ.__init__ assertion failure under transformers 5.x meta-device
+    #     initialization (e.g. ACE-Step 1.5 AceStepAudioTokenizer calls (levels_tensor > 1).all()).
+    try:
+        import torch
+        import vector_quantize_pytorch.residual_fsq as _rfsq
+
+        _fsq_cls = getattr(_rfsq, "ResidualFSQ", None)
+        if _fsq_cls is not None and not getattr(_fsq_cls.__init__, "_visiglot_patched", False):
+            _orig_fsq_init = _fsq_cls.__init__
+
+            def _compat_fsq_init(self, *args, **kwargs):
+                with torch.device("cpu"):
+                    return _orig_fsq_init(self, *args, **kwargs)
+
+            _compat_fsq_init._visiglot_patched = True  # type: ignore[attr-defined]
+            _fsq_cls.__init__ = _compat_fsq_init
+    except Exception:
+        pass
+
+    # 0d. Restore removed transformers.models.qwen2.tokenization_qwen2_fast alias (VibeVoice)
+    #     and expose Qwen2TokenizerFast (merged into Qwen2Tokenizer in transformers 5.x).
+    try:
+        if "transformers.models.qwen2.tokenization_qwen2_fast" not in sys.modules:
+            import transformers.models.qwen2.tokenization_qwen2 as _q2tok
+
+            if not hasattr(_q2tok, "Qwen2TokenizerFast") and hasattr(_q2tok, "Qwen2Tokenizer"):
+                _q2tok.Qwen2TokenizerFast = _q2tok.Qwen2Tokenizer  # type: ignore[attr-defined]
+            sys.modules["transformers.models.qwen2.tokenization_qwen2_fast"] = _q2tok
+    except Exception:
+        pass
+
+    # 0f. Restore ROPE_INIT_FUNCTIONS['default'] removed in transformers 5.x (qwen-tts==0.1.1).
+    try:
+        import torch
+        import transformers.modeling_rope_utils as _mru
+
+        if "default" not in _mru.ROPE_INIT_FUNCTIONS:
+            _native_default = getattr(_mru, "compute_default_rope_parameters", None)
+
+            def _visiglot_default_rope(config=None, device=None, seq_len=None, **rope_kwargs):
+                if callable(_native_default):
+                    return _native_default(config, device, seq_len=seq_len, **rope_kwargs)
+                rope_params = getattr(config, "rope_parameters", None) or {}
+                base = float(
+                    rope_params.get("rope_theta")
+                    if rope_params.get("rope_theta") is not None
+                    else (getattr(config, "rope_theta", None) or 10000.0)
+                )
+                partial_raw = rope_params.get("partial_rotary_factor")
+                if partial_raw is None:
+                    partial_raw = getattr(config, "partial_rotary_factor", 1.0)
+                partial = float(partial_raw if partial_raw is not None else 1.0)
+                head_dim = getattr(config, "head_dim", None) or (
+                    config.hidden_size // config.num_attention_heads
+                )
+                dim = int(head_dim * partial)
+                inv_freq = 1.0 / (
+                    base ** (torch.arange(0, dim, 2, dtype=torch.int64).to(device=device, dtype=torch.float) / dim)
+                )
+                return inv_freq, 1.0
+
+            _mru.ROPE_INIT_FUNCTIONS["default"] = _visiglot_default_rope
+    except Exception:
+        pass
+
+    # 0g. Guard PreTrainedConfig.validate_token_ids and restore 4.x default token-id attrs
+    #     (fixes qwen-asr thinker_config init ordering and qwen-tts pad_token_id on 5.27.1).
+    try:
+        from transformers.configuration_utils import PreTrainedConfig
+
+        if hasattr(PreTrainedConfig, "validate_token_ids") and not getattr(
+            PreTrainedConfig.validate_token_ids, "_visiglot_patched", False
+        ):
+            _orig_val_tok = PreTrainedConfig.validate_token_ids
+
+            def _compat_val_tok(self):
+                try:
+                    return _orig_val_tok(self)
+                except AttributeError:
+                    return None
+
+            _compat_val_tok._visiglot_patched = True  # type: ignore[attr-defined]
+            PreTrainedConfig.validate_token_ids = _compat_val_tok  # type: ignore[method-assign]
+            _cv = getattr(PreTrainedConfig, "__class_validators__", None)
+            if isinstance(_cv, list):
+                PreTrainedConfig.__class_validators__ = [
+                    _compat_val_tok if getattr(v, "__name__", "") == "validate_token_ids" else v
+                    for v in _cv
+                ]
+            # Also patch PreTrainedConfig.validate wrapper so subclasses with copied validator lists stay guarded
+            _orig_pc_validate = getattr(PreTrainedConfig, "validate", None)
+            if _orig_pc_validate is not None and not getattr(_orig_pc_validate, "_visiglot_patched", False):
+                def _compat_pc_validate(self):
+                    try:
+                        return _orig_pc_validate(self)
+                    except AttributeError:
+                        return None
+                _compat_pc_validate._visiglot_patched = True  # type: ignore[attr-defined]
+                _compat_pc_validate.__is_defined_by_strict_decorator__ = True  # type: ignore[attr-defined]
+                PreTrainedConfig.validate = _compat_pc_validate  # type: ignore[method-assign]
+
+        if not getattr(PreTrainedConfig.__init__, "_visiglot_patched", False):
+            _orig_cfg_init = PreTrainedConfig.__init__
+
+            def _compat_cfg_init(self, *args, **kwargs):
+                _orig_cfg_init(self, *args, **kwargs)
+                for _tok_attr in ("pad_token_id", "bos_token_id", "eos_token_id"):
+                    if _tok_attr not in self.__dict__:
+                        try:
+                            object.__getattribute__(self, _tok_attr)
+                        except AttributeError:
+                            self.__dict__[_tok_attr] = None
+
+            _compat_cfg_init._visiglot_patched = True  # type: ignore[attr-defined]
+            PreTrainedConfig.__init__ = _compat_cfg_init  # type: ignore[method-assign]
+    except Exception:
+        pass
+
+    # 0g2. Strip stale _from_auto from nested AutoModel.from_pretrained calls (qwen-tts==0.1.1)
+    #      and guard PreTrainedModel.init_weights for 4.x tie_weights() signatures (VibeVoice).
+    try:
+        from transformers.models.auto import auto_factory as _af
+
+        import transformers as _tf
+
+        def _wrap_auto_fp(cls_obj):
+            if cls_obj is None:
+                return
+            _raw_fp = cls_obj.__dict__.get("from_pretrained")
+            _fn = getattr(_raw_fp, "__func__", _raw_fp) if _raw_fp is not None else cls_obj.from_pretrained.__func__
+            if getattr(_fn, "_visiglot_patched", False):
+                return
+
+            def _compat_fp(subcls, pretrained_model_name_or_path, *model_args, **kwargs):
+                kwargs.pop("_from_auto", None)
+                return _fn(subcls, pretrained_model_name_or_path, *model_args, **kwargs)
+
+            _compat_fp._visiglot_patched = True  # type: ignore[attr-defined]
+            cls_obj.from_pretrained = classmethod(_compat_fp)  # type: ignore[method-assign]
+
+        _wrap_auto_fp(_af._BaseAutoModelClass)
+        for _cls_name in ("AutoModel", "AutoModelForCausalLM", "AutoModelForSpeechSeq2Seq"):
+            _wrap_auto_fp(getattr(_tf, _cls_name, None))
+    except Exception:
+        pass
+    try:
+        import inspect as _insp
+        import torch as _torch
+        from transformers.modeling_utils import PreTrainedModel, get_torch_context_manager_or_global_device
+
+        if not getattr(PreTrainedModel.init_weights, "_visiglot_patched", False):
+            _orig_init_w = PreTrainedModel.init_weights
+
+            def _compat_init_w(self):
+                try:
+                    return _orig_init_w(self)
+                except TypeError as exc:
+                    if "recompute_mapping" not in str(exc):
+                        raise
+                    if get_torch_context_manager_or_global_device() != _torch.device("meta"):
+                        self.initialize_weights()
+                    self.tie_weights()
+
+            _compat_init_w._visiglot_patched = True  # type: ignore[attr-defined]
+            PreTrainedModel.init_weights = _compat_init_w  # type: ignore[method-assign]
+
+        _fml_raw = PreTrainedModel.__dict__.get("_finalize_model_loading")
+        _orig_fml = _fml_raw.__func__ if isinstance(_fml_raw, staticmethod) else _fml_raw
+        if _orig_fml is not None and not getattr(_orig_fml, "_visiglot_patched", False):
+            def _compat_fml(model, load_config, loading_info):
+                _orig_tw = getattr(model, "tie_weights", None)
+                if callable(_orig_tw):
+                    def _safe_tw(*args, **kwargs):
+                        try:
+                            return _orig_tw(*args, **kwargs)
+                        except TypeError as exc:
+                            msg = str(exc)
+                            if "missing_keys" in msg or "recompute_mapping" in msg:
+                                return _orig_tw()
+                            raise
+                    model.tie_weights = _safe_tw  # type: ignore[method-assign]
+                try:
+                    return _orig_fml(model, load_config, loading_info)
+                finally:
+                    if callable(_orig_tw) and "tie_weights" in model.__dict__:
+                        del model.__dict__["tie_weights"]
+
+            _compat_fml._visiglot_patched = True  # type: ignore[attr-defined]
+            PreTrainedModel._finalize_model_loading = staticmethod(_compat_fml)  # type: ignore[method-assign]
+    except Exception:
+        pass
+
+    # 0g3. Bridge transformers 5.x input_features_mask -> legacy feature_attention_mask
+    #      for Qwen3ASRProcessor (qwen-asr==0.0.6).
+    try:
+        from transformers.processing_utils import ProcessorMixin
+
+        if not getattr(ProcessorMixin.__call__, "_visiglot_patched", False):
+            _orig_proc_call = ProcessorMixin.__call__
+
+            def _compat_proc_call(self, *args, **kwargs):
+                out = _orig_proc_call(self, *args, **kwargs)
+                if (
+                    type(self).__name__ == "Qwen3ASRProcessor"
+                    and out is not None
+                    and hasattr(out, "__contains__")
+                    and "input_features_mask" in out
+                    and "feature_attention_mask" not in out
+                ):
+                    out["feature_attention_mask"] = out["input_features_mask"]
+                return out
+
+            _compat_proc_call._visiglot_patched = True  # type: ignore[attr-defined]
+            ProcessorMixin.__call__ = _compat_proc_call  # type: ignore[method-assign]
+    except Exception:
+        pass
+
+    # 0g4. Wrap built-in transformers 5.x Qwen3ASRProcessor.__call__ directly
+    #      (overrides ProcessorMixin.__call__, returns input_features_mask instead of feature_attention_mask).
+    try:
+        import transformers.models.qwen3_asr.processing_qwen3_asr as _pqa
+
+        _q3p = getattr(_pqa, "Qwen3ASRProcessor", None)
+        if _q3p is not None and not getattr(_q3p.__call__, "_visiglot_patched", False):
+            _orig_q3p_call = _q3p.__call__
+
+            def _compat_q3p_call(self, *args, **kwargs):
+                out = _orig_q3p_call(self, *args, **kwargs)
+                if (
+                    out is not None
+                    and hasattr(out, "__contains__")
+                    and "input_features_mask" in out
+                    and "feature_attention_mask" not in out
+                ):
+                    out["feature_attention_mask"] = out["input_features_mask"]
+                return out
+
+            _compat_q3p_call._visiglot_patched = True  # type: ignore[attr-defined]
+            _q3p.__call__ = _compat_q3p_call  # type: ignore[method-assign]
+    except Exception:
+        pass
+
+    # 0g5. Bridge transformers 4.x create_causal_mask(input_embeds=..., cache_position=..., past_key_values=...)
+    #      -> transformers 5.x create_causal_mask(inputs_embeds=..., cache=...) (fixes qwen-tts==0.1.1).
+    try:
+        import inspect as _insp_m
+        import transformers.masking_utils as _mu_mask
+
+        for _fn_name in ("create_causal_mask", "create_sliding_window_causal_mask"):
+            _orig_m = getattr(_mu_mask, _fn_name, None)
+            if _orig_m is None or getattr(_orig_m, "_visiglot_patched", False):
+                continue
+            _sig_m = _insp_m.signature(_orig_m)
+            if "inputs_embeds" in _sig_m.parameters and "input_embeds" not in _sig_m.parameters:
+                def _make_mask_compat(orig_fn, has_cache_pos):
+                    def _compat_mask(*args, **kwargs):
+                        if "input_embeds" in kwargs and "inputs_embeds" not in kwargs:
+                            kwargs["inputs_embeds"] = kwargs.pop("input_embeds")
+                        if not has_cache_pos:
+                            kwargs.pop("cache_position", None)
+                        if "cache" not in kwargs:
+                            kwargs["cache"] = kwargs.get("past_key_values", None)
+                        return orig_fn(*args, **kwargs)
+
+                    _compat_mask._visiglot_patched = True  # type: ignore[attr-defined]
+                    return _compat_mask
+
+                setattr(
+                    _mu_mask,
+                    _fn_name,
+                    _make_mask_compat(_orig_m, "cache_position" in _sig_m.parameters),
+                )
+    except Exception:
+        pass
+
+    # 0h. Initialize diffusers/custom Scheduler subclasses on CPU even when transformers 5.x
+    #     constructs models under torch.device("meta") (fixes VibeVoice DPMSolverMultistepScheduler).
+    try:
+        import functools
+        import torch
+        import diffusers.configuration_utils as _dcu
+
+        if hasattr(_dcu, "register_to_config") and not getattr(
+            _dcu.register_to_config, "_visiglot_patched", False
+        ):
+            _orig_r2c = _dcu.register_to_config
+
+            def _compat_r2c(init):
+                @functools.wraps(init)
+                def _wrapped_init(self, *args, **kwargs):
+                    if type(self).__name__.endswith("Scheduler"):
+                        with torch.device("cpu"):
+                            return init(self, *args, **kwargs)
+                    return init(self, *args, **kwargs)
+
+                return _orig_r2c(_wrapped_init)
+
+            _compat_r2c._visiglot_patched = True  # type: ignore[attr-defined]
+            _dcu.register_to_config = _compat_r2c
+    except Exception:
+        pass
+
     # 1. Bridge transformers.initialization.no_init_weights (5.x) <-> modeling_utils (4.x)
     try:
         import transformers.initialization  # noqa: F401
@@ -495,42 +989,37 @@ def _patch_transformers_cross_version() -> None:
         from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
         if not getattr(PreTrainedTokenizerBase.add_special_tokens, "_visiglot_patched", False):
-            orig_add = PreTrainedTokenizerBase.add_special_tokens
+            import inspect as _inspect
 
-            def _compat_add(self, special_tokens_dict, replace_additional_special_tokens=True, **kwargs):
-                if "extra_special_tokens" in special_tokens_dict and "additional_special_tokens" not in special_tokens_dict:
-                    try:
-                        return orig_add(
-                            self,
-                            special_tokens_dict,
-                            replace_additional_special_tokens=replace_additional_special_tokens,
-                            **kwargs,
-                        )
-                    except TypeError:
+            orig_add = PreTrainedTokenizerBase.add_special_tokens
+            _add_params = _inspect.signature(orig_add).parameters
+            _is_v5_add = "replace_extra_special_tokens" in _add_params
+
+            def _compat_add(self, special_tokens_dict, **kwargs):
+                if _is_v5_add:
+                    if "replace_additional_special_tokens" in kwargs:
+                        val = kwargs.pop("replace_additional_special_tokens")
+                        kwargs.setdefault("replace_extra_special_tokens", val)
+                    if (
+                        "additional_special_tokens" in special_tokens_dict
+                        and "extra_special_tokens" not in special_tokens_dict
+                    ):
+                        remapped = dict(special_tokens_dict)
+                        remapped["extra_special_tokens"] = remapped.pop("additional_special_tokens")
+                        return orig_add(self, remapped, **kwargs)
+                    return orig_add(self, special_tokens_dict, **kwargs)
+                else:
+                    if "replace_extra_special_tokens" in kwargs:
+                        val = kwargs.pop("replace_extra_special_tokens")
+                        kwargs.setdefault("replace_additional_special_tokens", val)
+                    if (
+                        "extra_special_tokens" in special_tokens_dict
+                        and "additional_special_tokens" not in special_tokens_dict
+                    ):
                         remapped = dict(special_tokens_dict)
                         remapped["additional_special_tokens"] = remapped.pop("extra_special_tokens")
-                        kwargs.pop("replace_extra_special_tokens", None)
-                        return orig_add(
-                            self,
-                            remapped,
-                            replace_additional_special_tokens=replace_additional_special_tokens,
-                            **kwargs,
-                        )
-                try:
-                    return orig_add(
-                        self,
-                        special_tokens_dict,
-                        replace_additional_special_tokens=replace_additional_special_tokens,
-                        **kwargs,
-                    )
-                except TypeError:
-                    kwargs.pop("replace_extra_special_tokens", None)
-                    return orig_add(
-                        self,
-                        special_tokens_dict,
-                        replace_additional_special_tokens=replace_additional_special_tokens,
-                        **kwargs,
-                    )
+                        return orig_add(self, remapped, **kwargs)
+                    return orig_add(self, special_tokens_dict, **kwargs)
 
             _compat_add._visiglot_patched = True  # type: ignore[attr-defined]
             PreTrainedTokenizerBase.add_special_tokens = _compat_add  # type: ignore[method-assign]
@@ -616,8 +1105,10 @@ def apply_visiglot_compat_shim() -> None:
     os.environ.setdefault("WANDB_MODE", "disabled")
     os.environ.setdefault("WANDB_DISABLED", "true")
     os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")
+    _patch_torch_jit_script_compat()
     _patch_hub_kernels_if_no_triton()
     _patch_torchaudio_load_fallback()
+    _patch_perth_watermarker_fallback()
     _patch_transformers_cross_version()
     _patch_peft_causal_lm_guard()
 "#;
@@ -709,6 +1200,12 @@ Thu Dec 31 15:09:47 2026
         assert!(stable.contains("torchaudio==2.11.0+cu128"));
         assert!(stable.contains("torchvision==0.26.0+cu128"));
         assert!(stable.contains("transformers==5.27.1"));
+        assert!(stable.contains("setuptools>=75.0.0,<81.0.0"));
+        assert!(stable.contains("protobuf>=6.31.1"));
+        assert!(stable.contains("voxcpm @ git+"));
+        assert!(stable.contains("dacvae @ git+"));
+        assert!(stable.contains("qwen-asr>=0.0.6"));
+        assert!(stable.contains("qwen-tts>=0.1.1"));
         assert!(!stable.contains("triton-windows"));
 
         let latest = build_unified_runtime_pyproject_toml(&profiles[1]);
@@ -718,6 +1215,8 @@ Thu Dec 31 15:09:47 2026
         assert!(latest.contains("triton-windows>=3.9.0,<3.10.0"));
         assert!(latest.contains("override-dependencies"));
         assert!(latest.contains("transformers==5.27.1"));
+        assert!(latest.contains("setuptools>=75.0.0,<81.0.0"));
+        assert!(latest.contains("protobuf>=6.31.1"));
     }
 
     #[test]
