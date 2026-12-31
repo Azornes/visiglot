@@ -250,8 +250,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     }
     if (e.button === 0) {
       try {
-        const appWindow = getCurrentWebviewWindow();
-        await appWindow.startDragging();
+        await api.startWindowDragging();
         return;
       } catch {
         // Fallback to RAF-throttled pointer capture

@@ -581,6 +581,67 @@ pub fn apply_native_window_theme_hwnd(
     Ok(())
 }
 
+/// Packs Win32 screen cursor coordinates into an `LPARAM` (`MAKELPARAM(x, y)`)
+/// while preserving two's complement representation for negative multi-monitor coordinates.
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+fn pack_screen_points_lparam(x: i32, y: i32) -> isize {
+    let x_u16 = (x as i16) as u16;
+    let y_u16 = (y as i16) as u16;
+    (((y_u16 as u32) << 16) | (x_u16 as u32)) as isize
+}
+
+/// Initiates a native OS window drag on Windows without hitting `tao`'s stuck
+/// `window_state.dragging` guard (`tauri-apps/tao#1470`, introduced in `tao` 0.37.3
+/// and still present in 0.38.0/0.38.1), where a drag invoked after mouse-up never
+/// receives `WM_EXITSIZEMOVE` and silently blocks all future drags until a border resize.
+#[tauri::command]
+pub fn start_window_dragging(window: tauri::Window) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            GetAsyncKeyState, ReleaseCapture, VK_LBUTTON, VK_RBUTTON,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetCursorPos, GetSystemMetrics, HTCAPTION, PostMessageW, SM_SWAPBUTTON,
+            WM_NCLBUTTONDOWN,
+        };
+
+        let hwnd_raw = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+        window
+            .run_on_main_thread(move || unsafe {
+                let swapped = GetSystemMetrics(SM_SWAPBUTTON) != 0;
+                let primary_vk = if swapped {
+                    VK_RBUTTON.0 as i32
+                } else {
+                    VK_LBUTTON.0 as i32
+                };
+                if (GetAsyncKeyState(primary_vk) as u16 & 0x8000) == 0 {
+                    return;
+                }
+
+                let mut pos = POINT { x: 0, y: 0 };
+                if GetCursorPos(&mut pos).is_err() {
+                    return;
+                }
+                let hwnd = HWND(hwnd_raw as *mut core::ffi::c_void);
+                let lparam = LPARAM(pack_screen_points_lparam(pos.x, pos.y));
+                let _ = ReleaseCapture();
+                let _ = PostMessageW(
+                    Some(hwnd),
+                    WM_NCLBUTTONDOWN,
+                    WPARAM(HTCAPTION as usize),
+                    lparam,
+                );
+            })
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        window.start_dragging().map_err(|e| e.to_string())
+    }
+}
+
 #[tauri::command]
 pub fn set_window_theme_color(
     window: tauri::Window,
@@ -958,5 +1019,14 @@ mod tests {
                     .as_path()
             )
         );
+    }
+
+    #[test]
+    fn pack_screen_points_lparam_preserves_signed_coordinates() {
+        assert_eq!(pack_screen_points_lparam(0, 0), 0);
+        assert_eq!(pack_screen_points_lparam(100, 200), (200 << 16) | 100);
+        // Multi-monitor negative offsets wrap as 16-bit two's complement (MAKELPARAM).
+        assert_eq!(pack_screen_points_lparam(-10, -20), 0xFFEC_FFF6);
+        assert_eq!(pack_screen_points_lparam(-1, 50), (50 << 16) | 0xFFFF);
     }
 }

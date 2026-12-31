@@ -87,6 +87,7 @@ const TS_TESTS = [
   'src/utils/settingsBackup.test.ts',
   'src/utils/themeEngine.test.ts',
   'src/utils/tabHistory.test.ts',
+  'src/utils/windowDrag.test.ts',
   'src/layoutSolver.test.ts',
   'src/components/common/optionControls.test.ts',
   'src/components/ocr/ocrTaskQueue.test.ts',

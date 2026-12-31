@@ -6,8 +6,11 @@ import './i18n'
 import { AppErrorBoundary, lazyWithRetry } from './shared-ui'
 import { applyThemeToDom } from './utils/themeEngine.ts'
 import { loadCachedUiSettings } from './utils/settings.ts'
+import { installWindowsDragRegionFix } from './utils/windowDrag.ts'
+import { api } from './api/tauri.ts'
 
 if (typeof window !== 'undefined') {
+  installWindowsDragRegionFix(() => api.startWindowDragging());
   const params = new URLSearchParams(window.location.search);
   const win = params.get('window');
   if (win !== 'quick-popup' && win !== 'game-hud') {

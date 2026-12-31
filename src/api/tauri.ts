@@ -1327,6 +1327,10 @@ export const api = {
     }
   },
 
+  async startWindowDragging(): Promise<void> {
+    await invokeTyped('start_window_dragging');
+  },
+
   async setWindowThemeColor(params: {
     bgColor: string;
     textColor?: string;

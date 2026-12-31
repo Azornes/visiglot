@@ -1219,6 +1219,7 @@ pub fn run() {
             commands::import_setting_file,
             commands::get_system_font_families,
             commands::set_window_title,
+            commands::start_window_dragging,
             commands::set_window_theme_color,
             commands::open_ocr_verification_helper,
             commands::close_ocr_verification_helper,

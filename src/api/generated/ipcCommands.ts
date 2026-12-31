@@ -101,7 +101,7 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 220 as const;
+export const IPC_COMMAND_COUNT = 221 as const;
 
 export interface IpcCommandMap {
   voice_training_list_engines: { args: Record<string, never>; return: unknown[] };
@@ -224,6 +224,7 @@ export interface IpcCommandMap {
   import_setting_file: { args: { sourcePath: string; category: string; engineId?: string | null; allowedExtensions?: string[] | null }; return: string };
   get_system_font_families: { args: Record<string, never>; return: SystemFontFamily[] };
   set_window_title: { args: { title: string }; return: void };
+  start_window_dragging: { args: Record<string, never>; return: void };
   set_window_theme_color: { args: { bgColor: string; textColor?: string | null; isDark?: boolean | null }; return: void };
   open_ocr_verification_helper: { args: { pluginId: string; mode?: string | null }; return: void };
   close_ocr_verification_helper: { args: { pluginId: string }; return: void };
@@ -451,6 +452,7 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'import_setting_file',
   'get_system_font_families',
   'set_window_title',
+  'start_window_dragging',
   'set_window_theme_color',
   'open_ocr_verification_helper',
   'close_ocr_verification_helper',
