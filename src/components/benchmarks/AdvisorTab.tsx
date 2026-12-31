@@ -566,6 +566,14 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
           category: heroTranslatorItem.engine.category,
         });
         const combinedHudCostUsd = heroOcrCost.usdPerHourLiveHud + heroTrCost.usdPerHourLiveHud;
+        const isNearTieWithActive = Boolean(
+          activeDelta &&
+          !activeDelta.isAlreadyOptimal &&
+          activeDelta.scoreDelta !== null &&
+          activeDelta.latencyDeltaMs !== null &&
+          Math.abs(activeDelta.scoreDelta) <= 1.5 &&
+          activeDelta.latencyDeltaMs >= -15
+        );
 
         return (
         <div className="bg-[var(--panel)] border border-[var(--border-strong)] rounded-xl p-4 flex flex-col gap-3">
@@ -573,7 +581,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
             <div className="flex flex-col gap-1.5 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">
-                  {t('benchmarks.recommendedComboBadge', {
+                  2. {t('benchmarks.recommendedComboBadge', {
                     defaultValue: 'RECOMMENDED COMBO #1',
                   })}
                 </span>
@@ -757,7 +765,11 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       heroTranslatorItem.engine.id
                     )
                   }
-                  className="px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,white)] font-bold text-[12px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  className={`px-3.5 py-2 rounded-lg font-bold text-[12px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                    isNearTieWithActive
+                      ? 'bg-[var(--accent)]/12 hover:bg-[var(--accent)] hover:text-[var(--accent-fg,white)] border border-[var(--accent)]/40 text-[var(--accent)]'
+                      : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,white)]'
+                  }`}
                 >
                   <Zap size={14} />
                   <span>
@@ -1097,7 +1109,13 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 {
                   key: 'device',
                   testId: `ocr-device-bucket-${engine.id}`,
-                  label: engine.deviceBucket.toUpperCase(),
+                  label:
+                    engine.deviceBucket === 'cloud'
+                      ? 'Cloud'
+                      : t('benchmarks.measuredOnDevice', {
+                          device: engine.deviceBucket.toUpperCase(),
+                          defaultValue: `Measured: ${engine.deviceBucket.toUpperCase()}`,
+                        }),
                   tone: 'muted',
                 },
               ];

@@ -219,7 +219,7 @@ export const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
       'Zwięzłe tłumaczenia przycisków HUD („LISTA ŻYCZEŃ NA STEAM”)',
     ],
     weaknesses: [
-      'Średni czas odpowiedzi sieciowej w teście 24 próbek wyniósł ~410 ms (p95 ~1397 ms)',
+      'Czas odpowiedzi sieciowej (cold/p95) bywa wyższy niż wynik warm P50 — zależy od routingu i limitów sieciowych',
     ],
   },
   {

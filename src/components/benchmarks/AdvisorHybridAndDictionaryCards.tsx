@@ -53,16 +53,16 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
       {hybridCombo && (showHybridShowcase || layoutDetectors.length > 0) && (
         <div
           data-testid="hybrid-pipeline-card"
-          className="bg-[var(--panel)] border border-purple-500/30 rounded-xl p-3.5 flex flex-col gap-2.5"
+          className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3.5 flex flex-col gap-2.5"
         >
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5 min-w-0 flex-1">
-              <div className="w-8 h-8 rounded-lg bg-purple-500/12 border border-purple-500/30 flex items-center justify-center text-purple-400 shrink-0 mt-0.5">
+              <div className="w-8 h-8 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] flex items-center justify-center text-[var(--fg-dim)] shrink-0 mt-0.5">
                 <Layers size={15} />
               </div>
               <div className="flex flex-col gap-0.5 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap min-w-0">
-                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300">
+                  <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)]">
                     {t('benchmarks.advisor.hybridBadge', { defaultValue: '2-STAGE HYBRID' })}
                   </span>
                   <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
@@ -96,7 +96,7 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
               <button
                 type="button"
                 onClick={onOpenInspectorForDocLayout}
-                className="px-2.5 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/35 text-[var(--fg-heading)] font-semibold cursor-pointer transition-colors whitespace-nowrap"
+                className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] font-semibold cursor-pointer transition-colors whitespace-nowrap"
               >
                 {t('benchmarks.advisor.inspectorBtn', { defaultValue: 'Inspector' })}
               </button>
@@ -188,7 +188,7 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <BookOpen size={15} className="text-purple-400 shrink-0" />
+              <BookOpen size={15} className="text-[var(--fg-dim)] shrink-0" />
               <h3 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
                 {t('benchmarks.dictionarySectionTitle', {
                   defaultValue: 'Context dictionaries & terms (single words)',
@@ -197,7 +197,7 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
               <span className="text-[10px] font-mono text-[var(--fg-dim)]">
                 ({dictionaryEngines?.length ?? 0})
               </span>
-              <span className="text-[9.5px] font-mono font-semibold uppercase px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30">
+              <span className="text-[9.5px] font-medium uppercase px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)]">
                 {t('benchmarks.advisor.dictionaryBadge', { defaultValue: 'DICTIONARY' })}
               </span>
             </div>

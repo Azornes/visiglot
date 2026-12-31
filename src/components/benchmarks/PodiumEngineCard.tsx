@@ -321,7 +321,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
           return (
             <div
               key={mIdx}
-              className="flex flex-col gap-0.5 rounded-lg bg-[var(--panel)]/45 border border-[var(--border)]/45 px-2.5 py-1.5 min-w-0"
+              className="flex flex-col gap-0.5 rounded-lg bg-[var(--panel)]/50 px-2.5 py-1.5 min-w-0"
             >
               <span className="text-[10.5px] text-[var(--fg-dim)] truncate">{metric.label}</span>
               <span
@@ -341,7 +341,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
       </div>
 
       {/* Footer Row: Short top benefit + Expand details toggle */}
-      <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border)]/50 text-[11px]">
+      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--border)]/50 text-[11px] min-h-[26px]">
         <span className="text-[var(--fg-dim)] truncate">{bestFor[0] || ''}</span>
 
         <div className="flex items-center gap-3 shrink-0">
