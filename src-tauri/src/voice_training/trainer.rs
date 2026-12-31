@@ -412,25 +412,25 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
         },
         TrainingEngineDescriptor {
             id: "zonos3-mini".to_string(),
-            label: "ZONOS3-Mini (44.1 kHz, research)".to_string(),
+            label: "ZONOS3-Mini (LoRA / Muon, 44.1 kHz)".to_string(),
             category: "tts".to_string(),
             license: "Apache-2.0".to_string(),
             sample_rate: 44_100,
-            script_filename: "train.py".to_string(),
+            script_filename: "finetune.py".to_string(),
             runtime_lora_supported: false,
             runtime_lora_prefix: None,
             merge_lora_family: None,
             commercial_safe: true,
             status: "experimental".to_string(),
             min_vram_gb: 12,
-            repo_url: "https://github.com/Zyphra/ZONOS3-Mini".to_string(),
+            repo_url: "https://github.com/Zyphra/ZONOS3_finetuning".to_string(),
             pinned_commit: None,
             supports_polish_native: false,
             supports_in_app_install: false,
             recommended_lora_scale: Some(1.0),
             recommended_learning_rate: Some(1e-4),
             notes: Some(
-                "Blocked on upstream gap: Zyphra/ZONOS3_finetuning is not publicly published (no official fine-tuning CLI), and audio.cpp v0.9.10-preview has no zonos3.lora session option yet."
+                "Zyphra/ZONOS3_finetuning (Apache-2.0) is now live with finetune.py (configs/lora-adamw.toml, lora-muon.toml), preprocess.py, and merge_adapter.py (rank-32 LoRA, 44.1 kHz dual codec). Note: uses FSDP2 + FLA Triton kernels on Linux (fallback --gdn-backend torch available), and audio.cpp v0.9.10-preview has no zonos3.lora runtime option yet."
                     .to_string(),
             ),
         },
@@ -521,14 +521,14 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             commercial_safe: false,
             status: "experimental".to_string(),
             min_vram_gb: 12,
-            repo_url: "https://huggingface.co/audio-cpp/ACE-Music-V1-Flash-GGUF".to_string(),
+            repo_url: "https://huggingface.co/HoppouAI/ACE-Music-v1-Flash-LM-HoppouAI-LoRA".to_string(),
             pinned_commit: None,
             supports_polish_native: true,
             supports_in_app_install: false,
             recommended_lora_scale: Some(1.0),
             recommended_learning_rate: Some(1e-4),
             notes: Some(
-                "Conditional community license (<$500k/yr, no hosted music API). Native audio.cpp ace_music.lora expects HoppouAI-format hoppouai-flash-lm-lora.safetensors."
+                "Conditional community license (<$500k/yr, no hosted music API). Native audio.cpp ace_music.lora expects HoppouAI-format hoppouai-flash-lm-lora.safetensors. Public reference trainer (training/train.py, training/lora.py, merge.py) is published in HoppouAI/ACE-Music-v1-Flash-LM-HoppouAI-LoRA."
                     .to_string(),
             ),
         },
