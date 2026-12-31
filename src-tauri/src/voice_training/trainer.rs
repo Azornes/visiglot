@@ -19,6 +19,11 @@ use super::{
     CloudBundleRequest, CloudBundleResult, CudaProbeResult, MergedGgufExportRequest,
     MergedGgufExportResult, SetupProgressEvent, TrainingConfig, TrainingEngineDescriptor,
     TrainingEnvStatus, TrainingProgressEvent, TrainingStatus, VoxCpmPreset,
+    runtime_profiles::{
+        build_unified_runtime_pyproject_toml, detect_host_runtime, list_runtime_profile_statuses,
+        normalize_requested_profile, resolve_runtime_dir, resolve_torch_runtime_profile,
+        write_runtime_compat_shim,
+    },
 };
 
 const MAX_LOG_TAIL: usize = 80;
@@ -693,10 +698,29 @@ fn probe_installed_audiocpp_version(app_data_dir: Option<&Path>) -> (Option<Stri
     (ver, ok)
 }
 
+/// Resolves the active Python environment directory: prefers the unified dual-profile
+/// runtime (`runtimes/<stable_cu128|latest_cu132>`) when installed, falling back to a legacy
+/// per-engine venv (`engines/<engine_id>/.venv`) if present.
+fn resolve_active_runtime_dir(
+    sidecar_root: &Path,
+    engine_dir: &Path,
+    profile_id: &str,
+) -> (PathBuf, bool) {
+    let canonical = resolve_runtime_dir(sidecar_root, profile_id);
+    if canonical.join(".venv").is_dir() {
+        return (canonical, true);
+    }
+    if engine_dir.join(".venv").is_dir() {
+        return (engine_dir.to_path_buf(), false);
+    }
+    (canonical, false)
+}
+
 pub fn get_env_status(
     app_data_dir: Option<&Path>,
     audiocpp: &AudioCppState,
     engine_id: Option<&str>,
+    torch_profile: Option<&str>,
 ) -> TrainingEnvStatus {
     let desc = resolve_engine_descriptor(engine_id.unwrap_or("voxcpm2"));
     let sidecar_root = resolve_sidecar_dir(app_data_dir);
@@ -704,8 +728,18 @@ pub fn get_env_status(
     let shared_cache_dir = sidecar_root.join("cache");
     let uv_path = find_uv_binary(&sidecar_root);
     let script_path = engine_dir.join(&desc.script_filename);
-    let pyproject_exists = engine_dir.join("pyproject.toml").is_file();
-    let venv_ready = engine_dir.join(".venv").is_dir();
+
+    let host_runtime = detect_host_runtime();
+    let requested_profile = normalize_requested_profile(torch_profile);
+    let resolved_profile = resolve_torch_runtime_profile(torch_profile, &host_runtime);
+    let available_runtime_profiles = list_runtime_profile_statuses(&sidecar_root, &host_runtime);
+    let runtime_dir = resolve_runtime_dir(&sidecar_root, &resolved_profile.id);
+    let torch_runtime_ready = runtime_dir.join(".venv").is_dir();
+    let compat_shim_ready = runtime_dir.join("visiglot_compat_shim.py").is_file()
+        && runtime_dir.join("sitecustomize.py").is_file();
+    let pyproject_exists =
+        runtime_dir.join("pyproject.toml").is_file() || engine_dir.join("pyproject.toml").is_file();
+    let venv_ready = torch_runtime_ready || engine_dir.join(".venv").is_dir();
     let audiocpp_installed = audiocpp
         .lock()
         .map(|s| s.is_installed())
@@ -732,9 +766,18 @@ pub fn get_env_status(
         audiocpp_supports_curation,
         target_sample_rate: desc.sample_rate,
         cuda_available: None,
-        gpu_name: None,
-        gpu_vram_mb: None,
-        recommended_preset: None,
+        gpu_name: host_runtime.gpu_name.clone(),
+        gpu_vram_mb: host_runtime.gpu_vram_mb,
+        recommended_preset: host_runtime
+            .gpu_vram_mb
+            .map(|v| recommend_preset_for_vram(v).to_string()),
+        torch_profile: Some(requested_profile),
+        resolved_torch_profile: Some(resolved_profile.id),
+        torch_runtime_dir: Some(runtime_dir.to_string_lossy().into_owned()),
+        torch_runtime_ready,
+        compat_shim_ready,
+        host_runtime: Some(host_runtime),
+        available_runtime_profiles,
     }
 }
 
@@ -1684,21 +1727,32 @@ torchaudio = { index = "pytorch-cu128" }
     }
 }
 
-/// Probes CUDA availability and GPU VRAM using the isolated engine's `uv` environment.
-pub fn probe_cuda(app_data_dir: Option<&Path>, engine_id: Option<&str>) -> CudaProbeResult {
+/// Probes CUDA availability, Torch/CUDA/Triton versions, and GPU VRAM using the resolved
+/// dual-profile runtime (`stable_cu128` or `latest_cu132`, with legacy per-engine fallback).
+pub fn probe_cuda(
+    app_data_dir: Option<&Path>,
+    engine_id: Option<&str>,
+    torch_profile: Option<&str>,
+) -> CudaProbeResult {
     let sidecar_root = resolve_sidecar_dir(app_data_dir);
     let engine_dir = resolve_engine_dir(app_data_dir, engine_id.unwrap_or("voxcpm2"));
+    let host_runtime = detect_host_runtime();
+    let resolved_profile = resolve_torch_runtime_profile(torch_profile, &host_runtime);
+    let (runtime_dir, _) =
+        resolve_active_runtime_dir(&sidecar_root, &engine_dir, &resolved_profile.id);
     let Some(uv_bin) = find_uv_binary(&sidecar_root) else {
         return CudaProbeResult {
             recommended_preset: "balanced".to_string(),
+            torch_profile: Some(resolved_profile.id),
             error: Some("uv binary not found".to_string()),
             ..Default::default()
         };
     };
 
-    let py_code = "import json, torch; ok=torch.cuda.is_available(); props=torch.cuda.get_device_properties(0) if ok else None; print(json.dumps({'cudaAvailable': ok, 'gpuName': props.name if props else None, 'gpuVramMb': int(props.total_memory // (1024*1024)) if props else None}))";
-    let mut cmd = build_isolated_uv_command(&uv_bin, &sidecar_root, &engine_dir);
+    let py_code = "import importlib.util, json, torch; ok=torch.cuda.is_available(); props=torch.cuda.get_device_properties(0) if ok else None; print(json.dumps({'cudaAvailable': ok, 'gpuName': props.name if props else None, 'gpuVramMb': int(props.total_memory // (1024*1024)) if props else None, 'torchVersion': torch.__version__, 'cudaVersion': torch.version.cuda, 'tritonAvailable': importlib.util.find_spec('triton') is not None}))";
+    let mut cmd = build_isolated_uv_command(&uv_bin, &sidecar_root, &runtime_dir);
     let output = cmd
+        .env("PYTHONPATH", &runtime_dir)
         .args([
             "run",
             "--no-config",
@@ -1721,6 +1775,9 @@ pub fn probe_cuda(app_data_dir: Option<&Path>, engine_id: Option<&str>) -> CudaP
                 let cuda_available = val["cudaAvailable"].as_bool().unwrap_or(false);
                 let gpu_name = val["gpuName"].as_str().map(ToOwned::to_owned);
                 let gpu_vram_mb = val["gpuVramMb"].as_u64();
+                let torch_version = val["torchVersion"].as_str().map(ToOwned::to_owned);
+                let cuda_version = val["cudaVersion"].as_str().map(ToOwned::to_owned);
+                let triton_available = val["tritonAvailable"].as_bool();
                 let preset = gpu_vram_mb
                     .map(recommend_preset_for_vram)
                     .unwrap_or("low_vram")
@@ -1730,22 +1787,29 @@ pub fn probe_cuda(app_data_dir: Option<&Path>, engine_id: Option<&str>) -> CudaP
                     gpu_name,
                     gpu_vram_mb,
                     recommended_preset: preset,
+                    torch_profile: Some(resolved_profile.id),
+                    torch_version,
+                    cuda_version,
+                    triton_available,
                     error: None,
                 };
             }
             CudaProbeResult {
                 recommended_preset: "balanced".to_string(),
+                torch_profile: Some(resolved_profile.id),
                 error: Some(format!("Unexpected CUDA probe output: {}", stdout.trim())),
                 ..Default::default()
             }
         }
         Ok(out) => CudaProbeResult {
             recommended_preset: "balanced".to_string(),
+            torch_profile: Some(resolved_profile.id),
             error: Some(String::from_utf8_lossy(&out.stderr).trim().to_string()),
             ..Default::default()
         },
         Err(err) => CudaProbeResult {
             recommended_preset: "balanced".to_string(),
+            torch_profile: Some(resolved_profile.id),
             error: Some(format!("Failed running CUDA probe: {err}")),
             ..Default::default()
         },
@@ -1765,30 +1829,47 @@ fn emit_setup(app: Option<&AppHandle>, stage: &str, percent: f32, message: impl 
     }
 }
 
-/// Downloads/bootstraps an isolated per-engine `uv` environment under
-/// `<sidecar_root>/engines/<engine_id>/` while sharing `bin/uv`, Python installs, and wheel cache.
+/// Downloads/bootstraps the best canonical shared Torch runtime (`stable_cu128` or `latest_cu132`)
+/// under `<sidecar_root>/runtimes/<profile_id>/` (with automatic `visiglot_compat_shim.py` and
+/// `sitecustomize.py`), while ensuring the requested engine script is present under `engines/<id>/`.
 pub async fn install_sidecar_env(
     app_data_dir: Option<PathBuf>,
     engine_id: Option<String>,
+    torch_profile: Option<String>,
     app_handle: Option<AppHandle>,
 ) -> Result<CudaProbeResult, String> {
     let desc = resolve_engine_descriptor(engine_id.as_deref().unwrap_or("voxcpm2"));
     let sidecar_root = resolve_sidecar_dir(app_data_dir.as_deref());
     let engine_dir = resolve_engine_dir(app_data_dir.as_deref(), &desc.id);
+    let host_runtime = detect_host_runtime();
+    let resolved_profile = resolve_torch_runtime_profile(torch_profile.as_deref(), &host_runtime);
+    let runtime_dir = resolve_runtime_dir(&sidecar_root, &resolved_profile.id);
     fs::create_dir_all(&engine_dir)
         .map_err(|e| format!("Failed creating engine sidecar dir: {e}"))?;
+    fs::create_dir_all(&runtime_dir)
+        .map_err(|e| format!("Failed creating runtime sidecar dir: {e}"))?;
 
     emit_setup(
         app_handle.as_ref(),
         "pyproject",
         10.0,
-        format!("Writing isolated pyproject.toml for {}...", desc.id),
+        format!(
+            "Writing unified runtime {} ({}) and compatibility shim...",
+            resolved_profile.id, resolved_profile.torch_version
+        ),
     );
+    fs::write(
+        runtime_dir.join("pyproject.toml"),
+        build_unified_runtime_pyproject_toml(&resolved_profile),
+    )
+    .map_err(|e| format!("Failed writing runtime pyproject.toml: {e}"))?;
+    write_runtime_compat_shim(&runtime_dir)?;
+    // Keep engine-level pyproject.toml for cloud bundle / inspection compatibility.
     fs::write(
         engine_dir.join("pyproject.toml"),
         build_engine_pyproject_toml(&desc.id),
     )
-    .map_err(|e| format!("Failed writing pyproject.toml: {e}"))?;
+    .map_err(|e| format!("Failed writing engine pyproject.toml: {e}"))?;
 
     let uv_bin = if let Some(existing) = find_uv_binary(&sidecar_root) {
         existing
@@ -1889,12 +1970,15 @@ pub async fn install_sidecar_env(
         app_handle.as_ref(),
         "uv_sync",
         65.0,
-        format!("Running isolated uv sync for {} (Python 3.12)...", desc.id),
+        format!(
+            "Running uv sync for shared runtime {} (PyTorch {}, Python 3.12)...",
+            resolved_profile.id, resolved_profile.torch_version
+        ),
     );
     let root_sync = sidecar_root;
-    let eng_sync = engine_dir;
+    let rt_sync = runtime_dir;
     let sync_res = tokio::task::spawn_blocking(move || {
-        let mut cmd = build_isolated_uv_command(&uv_bin, &root_sync, &eng_sync);
+        let mut cmd = build_isolated_uv_command(&uv_bin, &root_sync, &rt_sync);
         cmd.args([
             "sync",
             "--no-config",
@@ -1918,11 +2002,16 @@ pub async fn install_sidecar_env(
         app_handle.as_ref(),
         "cuda_probe",
         90.0,
-        "Probing CUDA and GPU VRAM...",
+        "Probing CUDA, PyTorch, Triton, and GPU VRAM...",
     );
     let engine_id_for_probe = desc.id.clone();
+    let profile_id_for_probe = resolved_profile.id.clone();
     let probe = tokio::task::spawn_blocking(move || {
-        probe_cuda(app_data_dir.as_deref(), Some(&engine_id_for_probe))
+        probe_cuda(
+            app_data_dir.as_deref(),
+            Some(&engine_id_for_probe),
+            Some(&profile_id_for_probe),
+        )
     })
     .await
     .map_err(|e| format!("CUDA probe task failed: {e}"))?;
@@ -1933,16 +2022,19 @@ pub async fn install_sidecar_env(
         100.0,
         if probe.cuda_available {
             format!(
-                "[{}] Ready — {} ({} MB VRAM), preset: {}",
+                "[{} / {}] Ready — {} ({} MB VRAM), torch {}, triton={}, preset: {}",
                 desc.id,
+                resolved_profile.id,
                 probe.gpu_name.as_deref().unwrap_or("CUDA GPU"),
                 probe.gpu_vram_mb.unwrap_or(0),
+                probe.torch_version.as_deref().unwrap_or(&resolved_profile.torch_version),
+                probe.triton_available.unwrap_or(false),
                 probe.recommended_preset
             )
         } else {
             format!(
-                "[{}] Environment installed (CUDA unavailable — consider cloud GPU).",
-                desc.id
+                "[{} / {}] Environment installed (CUDA unavailable — consider cloud GPU).",
+                desc.id, resolved_profile.id
             )
         },
     );
@@ -2258,12 +2350,21 @@ impl VoiceTrainingManager {
             ));
         }
 
+        let host_runtime = detect_host_runtime();
+        let resolved_profile =
+            resolve_torch_runtime_profile(cfg.torch_profile.as_deref(), &host_runtime);
+        let (runtime_dir, is_unified) =
+            resolve_active_runtime_dir(&sidecar_root, &engine_dir, &resolved_profile.id);
+        fs::create_dir_all(&runtime_dir)
+            .map_err(|e| format!("Failed creating runtime dir: {e}"))?;
+        let _ = write_runtime_compat_shim(&runtime_dir);
+
         // Hard Memory Boundary: release any loaded audio.cpp GPU models before training!
         if let Ok(mut server) = audiocpp.lock() {
             server.stop();
         }
 
-        let mut cmd = build_isolated_uv_command(&uv_bin, &sidecar_root, &engine_dir);
+        let mut cmd = build_isolated_uv_command(&uv_bin, &sidecar_root, &runtime_dir);
         let (planned_steps, log_interval_hint) = {
             let clip_cnt = count_jsonl_nonempty_lines(&train_manifest).unwrap_or(1);
             let (_, _, bs, ga, _, ep) = apply_preset_defaults(&cfg);
@@ -2288,6 +2389,7 @@ impl VoiceTrainingManager {
         }
         cmd.args(&args)
             .env("PYTHONUTF8", "1")
+            .env("PYTHONPATH", &runtime_dir)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
@@ -2304,6 +2406,11 @@ impl VoiceTrainingManager {
         self.child = Some(child_arc.clone());
         self.output_dir = Some(output_dir.clone());
 
+        let runtime_label = if is_unified {
+            resolved_profile.id.as_str()
+        } else {
+            "legacy-engine-venv"
+        };
         let initial_status = TrainingStatus {
             state: "running".to_string(),
             run_name: Some(cfg.run_name.clone()),
@@ -2311,8 +2418,9 @@ impl VoiceTrainingManager {
             yaml_path: Some(config_path.to_string_lossy().into_owned()),
             total_steps: Some(planned_steps),
             log_tail: vec![format!(
-                "Started isolated uv training [{}]: {}",
+                "Started isolated uv training [{} | {}]: {}",
                 desc.id,
+                runtime_label,
                 config_path.display()
             )],
             ..Default::default()
@@ -2532,6 +2640,7 @@ mod tests {
             default_lora_scale: 1.0,
             voice_rights_confirmed: true,
             train_script_path: None,
+            torch_profile: None,
             commercial_safe_mode: None,
         };
         let yaml = build_voxcpm_lora_yaml(&cfg);
@@ -2640,6 +2749,7 @@ mod tests {
             default_lora_scale: 1.0,
             voice_rights_confirmed: true,
             train_script_path: None,
+            torch_profile: None,
             commercial_safe_mode: None,
         };
         let yaml = build_voxcpm_lora_yaml(&cfg);
@@ -2800,10 +2910,19 @@ pub fn export_merged_gguf(
         .map(|e| e.id)
         .unwrap_or_else(|| "voxcpm2".to_string());
     let preferred_dir = resolve_engine_dir(app_data_dir, &preferred_engine);
-    let engine_dir = if preferred_dir.join(".venv").is_dir() {
-        preferred_dir
+    let host_runtime = detect_host_runtime();
+    let preferred_profile = resolve_torch_runtime_profile(None, &host_runtime);
+    let (active_dir, is_unified) =
+        resolve_active_runtime_dir(&sidecar_root, &preferred_dir, &preferred_profile.id);
+    let engine_dir = if is_unified || active_dir.join(".venv").is_dir() {
+        active_dir
     } else {
-        resolve_engine_dir(app_data_dir, "voxcpm2")
+        let fallback_stable = resolve_runtime_dir(&sidecar_root, "stable_cu128");
+        if fallback_stable.join(".venv").is_dir() {
+            fallback_stable
+        } else {
+            resolve_engine_dir(app_data_dir, "voxcpm2")
+        }
     };
     let uv_bin = find_uv_binary(&sidecar_root).ok_or_else(|| {
         "uv binary not found. Install a training env (e.g. VoxCPM 2) first.".to_string()
@@ -2817,6 +2936,9 @@ pub fn export_merged_gguf(
     }
 
     let mut cmd = build_isolated_uv_command(&uv_bin, &sidecar_root, &engine_dir);
+    if engine_dir.join("visiglot_compat_shim.py").is_file() {
+        cmd.env("PYTHONPATH", &engine_dir);
+    }
     let output = cmd
         .args([
             "run",

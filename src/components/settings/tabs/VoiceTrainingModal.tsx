@@ -28,9 +28,11 @@ import { logger } from '../../../services/logger';
 import { Modal, PathInput, ProgressBar, Switch } from '../../../shared-ui';
 import { ManagedPathInput } from '../../common/ManagedPathInput';
 import type {
+  TorchRuntimeProfileChoice,
   VoiceProfile,
   VoiceTrainingClipMeta,
   VoiceTrainingConfig,
+  VoiceTrainingCudaProbeResult,
   VoiceTrainingDatasetProgressEvent,
   VoiceTrainingDatasetReport,
   VoiceTrainingEngineDescriptor,
@@ -198,6 +200,8 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   // Step 2: Training state
   const [engines, setEngines] = useState<VoiceTrainingEngineDescriptor[]>([]);
   const [selectedEngineId, setSelectedEngineId] = useState('voxcpm2');
+  const [torchProfile, setTorchProfile] = useState<TorchRuntimeProfileChoice>('auto');
+  const [lastProbe, setLastProbe] = useState<VoiceTrainingCudaProbeResult | null>(null);
   const [engineCategoryFilter, setEngineCategoryFilter] = useState<EngineCategoryFilter>('all');
   const [showRestrictedEngines, setShowRestrictedEngines] = useState(!commercialSafeMode);
   const [customScriptPath, setCustomScriptPath] = useState('');
@@ -333,10 +337,20 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
 
   useEffect(() => {
     void api
-      .voiceTrainingGetEnvStatus(selectedEngineId)
+      .voiceTrainingGetEnvStatus(selectedEngineId, torchProfile)
       .then(setEnvStatus)
       .catch((err) => logger.warn('VoiceTraining', 'Failed checking env status', err));
-  }, [selectedEngineId]);
+  }, [selectedEngineId, torchProfile]);
+
+  const formatTorchProfileName = (id?: string | null) =>
+    id === 'latest_cu132'
+      ? t('voiceTraining.torchProfileLatest')
+      : t('voiceTraining.torchProfileStable');
+
+  const latestProfileInfo = envStatus?.availableRuntimeProfiles?.find(
+    (p) => p.descriptor.id === 'latest_cu132'
+  );
+  const recommendedProfileId = envStatus?.hostRuntime?.recommendedProfile ?? 'stable_cu128';
 
   const activeEngine = engines.find((e) => e.id === selectedEngineId);
   const filteredEngines = engines.filter((eng) => {
@@ -387,6 +401,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     defaultLoraScale: loraScale,
     voiceRightsConfirmed,
     trainScriptPath: customScriptPath.trim() || null,
+    torchProfile,
     commercialSafeMode,
   });
 
@@ -509,8 +524,9 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     setErrorMsg(null);
     setInfoMsg(null);
     try {
-      const probe = await api.voiceTrainingInstallEnv(selectedEngineId);
-      const updated = await api.voiceTrainingGetEnvStatus(selectedEngineId);
+      const probe = await api.voiceTrainingInstallEnv(selectedEngineId, torchProfile);
+      setLastProbe(probe);
+      const updated = await api.voiceTrainingGetEnvStatus(selectedEngineId, torchProfile);
       setEnvStatus({
         ...updated,
         cudaAvailable: probe.cudaAvailable,
@@ -546,7 +562,8 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     setSetupBusy(true);
     setErrorMsg(null);
     try {
-      const probe = await api.voiceTrainingProbeCuda(selectedEngineId);
+      const probe = await api.voiceTrainingProbeCuda(selectedEngineId, torchProfile);
+      setLastProbe(probe);
       setEnvStatus((prev) =>
         prev
           ? {
@@ -823,7 +840,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
       // Stage 2: Check / install isolated environment automatically if missing
       currentStageLabel = t('voiceTraining.pipelineStageEnv');
       setPipelineStage('env');
-      const statusNow = await api.voiceTrainingGetEnvStatus(selectedEngineId);
+      const statusNow = await api.voiceTrainingGetEnvStatus(selectedEngineId, torchProfile);
       setEnvStatus(statusNow);
       let activePreset = preset;
       if (
@@ -831,8 +848,9 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         !statusNow.venvReady ||
         (!statusNow.scriptExists && !customScriptPath.trim())
       ) {
-        const probe = await api.voiceTrainingInstallEnv(selectedEngineId);
-        const refreshed = await api.voiceTrainingGetEnvStatus(selectedEngineId);
+        const probe = await api.voiceTrainingInstallEnv(selectedEngineId, torchProfile);
+        setLastProbe(probe);
+        const refreshed = await api.voiceTrainingGetEnvStatus(selectedEngineId, torchProfile);
         setEnvStatus({
           ...refreshed,
           cudaAvailable: probe.cudaAvailable,
@@ -871,6 +889,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         defaultLoraScale: loraScale,
         voiceRightsConfirmed: true,
         trainScriptPath: customScriptPath.trim() || null,
+        torchProfile,
         commercialSafeMode,
       });
       setTrainStatus(startStatus);
@@ -1175,6 +1194,48 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
               <div className="text-[10px] text-[var(--fg-dim)]">
                 {t('voiceTraining.checkpointRetentionNote')}
               </div>
+            </div>
+          </div>
+
+          <div className="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('voiceTraining.torchProfileLabel')}
+              </span>
+              <select
+                value={torchProfile}
+                onChange={(e) => {
+                  setTorchProfile(e.target.value as TorchRuntimeProfileChoice);
+                  setLastProbe(null);
+                }}
+                disabled={oneClickBusy}
+                className="form-input text-[11px] min-w-[240px]"
+              >
+                <option value="auto">
+                  {t('voiceTraining.torchProfileAuto', {
+                    profile: formatTorchProfileName(recommendedProfileId),
+                  })}
+                </option>
+                <option value="stable_cu128">{t('voiceTraining.torchProfileStable')}</option>
+                <option value="latest_cu132">
+                  {t('voiceTraining.torchProfileLatest')}
+                  {latestProfileInfo && !latestProfileInfo.compatibleWithHost
+                    ? ` (${t('voiceTraining.torchProfileIncompatible', {
+                        minCuda: latestProfileInfo.descriptor.minCudaVersion,
+                        cuda: envStatus?.hostRuntime?.maxCudaVersion ?? 'N/A',
+                      })})`
+                    : ''}
+                </option>
+              </select>
+            </div>
+            <div className="text-[10px] text-[var(--fg-dim)]">
+              {envStatus?.hostRuntime?.driverVersion && envStatus.hostRuntime.maxCudaVersion
+                ? t('voiceTraining.torchProfileHint', {
+                    driver: envStatus.hostRuntime.driverVersion,
+                    cuda: envStatus.hostRuntime.maxCudaVersion,
+                    profile: formatTorchProfileName(recommendedProfileId),
+                  })
+                : t('voiceTraining.torchProfileNoGpuHint')}
             </div>
           </div>
 
@@ -1869,15 +1930,84 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
             </div>
           )}
 
+          <div className="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('voiceTraining.torchProfileLabel')}
+              </span>
+              <select
+                value={torchProfile}
+                onChange={(e) => {
+                  setTorchProfile(e.target.value as TorchRuntimeProfileChoice);
+                  setLastProbe(null);
+                }}
+                disabled={setupBusy}
+                className="form-input text-[11px] min-w-[240px]"
+              >
+                <option value="auto">
+                  {t('voiceTraining.torchProfileAuto', {
+                    profile: formatTorchProfileName(recommendedProfileId),
+                  })}
+                </option>
+                <option value="stable_cu128">{t('voiceTraining.torchProfileStable')}</option>
+                <option value="latest_cu132">
+                  {t('voiceTraining.torchProfileLatest')}
+                  {latestProfileInfo && !latestProfileInfo.compatibleWithHost
+                    ? ` (${t('voiceTraining.torchProfileIncompatible', {
+                        minCuda: latestProfileInfo.descriptor.minCudaVersion,
+                        cuda: envStatus?.hostRuntime?.maxCudaVersion ?? 'N/A',
+                      })})`
+                    : ''}
+                </option>
+              </select>
+            </div>
+            <div className="text-[10px] text-[var(--fg-dim)]">
+              {envStatus?.hostRuntime?.driverVersion && envStatus.hostRuntime.maxCudaVersion
+                ? t('voiceTraining.torchProfileHint', {
+                    driver: envStatus.hostRuntime.driverVersion,
+                    cuda: envStatus.hostRuntime.maxCudaVersion,
+                    profile: formatTorchProfileName(recommendedProfileId),
+                  })
+                : t('voiceTraining.torchProfileNoGpuHint')}
+            </div>
+            {envStatus?.torchRuntimeDir && (
+              <div className="text-[10px] font-mono text-[var(--fg-dim)] truncate">
+                {t('voiceTraining.sharedRuntimeDirLabel')}: {envStatus.torchRuntimeDir}
+              </div>
+            )}
+          </div>
+
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
             <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)]">
               {envStatus?.uvAvailable ? t('voiceTraining.uvReady') : t('voiceTraining.uvMissing')}
+            </span>
+            <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)]">
+              {envStatus?.torchRuntimeReady
+                ? t('voiceTraining.runtimeReadyBadge')
+                : t('voiceTraining.runtimeMissingBadge')}
+            </span>
+            <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)]">
+              {envStatus?.compatShimReady
+                ? t('voiceTraining.compatShimReady')
+                : t('voiceTraining.compatShimMissing')}
             </span>
             <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)]">
               {envStatus?.scriptExists
                 ? t('voiceTraining.scriptReady')
                 : t('voiceTraining.scriptMissing')}
             </span>
+            {lastProbe?.torchVersion && (
+              <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)] font-mono">
+                {`torch ${lastProbe.torchVersion}`}
+              </span>
+            )}
+            {lastProbe?.tritonAvailable !== null && lastProbe?.tritonAvailable !== undefined && (
+              <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)]">
+                {lastProbe.tritonAvailable
+                  ? t('voiceTraining.tritonReadyBadge')
+                  : t('voiceTraining.tritonFallbackBadge')}
+              </span>
+            )}
             {envStatus?.cudaAvailable !== null && envStatus?.cudaAvailable !== undefined && (
               <span className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--control-bg)] font-mono">
                 {envStatus.cudaAvailable
@@ -2038,6 +2168,48 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                 placeholder={t('voiceTraining.customScriptPathPlaceholder')}
                 dialogTitle={t('voiceTraining.customScriptPathLabel')}
               />
+            </div>
+          </div>
+
+          <div className="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('voiceTraining.torchProfileLabel')}
+              </span>
+              <select
+                value={torchProfile}
+                onChange={(e) => {
+                  setTorchProfile(e.target.value as TorchRuntimeProfileChoice);
+                  setLastProbe(null);
+                }}
+                disabled={oneClickBusy}
+                className="form-input text-[11px] min-w-[240px]"
+              >
+                <option value="auto">
+                  {t('voiceTraining.torchProfileAuto', {
+                    profile: formatTorchProfileName(recommendedProfileId),
+                  })}
+                </option>
+                <option value="stable_cu128">{t('voiceTraining.torchProfileStable')}</option>
+                <option value="latest_cu132">
+                  {t('voiceTraining.torchProfileLatest')}
+                  {latestProfileInfo && !latestProfileInfo.compatibleWithHost
+                    ? ` (${t('voiceTraining.torchProfileIncompatible', {
+                        minCuda: latestProfileInfo.descriptor.minCudaVersion,
+                        cuda: envStatus?.hostRuntime?.maxCudaVersion ?? 'N/A',
+                      })})`
+                    : ''}
+                </option>
+              </select>
+            </div>
+            <div className="text-[10px] text-[var(--fg-dim)]">
+              {envStatus?.hostRuntime?.driverVersion && envStatus.hostRuntime.maxCudaVersion
+                ? t('voiceTraining.torchProfileHint', {
+                    driver: envStatus.hostRuntime.driverVersion,
+                    cuda: envStatus.hostRuntime.maxCudaVersion,
+                    profile: formatTorchProfileName(recommendedProfileId),
+                  })
+                : t('voiceTraining.torchProfileNoGpuHint')}
             </div>
           </div>
 

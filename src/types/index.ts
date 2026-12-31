@@ -2154,11 +2154,51 @@ export interface VoiceTrainingProgressEvent {
   message: string;
 }
 
+export interface HostRuntimeInfo {
+  gpuName?: string | null;
+  gpuVramMb?: number | null;
+  driverVersion?: string | null;
+  maxCudaVersion?: string | null;
+  recommendedProfile: string;
+  os: string;
+  detectionSource: string;
+}
+
+export interface TorchRuntimeProfileDescriptor {
+  id: string;
+  label: string;
+  tier: string;
+  torchVersion: string;
+  torchaudioVersion: string;
+  torchvisionVersion: string;
+  cudaTag: string;
+  minCudaVersion: string;
+  transformersVersion: string;
+  peftVersion: string;
+  tritonWindows: boolean;
+  indexUrl: string;
+  notes: string;
+}
+
+export interface RuntimeProfileStatus {
+  descriptor: TorchRuntimeProfileDescriptor;
+  runtimeDir: string;
+  venvReady: boolean;
+  shimReady: boolean;
+  compatibleWithHost: boolean;
+}
+
+export type TorchRuntimeProfileChoice = 'auto' | 'stable_cu128' | 'latest_cu132';
+
 export interface VoiceTrainingCudaProbeResult {
   cudaAvailable: boolean;
   gpuName?: string | null;
   gpuVramMb?: number | null;
   recommendedPreset: string;
+  torchProfile?: string | null;
+  torchVersion?: string | null;
+  cudaVersion?: string | null;
+  tritonAvailable?: boolean | null;
   error?: string | null;
 }
 
@@ -2228,6 +2268,7 @@ export interface VoiceTrainingConfig {
   defaultLoraScale: number;
   voiceRightsConfirmed: boolean;
   trainScriptPath?: string | null;
+  torchProfile?: string | null;
   commercialSafeMode?: boolean | null;
 }
 
@@ -2250,6 +2291,13 @@ export interface VoiceTrainingEnvStatus {
   gpuName?: string | null;
   gpuVramMb?: number | null;
   recommendedPreset?: string | null;
+  torchProfile?: string | null;
+  resolvedTorchProfile?: string | null;
+  torchRuntimeDir?: string | null;
+  torchRuntimeReady?: boolean;
+  compatShimReady?: boolean;
+  hostRuntime?: HostRuntimeInfo | null;
+  availableRuntimeProfiles?: RuntimeProfileStatus[];
 }
 
 export interface VoiceTrainingStatus {

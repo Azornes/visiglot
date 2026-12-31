@@ -5400,6 +5400,20 @@
     "nonTtsQaNotice": "فحص الجودة التلقائي (WER وتشابه المتحدث) يعمل لمحركات TTS فقط. لنماذج ASR والموسيقى قيّم المحوّل مباشرة داخل audio.cpp.",
     "showNcToggle": "عرض النماذج غير التجارية / المقيّدة",
     "enginesCountLabel": "{{count}} محرك",
-    "mergeGgufUnsupportedNote": "لا يحتوي هذا المحرك حالياً على ربط merge_lora.py في audio.cpp v0.9.10-preview."
+    "mergeGgufUnsupportedNote": "لا يحتوي هذا المحرك حالياً على ربط merge_lora.py في audio.cpp v0.9.10-preview.",
+    "torchProfileLabel": "ملف بيئة PyTorch",
+    "torchProfileAuto": "تلقائي ({{profile}})",
+    "torchProfileStable": "مستقر — Torch 2.11 + CUDA 12.8",
+    "torchProfileLatest": "الأحدث — Torch 2.16 + CUDA 13.2",
+    "torchProfileHint": "التعريف {{driver}} (CUDA {{cuda}}) ← الموصى به: {{profile}}",
+    "torchProfileNoGpuHint": "لم يتم اكتشاف تعريف NVIDIA — سيتم استخدام ملف CUDA 12.8 المستقر.",
+    "torchProfileIncompatible": "يتطلب CUDA {{minCuda}}+ (المكتشف {{cuda}})",
+    "compatShimReady": "طبقة التوافق: جاهزة",
+    "compatShimMissing": "طبقة التوافق: قيد الإنشاء",
+    "tritonReadyBadge": "Triton: مفعّل",
+    "tritonFallbackBadge": "Triton: بديل PyTorch",
+    "sharedRuntimeDirLabel": "البيئة المشتركة",
+    "runtimeReadyBadge": "البيئة: جاهزة",
+    "runtimeMissingBadge": "البيئة: غير مثبّتة"
   }
 }

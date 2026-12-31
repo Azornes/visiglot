@@ -5400,6 +5400,20 @@
     "nonTtsQaNotice": "Automated WER/speaker QA sweep runs for TTS engines only. For ASR/music models, evaluate the adapter directly in audio.cpp.",
     "showNcToggle": "Show NC / restricted models",
     "enginesCountLabel": "{{count}} engines",
-    "mergeGgufUnsupportedNote": "This engine does not currently have a merge_lora.py binding in audio.cpp v0.9.10-preview."
+    "mergeGgufUnsupportedNote": "This engine does not currently have a merge_lora.py binding in audio.cpp v0.9.10-preview.",
+    "torchProfileLabel": "PyTorch runtime profile",
+    "torchProfileAuto": "Auto ({{profile}})",
+    "torchProfileStable": "Stable — Torch 2.11 + CUDA 12.8",
+    "torchProfileLatest": "Latest — Torch 2.16 + CUDA 13.2",
+    "torchProfileHint": "Driver {{driver}} (CUDA {{cuda}}) → recommended: {{profile}}",
+    "torchProfileNoGpuHint": "No NVIDIA driver detected — falling back to Stable CUDA 12.8 profile.",
+    "torchProfileIncompatible": "Requires CUDA {{minCuda}}+ (detected {{cuda}})",
+    "compatShimReady": "Compat shim: ready",
+    "compatShimMissing": "Compat shim: pending",
+    "tritonReadyBadge": "Triton: on",
+    "tritonFallbackBadge": "Triton: pure-PyTorch fallback",
+    "sharedRuntimeDirLabel": "Shared runtime",
+    "runtimeReadyBadge": "Runtime: ready",
+    "runtimeMissingBadge": "Runtime: not installed"
   }
 }

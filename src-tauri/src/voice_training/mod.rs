@@ -1,6 +1,11 @@
 pub mod dataset;
 pub mod qa;
+pub mod runtime_profiles;
 pub mod trainer;
+
+pub use runtime_profiles::{
+    HostRuntimeInfo, RuntimeProfileStatus, TorchRuntimeProfileDescriptor,
+};
 
 use std::sync::{Arc, Mutex};
 
@@ -369,6 +374,8 @@ pub struct TrainingConfig {
     #[serde(default)]
     pub train_script_path: Option<String>,
     #[serde(default)]
+    pub torch_profile: Option<String>,
+    #[serde(default)]
     pub commercial_safe_mode: Option<bool>,
 }
 
@@ -472,6 +479,20 @@ pub struct TrainingEnvStatus {
     pub gpu_name: Option<String>,
     pub gpu_vram_mb: Option<u64>,
     pub recommended_preset: Option<String>,
+    #[serde(default)]
+    pub torch_profile: Option<String>,
+    #[serde(default)]
+    pub resolved_torch_profile: Option<String>,
+    #[serde(default)]
+    pub torch_runtime_dir: Option<String>,
+    #[serde(default)]
+    pub torch_runtime_ready: bool,
+    #[serde(default)]
+    pub compat_shim_ready: bool,
+    #[serde(default)]
+    pub host_runtime: Option<HostRuntimeInfo>,
+    #[serde(default)]
+    pub available_runtime_profiles: Vec<RuntimeProfileStatus>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -481,6 +502,14 @@ pub struct CudaProbeResult {
     pub gpu_name: Option<String>,
     pub gpu_vram_mb: Option<u64>,
     pub recommended_preset: String,
+    #[serde(default)]
+    pub torch_profile: Option<String>,
+    #[serde(default)]
+    pub torch_version: Option<String>,
+    #[serde(default)]
+    pub cuda_version: Option<String>,
+    #[serde(default)]
+    pub triton_available: Option<bool>,
     pub error: Option<String>,
 }
 

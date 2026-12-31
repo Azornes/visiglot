@@ -5400,6 +5400,20 @@
     "nonTtsQaNotice": "Automatyczny QA Sweep (WER/podobieństwo mówcy) działa tylko dla silników TTS. Dla modeli ASR/muzyki oceń adapter bezpośrednio w audio.cpp.",
     "showNcToggle": "Pokaż modele NC / ograniczone",
     "enginesCountLabel": "{{count}} silników",
-    "mergeGgufUnsupportedNote": "Ten silnik nie ma jeszcze mapowania merge_lora.py w audio.cpp v0.9.10-preview."
+    "mergeGgufUnsupportedNote": "Ten silnik nie ma jeszcze mapowania merge_lora.py w audio.cpp v0.9.10-preview.",
+    "torchProfileLabel": "Profil środowiska PyTorch",
+    "torchProfileAuto": "Auto ({{profile}})",
+    "torchProfileStable": "Stabilny — Torch 2.11 + CUDA 12.8",
+    "torchProfileLatest": "Najnowszy — Torch 2.16 + CUDA 13.2",
+    "torchProfileHint": "Sterownik {{driver}} (CUDA {{cuda}}) → zalecany: {{profile}}",
+    "torchProfileNoGpuHint": "Nie wykryto sterownika NVIDIA — używany będzie profil stabilny CUDA 12.8.",
+    "torchProfileIncompatible": "Wymaga CUDA {{minCuda}}+ (wykryto {{cuda}})",
+    "compatShimReady": "Shim zgodności: gotowy",
+    "compatShimMissing": "Shim zgodności: do utworzenia",
+    "tritonReadyBadge": "Triton: włączony",
+    "tritonFallbackBadge": "Triton: tryb awaryjny PyTorch",
+    "sharedRuntimeDirLabel": "Wspólne środowisko",
+    "runtimeReadyBadge": "Środowisko: gotowe",
+    "runtimeMissingBadge": "Środowisko: niezainstalowane"
   }
 }

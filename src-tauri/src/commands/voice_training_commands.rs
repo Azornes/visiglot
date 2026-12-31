@@ -40,6 +40,7 @@ fn resolve_training_app_data_dir(app: &AppHandle) -> Option<std::path::PathBuf> 
 pub fn voice_training_get_env_status(
     app: AppHandle,
     engine_id: Option<String>,
+    torch_profile: Option<String>,
     audiocpp: State<'_, AudioCppState>,
 ) -> Result<TrainingEnvStatus, String> {
     let app_data_dir = resolve_training_app_data_dir(&app);
@@ -47,6 +48,7 @@ pub fn voice_training_get_env_status(
         app_data_dir.as_deref(),
         &audiocpp,
         engine_id.as_deref(),
+        torch_profile.as_deref(),
     ))
 }
 
@@ -54,20 +56,28 @@ pub fn voice_training_get_env_status(
 pub async fn voice_training_install_env(
     app: AppHandle,
     engine_id: Option<String>,
+    torch_profile: Option<String>,
 ) -> Result<CudaProbeResult, String> {
     let app_data_dir = resolve_training_app_data_dir(&app);
-    install_sidecar_env(app_data_dir, engine_id, Some(app)).await
+    install_sidecar_env(app_data_dir, engine_id, torch_profile, Some(app)).await
 }
 
 #[tauri::command]
 pub async fn voice_training_probe_cuda(
     app: AppHandle,
     engine_id: Option<String>,
+    torch_profile: Option<String>,
 ) -> Result<CudaProbeResult, String> {
     let app_data_dir = resolve_training_app_data_dir(&app);
-    tokio::task::spawn_blocking(move || probe_cuda(app_data_dir.as_deref(), engine_id.as_deref()))
-        .await
-        .map_err(|e| format!("CUDA probe task error: {e}"))
+    tokio::task::spawn_blocking(move || {
+        probe_cuda(
+            app_data_dir.as_deref(),
+            engine_id.as_deref(),
+            torch_profile.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| format!("CUDA probe task error: {e}"))
 }
 
 #[tauri::command]

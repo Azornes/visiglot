@@ -104,9 +104,9 @@ export const IPC_COMMAND_COUNT = 219 as const;
 
 export interface IpcCommandMap {
   voice_training_list_engines: { args: Record<string, never>; return: unknown[] };
-  voice_training_get_env_status: { args: { engineId?: string | null }; return: unknown };
-  voice_training_install_env: { args: { engineId?: string | null }; return: unknown };
-  voice_training_probe_cuda: { args: { engineId?: string | null }; return: unknown };
+  voice_training_get_env_status: { args: { engineId?: string | null; torchProfile?: string | null }; return: unknown };
+  voice_training_install_env: { args: { engineId?: string | null; torchProfile?: string | null }; return: unknown };
+  voice_training_probe_cuda: { args: { engineId?: string | null; torchProfile?: string | null }; return: unknown };
   voice_training_prepare_dataset: { args: { config: unknown }; return: unknown };
   voice_training_cancel_dataset: { args: Record<string, never>; return: void };
   voice_training_list_dataset_clips: { args: { datasetDir: string }; return: unknown[] };

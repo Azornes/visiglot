@@ -1550,21 +1550,33 @@ export const api = {
     return (await invokeTyped('voice_training_list_engines')) as VoiceTrainingEngineDescriptor[];
   },
 
-  async voiceTrainingGetEnvStatus(engineId?: string): Promise<VoiceTrainingEnvStatus> {
+  async voiceTrainingGetEnvStatus(
+    engineId?: string,
+    torchProfile?: string
+  ): Promise<VoiceTrainingEnvStatus> {
     return (await invokeTyped('voice_training_get_env_status', {
       engineId: engineId ?? null,
+      torchProfile: torchProfile ?? null,
     })) as VoiceTrainingEnvStatus;
   },
 
-  async voiceTrainingInstallEnv(engineId?: string): Promise<VoiceTrainingCudaProbeResult> {
+  async voiceTrainingInstallEnv(
+    engineId?: string,
+    torchProfile?: string
+  ): Promise<VoiceTrainingCudaProbeResult> {
     return (await invokeTyped('voice_training_install_env', {
       engineId: engineId ?? null,
+      torchProfile: torchProfile ?? null,
     })) as VoiceTrainingCudaProbeResult;
   },
 
-  async voiceTrainingProbeCuda(engineId?: string): Promise<VoiceTrainingCudaProbeResult> {
+  async voiceTrainingProbeCuda(
+    engineId?: string,
+    torchProfile?: string
+  ): Promise<VoiceTrainingCudaProbeResult> {
     return (await invokeTyped('voice_training_probe_cuda', {
       engineId: engineId ?? null,
+      torchProfile: torchProfile ?? null,
     })) as VoiceTrainingCudaProbeResult;
   },
 

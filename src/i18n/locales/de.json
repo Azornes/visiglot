@@ -5400,6 +5400,20 @@
     "nonTtsQaNotice": "Automatischer QA-Sweep (WER/Sprecherähnlichkeit) gilt nur für TTS-Engines. Für ASR-/Musikmodelle den Adapter direkt in audio.cpp prüfen.",
     "showNcToggle": "NC-/eingeschränkte Modelle anzeigen",
     "enginesCountLabel": "{{count}} Engines",
-    "mergeGgufUnsupportedNote": "Diese Engine hat derzeit kein merge_lora.py-Binding in audio.cpp v0.9.10-preview."
+    "mergeGgufUnsupportedNote": "Diese Engine hat derzeit kein merge_lora.py-Binding in audio.cpp v0.9.10-preview.",
+    "torchProfileLabel": "PyTorch-Laufzeitprofil",
+    "torchProfileAuto": "Automatisch ({{profile}})",
+    "torchProfileStable": "Stabil — Torch 2.11 + CUDA 12.8",
+    "torchProfileLatest": "Neueste — Torch 2.16 + CUDA 13.2",
+    "torchProfileHint": "Treiber {{driver}} (CUDA {{cuda}}) → empfohlen: {{profile}}",
+    "torchProfileNoGpuHint": "Kein NVIDIA-Treiber erkannt — es wird auf das stabile CUDA-12.8-Profil zurückgegriffen.",
+    "torchProfileIncompatible": "Erfordert CUDA {{minCuda}}+ (erkannt {{cuda}})",
+    "compatShimReady": "Kompatibilitäts-Shim: bereit",
+    "compatShimMissing": "Kompatibilitäts-Shim: ausstehend",
+    "tritonReadyBadge": "Triton: aktiv",
+    "tritonFallbackBadge": "Triton: PyTorch-Fallback",
+    "sharedRuntimeDirLabel": "Gemeinsame Laufzeit",
+    "runtimeReadyBadge": "Laufzeit: bereit",
+    "runtimeMissingBadge": "Laufzeit: nicht installiert"
   }
 }
