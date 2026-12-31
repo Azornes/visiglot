@@ -172,6 +172,8 @@ test('canonical engine IDs, verdicts, split clamp, and partition helpers behave 
   assert.equal(resolveCanonicalActiveOcrId('dynamic:ocr_space', undefined), 'ocr_space');
   assert.equal(resolveCanonicalActiveOcrId(undefined, undefined), 'windows_ocr');
   assert.equal(resolveCanonicalActiveTranslatorId('dynamic:DeepL'), 'DeepL');
+  assert.equal(resolveCanonicalActiveTranslatorId('google_free_translator'), 'GoogleFree');
+  assert.equal(resolveCanonicalActiveTranslatorId('plugin:deepl_translator'), 'DeepL');
 
   assert.equal(formatSpeedVerdict(95).tier, 'instant');
   assert.equal(formatSpeedVerdict(310).tier, 'fast');

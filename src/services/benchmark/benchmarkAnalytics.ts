@@ -150,7 +150,18 @@ export function evaluateRecommendedE2eCombo(
       }
       const roundedScore = Number(Math.max(0, Math.min(100, combinedScore)).toFixed(1));
 
-      if (!best || roundedScore > best.combinedScore) {
+      const isPairStable = !ocr.isTailUnstable && !tr.isTailUnstable;
+      const bestIsStable = best
+        ? !topOcrs.find((o) => o.engine.id === best!.ocrId)?.engine.isTailUnstable &&
+          !topTranslators.find((t) => t.engine.id === best!.translatorId)?.engine.isTailUnstable
+        : false;
+      const isBetterTie =
+        best !== null &&
+        roundedScore === best.combinedScore &&
+        ((isPairStable && !bestIsStable) ||
+          (isPairStable === bestIsStable && estWarmLatencyMs < best.estimatedWarmLatencyMs));
+
+      if (!best || roundedScore > best.combinedScore || isBetterTie) {
         best = {
           ocrId: ocr.id,
           ocrName: ocr.name,
@@ -288,7 +299,18 @@ export function getTopEnginesForUseCaseWithContext(
       taskScore: scoreOcrForUseCase(engine),
     }))
     .filter((item) => item.taskScore > 0)
-    .sort((a, b) => b.taskScore - a.taskScore);
+    .sort((a, b) => {
+      if (b.taskScore !== a.taskScore) return b.taskScore - a.taskScore;
+      const stableA = a.engine.isTailUnstable ? 0 : 1;
+      const stableB = b.engine.isTailUnstable ? 0 : 1;
+      if (stableB !== stableA) return stableB - stableA;
+      const cleanA = a.engine.scores.ghostingFree ?? 0;
+      const cleanB = b.engine.scores.ghostingFree ?? 0;
+      if (cleanB !== cleanA) return cleanB - cleanA;
+      const latA = a.engine.warmP50Ms || a.engine.avgLatencyMs || Number.MAX_SAFE_INTEGER;
+      const latB = b.engine.warmP50Ms || b.engine.avgLatencyMs || Number.MAX_SAFE_INTEGER;
+      return latA - latB;
+    });
 
   const layoutDetectors = trustedOcr.filter((e) => e.tested && e.role === 'layout_detector');
   const ocrPending = ctx.ocrBenchmarks.filter((e) => !e.tested);
@@ -301,7 +323,15 @@ export function getTopEnginesForUseCaseWithContext(
       taskScore: engine.useCaseScores[useCaseId] ?? 0,
     }))
     .filter((item) => item.taskScore > 0)
-    .sort((a, b) => b.taskScore - a.taskScore);
+    .sort((a, b) => {
+      if (b.taskScore !== a.taskScore) return b.taskScore - a.taskScore;
+      const stableA = a.engine.isTailUnstable ? 0 : 1;
+      const stableB = b.engine.isTailUnstable ? 0 : 1;
+      if (stableB !== stableA) return stableB - stableA;
+      const latA = a.engine.warmP50Ms || a.engine.avgLatencyMs || Number.MAX_SAFE_INTEGER;
+      const latB = b.engine.warmP50Ms || b.engine.avgLatencyMs || Number.MAX_SAFE_INTEGER;
+      return latA - latB;
+    });
 
   const translatorPending = ctx.translatorBenchmarks.filter(
     (e) => !e.tested && e.role !== 'dictionary'

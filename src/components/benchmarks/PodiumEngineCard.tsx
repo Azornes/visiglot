@@ -21,6 +21,7 @@ export interface PodiumMetricItem {
   label: string;
   value: React.ReactNode;
   verdict?: string;
+  verdictTone?: 'good' | 'neutral' | 'warning' | 'danger';
   valueTestId?: string;
 }
 
@@ -267,7 +268,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
               >
                 {rankComparison.isTiedScore
                   ? t('benchmarks.tiedScoreShort', { defaultValue: '= pts' })
-                  : `${rankComparison.scoreDelta > 0 ? '+' : ''}${formatDeltaPoints(rankComparison.scoreDelta)}`}
+                  : `${rankComparison.scoreDelta > 0 ? '+' : ''}${formatDeltaPoints(rankComparison.scoreDelta)} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`}
                 {Math.abs(rankComparison.latencyDeltaMs) >= 15 && (
                   <>
                     {' · '}
@@ -278,9 +279,15 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
                           : 'text-amber-300'
                       }
                     >
-                      {rankComparison.latencyDeltaMs > 0
-                        ? `+${rankComparison.latencyDeltaMs} ms`
-                        : `${rankComparison.latencyDeltaMs} ms`}
+                      {rankComparison.latencyDeltaMs < 0
+                        ? t('benchmarks.fasterByMs', {
+                            ms: Math.abs(rankComparison.latencyDeltaMs),
+                            defaultValue: `${Math.abs(rankComparison.latencyDeltaMs)} ms faster`,
+                          })
+                        : t('benchmarks.slowerByMs', {
+                            ms: rankComparison.latencyDeltaMs,
+                            defaultValue: `${rankComparison.latencyDeltaMs} ms slower`,
+                          })}
                     </span>
                   </>
                 )}
@@ -302,25 +309,35 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
 
       {/* 3 Human-Friendly Metrics */}
       <div className={`grid grid-cols-3 gap-2 text-[11px] ${compact ? '' : 'pt-0.5'}`}>
-        {metrics.map((metric, mIdx) => (
-          <div key={mIdx} className="flex flex-col">
-            <span className="text-[10.5px] text-[var(--fg-dim)]">{metric.label}</span>
-            <span
-              data-testid={metric.valueTestId}
-              className="font-mono font-bold text-[var(--fg-heading)] tabular-nums"
+        {metrics.map((metric, mIdx) => {
+          const verdictColor =
+            metric.verdictTone === 'danger'
+              ? 'text-rose-300'
+              : metric.verdictTone === 'warning'
+                ? 'text-amber-300'
+                : metric.verdictTone === 'good'
+                  ? 'text-emerald-400'
+                  : 'text-[var(--fg-dim)]';
+          return (
+            <div
+              key={mIdx}
+              className="flex flex-col gap-0.5 rounded-lg bg-[var(--panel)]/45 border border-[var(--border)]/45 px-2.5 py-1.5 min-w-0"
             >
-              {metric.value}
-              {metric.verdict ? (
-                <>
-                  {' '}
-                  <span className="font-sans font-normal text-[10.5px] text-[var(--fg-dim)]">
-                    ({metric.verdict})
-                  </span>
-                </>
-              ) : null}
-            </span>
-          </div>
-        ))}
+              <span className="text-[10.5px] text-[var(--fg-dim)] truncate">{metric.label}</span>
+              <span
+                data-testid={metric.valueTestId}
+                className="font-mono font-bold text-[var(--fg-heading)] tabular-nums leading-tight"
+              >
+                {metric.value}
+              </span>
+              {metric.verdict && (
+                <span className={`font-sans text-[10.5px] leading-tight truncate ${verdictColor}`}>
+                  {metric.verdict}
+                </span>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {/* Footer Row: Short top benefit + Expand details toggle */}

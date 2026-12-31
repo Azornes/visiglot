@@ -92,7 +92,12 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
                 {availabilitySummary.totalNeedsKey > 0 && (
                   <>
                     <span aria-hidden="true" className="opacity-40">·</span>
-                    <span data-testid="header-needs-key-badge">
+                    <span
+                      data-testid="header-needs-key-badge"
+                      title={t('benchmarks.headerNeedsKeyTooltip', {
+                        defaultValue: 'Engines requiring an API key configured in Settings before benchmarking',
+                      })}
+                    >
                       {t('benchmarks.headerNeedsKeyBadge', {
                         count: availabilitySummary.totalNeedsKey,
                         defaultValue: `API key: ${availabilitySummary.totalNeedsKey}`,
@@ -103,7 +108,12 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
                 {availabilitySummary.totalBlocked > 0 && (
                   <>
                     <span aria-hidden="true" className="opacity-40">·</span>
-                    <span data-testid="header-blocked-badge">
+                    <span
+                      data-testid="header-blocked-badge"
+                      title={t('benchmarks.headerBlockedTooltip', {
+                        defaultValue: 'Free web scrapers currently blocked upstream (WAF/rate limit/region)',
+                      })}
+                    >
                       {t('benchmarks.headerBlockedBadge', {
                         count: availabilitySummary.totalBlocked,
                         defaultValue: `Blocked: ${availabilitySummary.totalBlocked}`,
@@ -114,7 +124,12 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
                 {availabilitySummary.totalPending > 0 && (
                   <>
                     <span aria-hidden="true" className="opacity-40">·</span>
-                    <span data-testid="header-pending-badge">
+                    <span
+                      data-testid="header-pending-badge"
+                      title={t('benchmarks.headerPendingTooltip', {
+                        defaultValue: 'Installed engines awaiting their first measurement on this PC',
+                      })}
+                    >
                       {t('benchmarks.headerPendingBadge', {
                         count: availabilitySummary.totalPending,
                         defaultValue: `Pending: ${availabilitySummary.totalPending}`,

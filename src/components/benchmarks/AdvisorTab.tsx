@@ -639,7 +639,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[var(--control-bg)]/60 border border-[var(--border)] rounded-xl p-3">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-start gap-3 lg:gap-6 bg-[var(--control-bg)]/60 border border-[var(--border)] rounded-xl p-3">
               <div className="flex flex-wrap items-center gap-3 min-w-0">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-9 h-9 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0">
@@ -672,7 +672,9 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap lg:shrink-0">
+              <div className="hidden lg:block w-px h-8 bg-[var(--border)]/70 shrink-0" aria-hidden="true" />
+
+              <div className="flex items-center gap-2 flex-wrap lg:ms-auto lg:shrink-0">
                 {onRunTrueE2ePipelineFromAdvisor && (
                   <button
                     type="button"
@@ -755,7 +757,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
             </div>
           </div>
 
-          {/* Live HUD E2E Frame Budget Split Bar */}
+          {/* Live HUD E2E Frame Budget Gauge (scaled against budgetTargetMs = 1000ms) */}
           {(() => {
             const hudBudget = computeHudFrameBudget({
               ocrWarmMs: heroOcrItem.engine.warmP50Ms || heroOcrItem.engine.avgLatencyMs,
@@ -769,6 +771,24 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 : hudBudget.tier === 'readable_hud'
                   ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
                   : 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+            const ocrBarCls =
+              hudBudget.tier === 'smooth_hud'
+                ? 'bg-emerald-500'
+                : hudBudget.tier === 'readable_hud'
+                  ? 'bg-sky-500'
+                  : 'bg-amber-500';
+            const trBarCls =
+              hudBudget.tier === 'smooth_hud'
+                ? 'bg-emerald-300'
+                : hudBudget.tier === 'readable_hud'
+                  ? 'bg-indigo-400'
+                  : 'bg-rose-400';
+            const budgetCap = Math.max(hudBudget.budgetTargetMs, 1);
+            const ocrTrackPct = Math.min(100, (hudBudget.ocrWarmMs / budgetCap) * 100);
+            const trTrackPct = Math.min(
+              Math.max(0, 100 - ocrTrackPct),
+              (hudBudget.translatorWarmMs / budgetCap) * 100
+            );
             return (
               <div
                 data-testid="hero-hud-budget-bar"
@@ -782,7 +802,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       })}
                     </span>
                     <span className={`px-2 py-0.5 rounded font-mono font-bold border tabular-nums ${tierBadgeCls}`}>
-                      {hudBudget.totalWarmMs} ms •{' '}
+                      {hudBudget.totalWarmMs} / {budgetCap} ms •{' '}
                       {t(`benchmarks.hudTier.${hudBudget.tier}`, {
                         defaultValue: hudBudget.tierLabel,
                       })}
@@ -796,28 +816,46 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     </span>
                   </div>
                   <div className="flex items-center gap-3 font-mono text-[10.5px] text-[var(--fg-dim)] tabular-nums">
-                    <span>OCR: <strong className="text-[var(--accent)]">{hudBudget.ocrWarmMs} ms ({hudBudget.ocrSharePct}%)</strong></span>
-                    <span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className={`w-2 h-2 rounded-full ${ocrBarCls}`} aria-hidden="true" />
+                      OCR: <strong className="text-[var(--fg-heading)]">{hudBudget.ocrWarmMs} ms ({hudBudget.ocrSharePct}%)</strong>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className={`w-2 h-2 rounded-full ${trBarCls}`} aria-hidden="true" />
                       {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}:{' '}
-                      <strong className="text-sky-400">{hudBudget.translatorWarmMs} ms ({hudBudget.translatorSharePct}%)</strong>
+                      <strong className="text-[var(--fg-heading)]">{hudBudget.translatorWarmMs} ms ({hudBudget.translatorSharePct}%)</strong>
                     </span>
                     {hudBudget.coldStartMs !== null && (
-                      <span className="text-amber-300">
+                      <span
+                        className="text-[var(--fg-dim)]"
+                        title={t('benchmarks.coldStartTooltip', {
+                          defaultValue: 'One-time model load time on first run after app start',
+                        })}
+                      >
                         Cold Start: {(hudBudget.coldStartMs / 1000).toFixed(1)}s
                       </span>
                     )}
                   </div>
                 </div>
-                <div className="w-full h-2 rounded-full bg-[var(--control-bg)] overflow-hidden flex border border-[var(--border)]/60">
+                <div
+                  className="relative w-full h-2 rounded-full bg-[var(--control-bg)] overflow-hidden flex border border-[var(--border)]/60"
+                  title={`${hudBudget.totalWarmMs} / ${budgetCap} ms`}
+                >
                   <div
-                    className="h-full bg-[var(--accent)] transition-all"
-                    style={{ width: `${hudBudget.ocrSharePct}%` }}
+                    className={`h-full ${ocrBarCls} transition-all`}
+                    style={{ width: `${ocrTrackPct}%` }}
                     title={`OCR: ${hudBudget.ocrWarmMs} ms (${hudBudget.ocrSharePct}%)`}
                   />
                   <div
-                    className="h-full bg-sky-400 transition-all"
-                    style={{ width: `${hudBudget.translatorSharePct}%` }}
-                    title={`Translator: ${hudBudget.translatorWarmMs} ms (${hudBudget.translatorSharePct}%)`}
+                    className={`h-full ${trBarCls} transition-all`}
+                    style={{ width: `${trTrackPct}%` }}
+                    title={`${t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}: ${hudBudget.translatorWarmMs} ms (${hudBudget.translatorSharePct}%)`}
+                  />
+                  <div
+                    className="absolute top-0 bottom-0 w-px bg-[var(--fg-dim)]/45 pointer-events-none"
+                    style={{ insetInlineStart: '50%' }}
+                    title="500 ms"
+                    aria-hidden="true"
                   />
                 </div>
               </div>
@@ -828,16 +866,16 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
           {activeDelta && (
             <div
               data-testid="active-vs-recommended-delta"
-              className="pt-2.5 border-t border-[var(--border)]/70 flex flex-wrap items-center justify-between gap-2 text-[11.5px]"
+              className="pt-2.5 border-t border-[var(--border)]/70 flex flex-wrap items-center gap-x-3 gap-y-2 text-[11.5px]"
             >
-              <span className="text-[var(--fg-dim)] font-medium">
+              <span className="text-[var(--fg-dim)] font-medium shrink-0">
                 {t('benchmarks.currentVsRecommended', {
                   defaultValue: 'Your current setup vs Recommended',
                 })}
                 :
               </span>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0 justify-between">
                 {activeDelta.isAlreadyOptimal ? (
                   <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-400">
                     <Check size={14} />
@@ -891,7 +929,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     {t('benchmarks.untestedOnPc', {
                       defaultValue: 'Active setup not yet tested on this PC',
                     })}{' '}
-                    (<span className="font-mono">{activeOcrId} + {activeTranslatorId}</span>)
+                    (<span className="font-medium text-[var(--fg)]">{activeOcrDisplayName} + {activeTranslatorDisplayName}</span>)
                   </span>
                 )}
 
@@ -1007,9 +1045,11 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
             {visibleOcrList.map((item, idx) => {
               const { engine, taskScore } = item;
               const isCurrent = activeOcrId === engine.id;
-              const isRecommendedForUseCase = recommendedForUseCase.ocrIds.some(
-                (id) => id === engine.id || engine.id.startsWith(`${id}:`)
-              );
+              const isRecommendedForUseCase =
+                idx === 0 &&
+                recommendedForUseCase.ocrIds.some(
+                  (id) => id === engine.id || engine.id.startsWith(`${id}:`)
+                );
               const consistency = getLiveOcrConsistency(engine);
               const activeProf = getActiveExecutionProfile(engine.id);
               const detailsKey = `ocr:${engine.id}`;
@@ -1109,16 +1149,36 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       label: t('benchmarks.metricRecognition', { defaultValue: 'Recognition' }),
                       value: `${engine.scores.textAccuracy}%`,
                       verdict: t(accVerdict.labelKey, { defaultValue: accVerdict.defaultLabel }),
+                      verdictTone:
+                        accVerdict.tier === 'high'
+                          ? 'good'
+                          : accVerdict.tier === 'low'
+                            ? 'danger'
+                            : accVerdict.tier === 'fair'
+                              ? 'warning'
+                              : 'neutral',
                     },
                     {
                       label: t('benchmarks.metricSpeed', { defaultValue: 'Speed' }),
                       value: `${warmMs} ms`,
                       verdict: t(speedVerdict.labelKey, { defaultValue: speedVerdict.defaultLabel }),
+                      verdictTone:
+                        speedVerdict.tier === 'instant'
+                          ? 'good'
+                          : speedVerdict.tier === 'slow'
+                            ? 'warning'
+                            : 'neutral',
                     },
                     {
                       label: t('benchmarks.metricBgClean', { defaultValue: 'Background' }),
                       value: `${engine.scores.ghostingFree}%`,
                       verdict: t(ghostVerdict.labelKey, { defaultValue: ghostVerdict.defaultLabel }),
+                      verdictTone:
+                        ghostVerdict.tier === 'clean'
+                          ? 'good'
+                          : ghostVerdict.tier === 'bleed'
+                            ? 'warning'
+                            : 'neutral',
                     },
                   ]}
                   bestFor={engine.bestFor}
@@ -1322,6 +1382,10 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   type="button"
                   data-testid="toggle-translator-clones-btn"
                   onClick={() => setShowClones((v) => !v)}
+                  title={t('benchmarks.clonesToggleTooltip', {
+                    defaultValue:
+                      'Translators that returned near-identical outputs to a higher-ranked engine on test samples',
+                  })}
                   className={`px-2 py-0.5 rounded-md border text-[10.5px] font-semibold transition-colors cursor-pointer ${
                     showClones
                       ? 'bg-[var(--accent)]/12 border-[var(--accent)]/40 text-[var(--accent)]'
@@ -1353,9 +1417,11 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               const { engine, taskScore } = item;
               const isCurrent =
                 activeTranslatorId.toLowerCase() === engine.id.toLowerCase();
-              const isRecommendedForUseCase = recommendedForUseCase.translatorIds.some(
-                (id) => id.toLowerCase() === engine.id.toLowerCase()
-              );
+              const isRecommendedForUseCase =
+                idx === 0 &&
+                recommendedForUseCase.translatorIds.some(
+                  (id) => id.toLowerCase() === engine.id.toLowerCase()
+                );
               const detailsKey = `trans:${engine.id}`;
               const isDetailsOpen = Boolean(expandedDetailsIds[detailsKey]);
               const warmMs = engine.warmP50Ms || engine.avgLatencyMs;
@@ -1369,7 +1435,18 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               });
               const freshness = computeMeasurementFreshness(engine.testedAt);
 
-              const trMetaItems: PodiumMetaItem[] = [];
+              const trMetaItems: PodiumMetaItem[] = [
+                {
+                  key: 'category',
+                  label:
+                    engine.category === 'offline'
+                      ? t('benchmarks.catOffline', { defaultValue: 'Offline' })
+                      : engine.category === 'api_key'
+                        ? t('benchmarks.catApiKey', { defaultValue: 'API key' })
+                        : 'Cloud',
+                  tone: 'muted',
+                },
+              ];
               if (engine.cloneOfEngineId) {
                 trMetaItems.push({
                   key: 'clone',
@@ -1459,16 +1536,31 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                         defaultValue: 'pts',
                       })}`,
                       verdict: t(qualVerdict.labelKey, { defaultValue: qualVerdict.defaultLabel }),
+                      verdictTone:
+                        qualVerdict.tier === 'high'
+                          ? 'good'
+                          : qualVerdict.tier === 'low'
+                            ? 'danger'
+                            : qualVerdict.tier === 'fair'
+                              ? 'warning'
+                              : 'neutral',
                       valueTestId: `translator-supported-quality-${engine.id}`,
                     },
                     {
                       label: t('benchmarks.metricSpeed', { defaultValue: 'Speed' }),
                       value: `${warmMs} ms`,
                       verdict: t(speedVerdict.labelKey, { defaultValue: speedVerdict.defaultLabel }),
+                      verdictTone:
+                        speedVerdict.tier === 'instant'
+                          ? 'good'
+                          : speedVerdict.tier === 'slow'
+                            ? 'warning'
+                            : 'neutral',
                     },
                     {
                       label: t('benchmarks.metricHudFit', { defaultValue: 'HUD fit' }),
                       value: `${engine.scores.hudLengthFit}%`,
+                      verdictTone: engine.scores.hudLengthFit >= 90 ? 'good' : 'neutral',
                     },
                   ]}
                   bestFor={engine.bestFor}

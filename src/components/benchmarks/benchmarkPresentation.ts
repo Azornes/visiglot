@@ -1,4 +1,5 @@
 import { stripPluginPrefixes } from '../../utils/pluginSchemas.ts';
+import { resolveTranslatorProfileId } from '../../services/benchmark/profileBuilderShared.ts';
 import { summarizeLatencySample } from '../../services/benchmarkMetrics.ts';
 import { classifyBenchmarkError } from '../../services/benchmark/benchmarkErrorClassifier.ts';
 import type {
@@ -59,12 +60,13 @@ export function resolveCanonicalActiveOcrId(
 }
 
 /**
- * Normalizes active translator provider identifier.
+ * Normalizes active translator provider identifier (including legacy aliases like google_free_translator).
  */
 export function resolveCanonicalActiveTranslatorId(
   activeProvider: string | undefined
 ): string {
-  return stripPluginPrefixes(activeProvider || 'GoogleFree');
+  const raw = stripPluginPrefixes((activeProvider || 'GoogleFree').trim()) || 'GoogleFree';
+  return resolveTranslatorProfileId(raw);
 }
 
 /**

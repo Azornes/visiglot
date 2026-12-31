@@ -325,6 +325,91 @@ test('getTopEnginesForUseCaseWithContext filters simulated, separates roles, and
   assert.ok(!withSim.ocrRanked.some((x) => x.engine.id === 'ocr_plain'));
 });
 
+test('getTopEnginesForUseCaseWithContext breaks ties by stability, cleanliness, and speed', () => {
+  const ctx = makeContext({
+    ocrBenchmarks: [
+      makeOcrProfile({
+        id: 'ocr_unstable_dirty_slow',
+        category: 'offline',
+        overallScore: 86,
+        warmP50Ms: 444,
+        isTailUnstable: true,
+        scores: {
+          textAccuracy: 93,
+          ghostingFree: 77,
+          boundsIoU: 90,
+          speedScore: 80,
+          layoutFit: 88,
+          cjkSupport: 85,
+          darkUiSmallText: 85,
+          stylizedShadowText: 85,
+        },
+      }),
+      makeOcrProfile({
+        id: 'ocr_stable_clean_fast',
+        category: 'offline',
+        overallScore: 86,
+        warmP50Ms: 324,
+        isTailUnstable: false,
+        scores: {
+          textAccuracy: 93,
+          ghostingFree: 85,
+          boundsIoU: 90,
+          speedScore: 80,
+          layoutFit: 88,
+          cjkSupport: 85,
+          darkUiSmallText: 85,
+          stylizedShadowText: 85,
+        },
+      }),
+    ],
+    translatorBenchmarks: [
+      makeTranslatorProfile({
+        id: 'tr_spiky',
+        category: 'offline',
+        warmP50Ms: 51,
+        isTailUnstable: true,
+        useCaseScores: {
+          inplace_game_hud: 95,
+          manga_ja: 95,
+          manhua_zh: 95,
+          manhwa_ko: 95,
+          dark_ui_buttons: 95,
+          ghosting_3d_shadows: 95,
+          subtitles_srt_ass: 95,
+          rpg_items_tech: 95,
+          offline_privacy: 95,
+          nordic_arabic_slavic: 95,
+        },
+      }),
+      makeTranslatorProfile({
+        id: 'tr_stable',
+        category: 'offline',
+        warmP50Ms: 79,
+        isTailUnstable: false,
+        useCaseScores: {
+          inplace_game_hud: 95,
+          manga_ja: 95,
+          manhua_zh: 95,
+          manhwa_ko: 95,
+          dark_ui_buttons: 95,
+          ghosting_3d_shadows: 95,
+          subtitles_srt_ass: 95,
+          rpg_items_tech: 95,
+          offline_privacy: 95,
+          nordic_arabic_slavic: 95,
+        },
+      }),
+    ],
+  });
+
+  const ranked = getTopEnginesForUseCaseWithContext(ctx, 'offline_privacy');
+  assert.equal(ranked.ocrRanked[0].engine.id, 'ocr_stable_clean_fast');
+  assert.equal(ranked.translatorRanked[0].engine.id, 'tr_stable');
+  assert.equal(ranked.recommendedE2eCombo?.ocrId, 'ocr_stable_clean_fast');
+  assert.equal(ranked.recommendedE2eCombo?.translatorId, 'tr_stable');
+});
+
 test('runLocalBenchmarkSuiteWithContext summarizes visual scenes and corpus evaluations', () => {
   let rebuilt = 0;
   const ctx = makeContext({
