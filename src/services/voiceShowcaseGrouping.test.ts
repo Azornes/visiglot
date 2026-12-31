@@ -3,16 +3,19 @@ import test from 'node:test';
 import type { VoiceShowcaseSample } from '../types/index.ts';
 import {
   buildNestedShowcaseSections,
+  defaultSortDirForKey,
   filterShowcaseSamples,
   formatCompactLearningRate,
   formatDatasetSummary,
   formatSampleRateKhz,
+  formatShortTimestamp,
   formatTrainDuration,
   getAvailableShowcaseLanguages,
   getAvailableShowcaseStages,
   getAvailableShowcaseVoices,
   groupShowcaseSamples,
   resolveShowcaseStage,
+  sortNestedShowcaseGroups,
 } from './voiceShowcaseGrouping.ts';
 
 const SAMPLES: VoiceShowcaseSample[] = [
@@ -194,5 +197,84 @@ test('builds nested voice + language + LoRA track hierarchy and filters by langu
   assert.deepEqual(
     nestedByLang.map((g) => g.key),
     ['PL', 'EN']
+  );
+});
+
+test('sorts showcase groups by size, date, WER, and SPK_SIM with nulls last', () => {
+  const rows: VoiceShowcaseSample[] = [
+    {
+      id: 'big',
+      modelKey: 'drama-3',
+      mode: 'lora',
+      stage: 'smoke',
+      label: 'Drama',
+      audioPath: '/a/d.wav',
+      text: 'x',
+      language: 'pl',
+      werPct: 0.0,
+      spkSimPct: 72.8,
+      createdAtMs: 2000,
+    },
+    {
+      id: 'small',
+      modelKey: 'zonos3-mini',
+      mode: 'lora',
+      stage: 'smoke',
+      label: 'Zonos',
+      audioPath: '/a/z.wav',
+      text: 'x',
+      language: 'pl',
+      werPct: 11.1,
+      spkSimPct: 74.1,
+      createdAtMs: 5000,
+    },
+    {
+      id: 'unscored',
+      modelKey: 'irodori-tts-v5',
+      mode: 'lora',
+      stage: 'smoke',
+      label: 'Irodori',
+      audioPath: '/a/i.wav',
+      text: 'x',
+      language: 'ja',
+      createdAtMs: 1000,
+    },
+  ];
+  const meta: Record<string, { diskGb: number | null; vramGb: number | null }> = {
+    'drama-3': { diskGb: 17.05, vramGb: 16 },
+    'zonos3-mini': { diskGb: 1.16, vramGb: 3.5 },
+    'irodori-tts-v5': { diskGb: null, vramGb: 12 },
+  };
+  const nested = buildNestedShowcaseSections(rows, 'model', {
+    getModelLabel: (k) => k,
+  });
+
+  assert.equal(defaultSortDirForKey('spk'), 'desc');
+  assert.equal(defaultSortDirForKey('wer'), 'asc');
+  assert.equal(defaultSortDirForKey('date'), 'desc');
+  assert.ok(formatShortTimestamp(1798754820000).length > 5);
+
+  const bySizeAsc = sortNestedShowcaseGroups(nested, 'model-size', 'asc', (k) => meta[k]);
+  assert.deepEqual(
+    bySizeAsc.map((g) => g.key),
+    ['zonos3-mini', 'irodori-tts-v5', 'drama-3']
+  );
+
+  const byDateDesc = sortNestedShowcaseGroups(nested, 'date', 'desc', (k) => meta[k]);
+  assert.deepEqual(
+    byDateDesc.map((g) => g.key),
+    ['zonos3-mini', 'drama-3', 'irodori-tts-v5']
+  );
+
+  const byWerAsc = sortNestedShowcaseGroups(nested, 'wer', 'asc', (k) => meta[k]);
+  assert.deepEqual(
+    byWerAsc.map((g) => g.key),
+    ['drama-3', 'zonos3-mini', 'irodori-tts-v5']
+  );
+
+  const bySpkDesc = sortNestedShowcaseGroups(nested, 'spk', 'desc', (k) => meta[k]);
+  assert.deepEqual(
+    bySpkDesc.map((g) => g.key),
+    ['zonos3-mini', 'drama-3', 'irodori-tts-v5']
   );
 });

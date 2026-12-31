@@ -1,6 +1,7 @@
 use std::{
     fs,
     path::{Component, Path, PathBuf},
+    time::UNIX_EPOCH,
 };
 
 use serde::{Deserialize, Serialize};
@@ -60,6 +61,8 @@ pub struct VoiceShowcaseSampleEntry {
     #[serde(default)]
     pub sample_rate: Option<u32>,
     #[serde(default)]
+    pub created_at: Option<String>,
+    #[serde(default)]
     pub note: Option<String>,
 }
 
@@ -108,6 +111,8 @@ pub struct ResolvedVoiceShowcaseSample {
     pub lora_scale: Option<f32>,
     pub learning_rate: Option<f64>,
     pub sample_rate: Option<u32>,
+    pub created_at: Option<String>,
+    pub created_at_ms: Option<u64>,
     pub note: Option<String>,
 }
 
@@ -180,6 +185,11 @@ pub fn load_voice_showcase_manifest(dir: &str) -> Result<VoiceShowcaseManifest, 
         if !canonical_file.starts_with(&canonical_root) {
             return Err(format!("Sample escapes showcase directory: {}", entry.file));
         }
+        let created_at_ms = fs::metadata(&canonical_file)
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as u64);
         samples.push(ResolvedVoiceShowcaseSample {
             id: entry.id,
             model_key: entry.model_key,
@@ -208,6 +218,8 @@ pub fn load_voice_showcase_manifest(dir: &str) -> Result<VoiceShowcaseManifest, 
             lora_scale: entry.lora_scale,
             learning_rate: entry.learning_rate,
             sample_rate: entry.sample_rate,
+            created_at: entry.created_at,
+            created_at_ms,
             note: entry.note,
         });
     }
@@ -277,6 +289,7 @@ mod tests {
         assert_eq!(loaded.samples[0].train_steps, Some(1066));
         assert_eq!(loaded.samples[0].voice_group.as_deref(), Some("lektor-pl"));
         assert_eq!(loaded.samples[0].sample_rate, Some(24000));
+        assert!(loaded.samples[0].created_at_ms.is_some());
         assert!(Path::new(&loaded.samples[0].audio_path).is_file());
     }
 

@@ -7,6 +7,40 @@ import type { VoiceShowcaseSample } from '../types/index.ts';
 
 export type ShowcaseGroupBy = 'model' | 'voice' | 'language' | 'sentence';
 
+export type ShowcaseSortKey =
+  | 'default'
+  | 'name'
+  | 'wer'
+  | 'cer'
+  | 'spk'
+  | 'model-size'
+  | 'vram'
+  | 'date'
+  | 'duration'
+  | 'dataset'
+  | 'steps';
+
+export type ShowcaseSortDir = 'asc' | 'desc';
+
+export type RunnerSortKey = 'default' | 'name' | 'model-size' | 'vram' | 'wer' | 'spk' | 'rtf';
+
+export interface ShowcaseModelMeta {
+  diskGb?: number | null;
+  vramGb?: number | null;
+}
+
+export interface ShowcaseGroupStats {
+  bestWerPct: number | null;
+  bestCerPct: number | null;
+  bestSpkSimPct: number | null;
+  latestDateMs: number | null;
+  maxDatasetHours: number | null;
+  maxTrainSteps: number | null;
+  minDurationSec: number | null;
+  diskGb: number | null;
+  vramGb: number | null;
+}
+
 export type ShowcaseStage = 'native' | 'zero-shot' | 'smoke' | 'pilot' | 'full';
 
 export type ShowcaseLoraTrack = 'native' | 'clone' | 'lora-smoke' | 'lora-pilot' | 'lora-full';
@@ -406,4 +440,199 @@ export function formatTrainDuration(sec: number): string {
   const mins = Math.floor(sec / 60);
   const rem = Math.round(sec % 60);
   return `${mins}m ${String(rem).padStart(2, '0')}s`;
+}
+
+/** Sensible initial sort direction per metric (errors/sizes asc, quality/dates desc). */
+export function defaultSortDirForKey(key: ShowcaseSortKey | RunnerSortKey): ShowcaseSortDir {
+  switch (key) {
+    case 'spk':
+    case 'date':
+    case 'dataset':
+    case 'steps':
+      return 'desc';
+    default:
+      return 'asc';
+  }
+}
+
+function parseSampleTimestampMs(sample: VoiceShowcaseSample): number | null {
+  if (typeof sample.createdAtMs === 'number' && Number.isFinite(sample.createdAtMs)) {
+    return sample.createdAtMs;
+  }
+  if (sample.createdAt) {
+    const parsed = Date.parse(sample.createdAt);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+function compareNullableNum(
+  a: number | null | undefined,
+  b: number | null | undefined,
+  dir: ShowcaseSortDir
+): number {
+  const va = typeof a === 'number' && Number.isFinite(a) ? a : null;
+  const vb = typeof b === 'number' && Number.isFinite(b) ? b : null;
+  if (va === null && vb === null) return 0;
+  if (va === null) return 1; // Always push missing data last
+  if (vb === null) return -1;
+  return dir === 'asc' ? va - vb : vb - va;
+}
+
+export function computeShowcaseGroupStats(
+  group: ShowcaseNestedGroup,
+  getModelMeta?: (modelKey: string) => ShowcaseModelMeta | undefined
+): ShowcaseGroupStats {
+  const allSamples = group.subgroups.flatMap((sg) => sg.buckets.flatMap((b) => b.samples));
+  const wers = allSamples
+    .map((s) => s.werPct)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const cers = allSamples
+    .map((s) => s.cerPct)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const spks = allSamples
+    .map((s) => s.spkSimPct)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const dates = allSamples
+    .map((s) => parseSampleTimestampMs(s))
+    .filter((v): v is number => v !== null);
+  const hours = allSamples
+    .map((s) => s.datasetHours)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const steps = allSamples
+    .map((s) => s.trainSteps)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const durs = allSamples
+    .map((s) => s.durationSec)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const meta = getModelMeta?.(group.key);
+  return {
+    bestWerPct: wers.length > 0 ? Math.min(...wers) : null,
+    bestCerPct: cers.length > 0 ? Math.min(...cers) : null,
+    bestSpkSimPct: spks.length > 0 ? Math.max(...spks) : null,
+    latestDateMs: dates.length > 0 ? Math.max(...dates) : null,
+    maxDatasetHours: hours.length > 0 ? Math.max(...hours) : null,
+    maxTrainSteps: steps.length > 0 ? Math.max(...steps) : null,
+    minDurationSec: durs.length > 0 ? Math.min(...durs) : null,
+    diskGb: typeof meta?.diskGb === 'number' && Number.isFinite(meta.diskGb) ? meta.diskGb : null,
+    vramGb: typeof meta?.vramGb === 'number' && Number.isFinite(meta.vramGb) ? meta.vramGb : null,
+  };
+}
+
+function compareSamplesBySort(
+  a: VoiceShowcaseSample,
+  b: VoiceShowcaseSample,
+  sortBy: ShowcaseSortKey,
+  sortDir: ShowcaseSortDir,
+  getModelMeta?: (modelKey: string) => ShowcaseModelMeta | undefined
+): number {
+  switch (sortBy) {
+    case 'name':
+      return sortDir === 'asc' ? a.label.localeCompare(b.label) : b.label.localeCompare(a.label);
+    case 'wer':
+      return compareNullableNum(a.werPct, b.werPct, sortDir);
+    case 'cer':
+      return compareNullableNum(a.cerPct, b.cerPct, sortDir);
+    case 'spk':
+      return compareNullableNum(a.spkSimPct, b.spkSimPct, sortDir);
+    case 'date':
+      return compareNullableNum(parseSampleTimestampMs(a), parseSampleTimestampMs(b), sortDir);
+    case 'duration':
+      return compareNullableNum(a.durationSec, b.durationSec, sortDir);
+    case 'dataset':
+      return compareNullableNum(a.datasetHours, b.datasetHours, sortDir);
+    case 'steps':
+      return compareNullableNum(a.trainSteps, b.trainSteps, sortDir);
+    case 'model-size': {
+      const ma = getModelMeta?.(a.modelKey);
+      const mb = getModelMeta?.(b.modelKey);
+      return compareNullableNum(ma?.diskGb ?? ma?.vramGb, mb?.diskGb ?? mb?.vramGb, sortDir);
+    }
+    case 'vram':
+      return compareNullableNum(
+        getModelMeta?.(a.modelKey)?.vramGb,
+        getModelMeta?.(b.modelKey)?.vramGb,
+        sortDir
+      );
+    default:
+      return 0;
+  }
+}
+
+export function sortNestedShowcaseGroups(
+  groups: readonly ShowcaseNestedGroup[],
+  sortBy: ShowcaseSortKey,
+  sortDir: ShowcaseSortDir,
+  getModelMeta?: (modelKey: string) => ShowcaseModelMeta | undefined
+): Array<ShowcaseNestedGroup & { stats: ShowcaseGroupStats }> {
+  const enriched = groups.map((g) => ({
+    ...g,
+    stats: computeShowcaseGroupStats(g, getModelMeta),
+    subgroups:
+      sortBy === 'default'
+        ? g.subgroups
+        : g.subgroups.map((sg) => ({
+            ...sg,
+            buckets: sg.buckets.map((b) => ({
+              ...b,
+              samples: [...b.samples].sort((a, b2) =>
+                compareSamplesBySort(a, b2, sortBy, sortDir, getModelMeta)
+              ),
+            })),
+          })),
+  }));
+
+  if (sortBy === 'default') return enriched;
+
+  return enriched.sort((a, b) => {
+    let cmp = 0;
+    switch (sortBy) {
+      case 'name':
+        cmp = sortDir === 'asc' ? a.label.localeCompare(b.label) : b.label.localeCompare(a.label);
+        break;
+      case 'wer':
+        cmp = compareNullableNum(a.stats.bestWerPct, b.stats.bestWerPct, sortDir);
+        break;
+      case 'cer':
+        cmp = compareNullableNum(a.stats.bestCerPct, b.stats.bestCerPct, sortDir);
+        break;
+      case 'spk':
+        cmp = compareNullableNum(a.stats.bestSpkSimPct, b.stats.bestSpkSimPct, sortDir);
+        break;
+      case 'model-size':
+        cmp = compareNullableNum(
+          a.stats.diskGb ?? a.stats.vramGb,
+          b.stats.diskGb ?? b.stats.vramGb,
+          sortDir
+        );
+        break;
+      case 'vram':
+        cmp = compareNullableNum(a.stats.vramGb, b.stats.vramGb, sortDir);
+        break;
+      case 'date':
+        cmp = compareNullableNum(a.stats.latestDateMs, b.stats.latestDateMs, sortDir);
+        break;
+      case 'duration':
+        cmp = compareNullableNum(a.stats.minDurationSec, b.stats.minDurationSec, sortDir);
+        break;
+      case 'dataset':
+        cmp = compareNullableNum(a.stats.maxDatasetHours, b.stats.maxDatasetHours, sortDir);
+        break;
+      case 'steps':
+        cmp = compareNullableNum(a.stats.maxTrainSteps, b.stats.maxTrainSteps, sortDir);
+        break;
+    }
+    return cmp !== 0 ? cmp : a.label.localeCompare(b.label);
+  });
+}
+
+/** Compact local short date label (e.g. "31.12 23:27"). */
+export function formatShortTimestamp(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  const d = new Date(ms);
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${dd}.${mm} ${hh}:${min}`;
 }

@@ -2256,6 +2256,8 @@ export interface VoiceShowcaseSample {
   loraScale?: number | null;
   learningRate?: number | null;
   sampleRate?: number | null;
+  createdAt?: string | null;
+  createdAtMs?: number | null;
   note?: string | null;
 }
 

@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { open } from '@tauri-apps/plugin-dialog';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -54,10 +56,12 @@ import {
 } from '../../services/voicePolishAdvisor';
 import {
   buildNestedShowcaseSections,
+  defaultSortDirForKey,
   filterShowcaseSamples,
   formatCompactLearningRate,
   formatDatasetSummary,
   formatSampleRateKhz,
+  formatShortTimestamp,
   formatTrainDuration,
   getAvailableShowcaseLanguages,
   getAvailableShowcaseStages,
@@ -66,9 +70,14 @@ import {
   resolveShowcaseStage,
   resolveShowcaseTrack,
   resolveShowcaseVoiceLabel,
+  sortNestedShowcaseGroups,
   sortShowcaseSamples,
+  type RunnerSortKey,
   type ShowcaseGroupBy,
   type ShowcaseLoraTrack,
+  type ShowcaseModelMeta,
+  type ShowcaseSortDir,
+  type ShowcaseSortKey,
   type ShowcaseStage,
 } from '../../services/voiceShowcaseGrouping';
 import { downloadTextFile, EmptyState, HelpTip, Switch } from '../../shared-ui';
@@ -222,6 +231,10 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
     const [selectedKeys, setSelectedKeys] = useState<Set<string> | null>(null);
     const [expandNotInstalled, setExpandNotInstalled] = useState<boolean | null>(null);
     const [expandIncompatible, setExpandIncompatible] = useState(false);
+    const [runnerSortBy, setRunnerSortBy] = useState<RunnerSortKey>('default');
+    const [runnerSortDir, setRunnerSortDir] = useState<ShowcaseSortDir>('asc');
+    const [showcaseSortBy, setShowcaseSortBy] = useState<ShowcaseSortKey>('default');
+    const [showcaseSortDir, setShowcaseSortDir] = useState<ShowcaseSortDir>('asc');
 
     // Runner state
     const [running, setRunning] = useState(false);
@@ -381,18 +394,26 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
     );
 
     const showcaseNestedGroups = useMemo(() => {
+      const builtModels = buildVoiceArenaModels(trainingEngines, catalogModels, installedModels);
       const modelLabelMap = new Map<string, string>();
-      for (const m of buildVoiceArenaModels(trainingEngines, catalogModels, installedModels)) {
+      const modelMetaMap = new Map<string, ShowcaseModelMeta>();
+      for (const m of builtModels) {
         modelLabelMap.set(m.key, m.label);
+        modelMetaMap.set(m.key, { diskGb: m.diskGb, vramGb: m.vramGb });
       }
-      return buildNestedShowcaseSections(filteredShowcaseSamples, showcaseGroupBy, {
+      const nested = buildNestedShowcaseSections(filteredShowcaseSamples, showcaseGroupBy, {
         getModelLabel: (k) => modelLabelMap.get(k) ?? k,
         fallbackNativeVoice: t('benchmarks.voiceArena.showcaseVoiceNativeFallback'),
         fallbackClonedVoice: t('benchmarks.voiceArena.showcaseVoiceClonedFallback'),
       });
+      return sortNestedShowcaseGroups(nested, showcaseSortBy, showcaseSortDir, (k) =>
+        modelMetaMap.get(k)
+      );
     }, [
       filteredShowcaseSamples,
       showcaseGroupBy,
+      showcaseSortBy,
+      showcaseSortDir,
       trainingEngines,
       catalogModels,
       installedModels,
@@ -610,8 +631,88 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
           notInstalled.push({ model, compat });
         }
       }
-      return { localReady, notInstalled, incompatible };
-    }, [filteredModels, mode, effectiveRefAudio, effectiveLoraPath, language]);
+      const sortBucket = (
+        arr: Array<{ model: VoiceArenaModelEntry; compat: ModeCompatibility }>
+      ) => {
+        if (runnerSortBy === 'default') return arr;
+        const cmpNull = (a: number | null | undefined, b: number | null | undefined) => {
+          const va = typeof a === 'number' && Number.isFinite(a) ? a : null;
+          const vb = typeof b === 'number' && Number.isFinite(b) ? b : null;
+          if (va === null && vb === null) return 0;
+          if (va === null) return 1;
+          if (vb === null) return -1;
+          return runnerSortDir === 'asc' ? va - vb : vb - va;
+        };
+        return [...arr].sort((x, y) => {
+          const mx = x.model;
+          const my = y.model;
+          let cmp = 0;
+          switch (runnerSortBy) {
+            case 'name':
+              cmp =
+                runnerSortDir === 'asc'
+                  ? mx.label.localeCompare(my.label)
+                  : my.label.localeCompare(mx.label);
+              break;
+            case 'model-size':
+              cmp = cmpNull(mx.diskGb ?? mx.vramGb, my.diskGb ?? my.vramGb);
+              break;
+            case 'vram':
+              cmp = cmpNull(mx.vramGb, my.vramGb);
+              break;
+            case 'wer': {
+              const wx =
+                results[mx.key]?.status === 'ok' && typeof results[mx.key]?.werPct === 'number'
+                  ? results[mx.key]?.werPct
+                  : polishAssessmentsByKey.get(mx.key)?.bestPlWerPct;
+              const wy =
+                results[my.key]?.status === 'ok' && typeof results[my.key]?.werPct === 'number'
+                  ? results[my.key]?.werPct
+                  : polishAssessmentsByKey.get(my.key)?.bestPlWerPct;
+              cmp = cmpNull(wx, wy);
+              break;
+            }
+            case 'spk': {
+              const sx =
+                results[mx.key]?.status === 'ok' &&
+                typeof results[mx.key]?.speakerSimilarityPct === 'number'
+                  ? results[mx.key]?.speakerSimilarityPct
+                  : polishAssessmentsByKey.get(mx.key)?.bestPlSpkSimPct;
+              const sy =
+                results[my.key]?.status === 'ok' &&
+                typeof results[my.key]?.speakerSimilarityPct === 'number'
+                  ? results[my.key]?.speakerSimilarityPct
+                  : polishAssessmentsByKey.get(my.key)?.bestPlSpkSimPct;
+              cmp = cmpNull(sx, sy);
+              break;
+            }
+            case 'rtf': {
+              const rx = results[mx.key]?.status === 'ok' ? results[mx.key]?.rtf : null;
+              const ry = results[my.key]?.status === 'ok' ? results[my.key]?.rtf : null;
+              cmp = cmpNull(rx, ry);
+              break;
+            }
+          }
+          return cmp !== 0 ? cmp : mx.label.localeCompare(my.label);
+        });
+      };
+
+      return {
+        localReady: sortBucket(localReady),
+        notInstalled: sortBucket(notInstalled),
+        incompatible: sortBucket(incompatible),
+      };
+    }, [
+      filteredModels,
+      mode,
+      effectiveRefAudio,
+      effectiveLoraPath,
+      language,
+      runnerSortBy,
+      runnerSortDir,
+      results,
+      polishAssessmentsByKey,
+    ]);
 
     const isNotInstalledExpanded =
       expandNotInstalled ?? (groupedModels.localReady.length === 0 || Boolean(searchQuery.trim()));
@@ -1692,6 +1793,53 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                         </button>
                       );
                     })}
+
+                    <span className="text-[10.5px] text-[var(--fg-dim)] ms-2 me-0.5">
+                      {t('benchmarks.voiceArena.sortLabel')}
+                    </span>
+                    <select
+                      data-testid="voice-arena-showcase-sort-select"
+                      value={showcaseSortBy}
+                      onChange={(e) => {
+                        const next = e.target.value as ShowcaseSortKey;
+                        setShowcaseSortBy(next);
+                        setShowcaseSortDir(defaultSortDirForKey(next));
+                      }}
+                      className="px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[10.5px] text-[var(--fg)] cursor-pointer"
+                    >
+                      <option value="default">{t('benchmarks.voiceArena.sortDefault')}</option>
+                      <option value="wer">{t('benchmarks.voiceArena.sortWer')}</option>
+                      <option value="cer">{t('benchmarks.voiceArena.sortCer')}</option>
+                      <option value="spk">{t('benchmarks.voiceArena.sortSpk')}</option>
+                      <option value="model-size">{t('benchmarks.voiceArena.sortModelSize')}</option>
+                      <option value="vram">{t('benchmarks.voiceArena.sortVram')}</option>
+                      <option value="date">{t('benchmarks.voiceArena.sortDate')}</option>
+                      <option value="dataset">{t('benchmarks.voiceArena.sortDataset')}</option>
+                      <option value="steps">{t('benchmarks.voiceArena.sortSteps')}</option>
+                      <option value="duration">{t('benchmarks.voiceArena.sortDuration')}</option>
+                      <option value="name">{t('benchmarks.voiceArena.sortName')}</option>
+                    </select>
+                    {showcaseSortBy !== 'default' && (
+                      <button
+                        type="button"
+                        data-testid="voice-arena-showcase-sort-dir"
+                        onClick={() =>
+                          setShowcaseSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+                        }
+                        title={
+                          showcaseSortDir === 'asc'
+                            ? t('benchmarks.voiceArena.sortDirAsc')
+                            : t('benchmarks.voiceArena.sortDirDesc')
+                        }
+                        className="px-1.5 py-0.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] hover:border-[var(--accent)]/60 cursor-pointer inline-flex items-center"
+                      >
+                        {showcaseSortDir === 'asc' ? (
+                          <ArrowUp size={11} />
+                        ) : (
+                          <ArrowDown size={11} />
+                        )}
+                      </button>
+                    )}
                   </div>
 
                   {availableShowcaseVoices.length > 1 && (
@@ -1821,13 +1969,24 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                       data-testid={`voice-arena-showcase-group-card-${group.key}`}
                       className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/45 p-2.5 space-y-2"
                     >
-                      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--border)]/60">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[var(--border)]/60">
                         <span className="text-[12px] font-semibold text-[var(--fg-heading)] truncate">
                           {group.label}
                         </span>
-                        <span className="text-[9.5px] font-mono text-[var(--fg-dim)] tabular-nums shrink-0">
-                          {group.sampleCount}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[9.5px] font-mono text-[var(--fg-dim)] tabular-nums shrink-0">
+                          {showcaseGroupBy === 'model' && group.stats.diskGb !== null && (
+                            <span>{group.stats.diskGb.toFixed(1)} GB</span>
+                          )}
+                          {showcaseGroupBy === 'model' && group.stats.vramGb !== null && (
+                            <span>{group.stats.vramGb}G VRAM</span>
+                          )}
+                          {group.stats.latestDateMs !== null && (
+                            <span>{formatShortTimestamp(group.stats.latestDateMs)}</span>
+                          )}
+                          <span className="px-1 py-0 rounded bg-[var(--control-bg)] text-[var(--fg)]">
+                            {group.sampleCount}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="space-y-2">
@@ -2607,6 +2766,40 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                       {t('benchmarks.voiceArena.catAllShort', { defaultValue: 'All' })} ({stats.total})
                     </button>
                   </div>
+                  <select
+                    data-testid="voice-arena-runner-sort-select"
+                    value={runnerSortBy}
+                    onChange={(e) => {
+                      const next = e.target.value as RunnerSortKey;
+                      setRunnerSortBy(next);
+                      setRunnerSortDir(defaultSortDirForKey(next));
+                    }}
+                    aria-label={t('benchmarks.voiceArena.sortLabel')}
+                    className="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[10.5px] text-[var(--fg)] cursor-pointer"
+                  >
+                    <option value="default">{t('benchmarks.voiceArena.sortDefault')}</option>
+                    <option value="name">{t('benchmarks.voiceArena.sortName')}</option>
+                    <option value="model-size">{t('benchmarks.voiceArena.sortModelSize')}</option>
+                    <option value="vram">{t('benchmarks.voiceArena.sortVram')}</option>
+                    <option value="wer">{t('benchmarks.voiceArena.sortWer')}</option>
+                    <option value="spk">{t('benchmarks.voiceArena.sortSpk')}</option>
+                    <option value="rtf">{t('benchmarks.voiceArena.sortRtf')}</option>
+                  </select>
+                  {runnerSortBy !== 'default' && (
+                    <button
+                      type="button"
+                      data-testid="voice-arena-runner-sort-dir"
+                      onClick={() => setRunnerSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                      title={
+                        runnerSortDir === 'asc'
+                          ? t('benchmarks.voiceArena.sortDirAsc')
+                          : t('benchmarks.voiceArena.sortDirDesc')
+                      }
+                      className="px-1.5 py-1 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] hover:border-[var(--accent)]/60 cursor-pointer inline-flex items-center"
+                    >
+                      {runnerSortDir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} />}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setShowFilters((v) => !v)}

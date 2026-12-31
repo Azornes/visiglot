@@ -3865,7 +3865,22 @@
       "showcaseTrackCloneShort": "Klon",
       "showcaseTrackLoraShort": "LoRA",
       "arenaViewShowcase": "Gotowe próbki",
-      "arenaViewRunner": "Generator i porównanie na żywo"
+      "arenaViewRunner": "Generator i porównanie na żywo",
+      "sortLabel": "Sortuj:",
+      "sortDefault": "Domyślna kolejność",
+      "sortName": "Nazwa",
+      "sortWer": "Wynik WER",
+      "sortCer": "Wynik CER",
+      "sortSpk": "Podobieństwo SIM",
+      "sortModelSize": "Rozmiar modelu (dysk)",
+      "sortVram": "VRAM",
+      "sortDate": "Data utworzenia",
+      "sortDuration": "Czas trwania klipu",
+      "sortDataset": "Wielkość danych",
+      "sortSteps": "Kroki treningu",
+      "sortRtf": "Szybkość (RTF)",
+      "sortDirAsc": "Rosnąco",
+      "sortDirDesc": "Malejąco"
     }
   },
   "common": {

@@ -3865,7 +3865,22 @@
       "showcaseTrackCloneShort": "Clone",
       "showcaseTrackLoraShort": "LoRA",
       "arenaViewShowcase": "Ready-made samples",
-      "arenaViewRunner": "Live compare & generator"
+      "arenaViewRunner": "Live compare & generator",
+      "sortLabel": "Sort:",
+      "sortDefault": "Default order",
+      "sortName": "Name",
+      "sortWer": "Best WER",
+      "sortCer": "Best CER",
+      "sortSpk": "Best similarity (SIM)",
+      "sortModelSize": "Model size (disk)",
+      "sortVram": "VRAM",
+      "sortDate": "Created date",
+      "sortDuration": "Clip duration",
+      "sortDataset": "Dataset size",
+      "sortSteps": "Training steps",
+      "sortRtf": "Speed (RTF)",
+      "sortDirAsc": "Ascending",
+      "sortDirDesc": "Descending"
     }
   },
   "common": {

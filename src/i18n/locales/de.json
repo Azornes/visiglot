@@ -3865,7 +3865,22 @@
       "showcaseTrackCloneShort": "Klon",
       "showcaseTrackLoraShort": "LoRA",
       "arenaViewShowcase": "Fertige Proben",
-      "arenaViewRunner": "Live-Generator & Vergleich"
+      "arenaViewRunner": "Live-Generator & Vergleich",
+      "sortLabel": "Sortieren:",
+      "sortDefault": "Standardreihenfolge",
+      "sortName": "Name",
+      "sortWer": "Bester WER",
+      "sortCer": "Bester CER",
+      "sortSpk": "Ähnlichkeit (SIM)",
+      "sortModelSize": "Modellgröße (Speicher)",
+      "sortVram": "VRAM",
+      "sortDate": "Erstellungsdatum",
+      "sortDuration": "Cliplänge",
+      "sortDataset": "Datensatzgröße",
+      "sortSteps": "Trainingsschritte",
+      "sortRtf": "Tempo (RTF)",
+      "sortDirAsc": "Aufsteigend",
+      "sortDirDesc": "Absteigend"
     }
   },
   "common": {

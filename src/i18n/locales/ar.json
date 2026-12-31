@@ -3865,7 +3865,22 @@
       "showcaseTrackCloneShort": "استنساخ",
       "showcaseTrackLoraShort": "LoRA",
       "arenaViewShowcase": "عينات جاهزة",
-      "arenaViewRunner": "المولد والمقارنة المباشرة"
+      "arenaViewRunner": "المولد والمقارنة المباشرة",
+      "sortLabel": "ترتيب:",
+      "sortDefault": "الترتيب الافتراضي",
+      "sortName": "الاسم",
+      "sortWer": "أفضل WER",
+      "sortCer": "أفضل CER",
+      "sortSpk": "أفضل تشابه (SIM)",
+      "sortModelSize": "حجم النموذج (القرص)",
+      "sortVram": "VRAM",
+      "sortDate": "تاريخ الإنشاء",
+      "sortDuration": "مدة المقطع",
+      "sortDataset": "حجم البيانات",
+      "sortSteps": "خطوات التدريب",
+      "sortRtf": "السرعة (RTF)",
+      "sortDirAsc": "تصاعدي",
+      "sortDirDesc": "تنازلي"
     }
   },
   "common": {
