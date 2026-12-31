@@ -128,10 +128,17 @@ pub fn segment_speech_rms(
     }
     let mut sorted = frame_energies.clone();
     sorted.sort_by(|a, b| a.total_cmp(b));
-    let noise_floor = sorted[((sorted.len() - 1) * 15) / 100];
+    let raw_noise_floor = sorted[((sorted.len() - 1) * 15) / 100];
     let peak = sorted[((sorted.len() - 1) * 95) / 100];
-    let enter_threshold = (noise_floor * 3.5).max(peak * 0.10).max(0.010);
-    let exit_threshold = (noise_floor * 2.0).max(peak * 0.045).max(0.005).min(enter_threshold);
+    // Tightly trimmed game dialogue or continuous audiobook tracks may contain <15% silence,
+    // which otherwise pushes the 15th-percentile noise estimate up to speech level and drops
+    // the whole file. Cap the floor relative to peak so speech always remains detectable.
+    let noise_floor = raw_noise_floor.min(peak * 0.20);
+    let enter_threshold = (noise_floor * 3.5).max(peak * 0.10).max(0.010).min(peak.max(0.010) * 0.65);
+    let exit_threshold = (noise_floor * 2.0)
+        .max(peak * 0.045)
+        .max(0.005)
+        .min(enter_threshold);
     let hangover_frames = 2usize;
 
     let mut raw_ranges: Vec<(usize, usize)> = Vec::new();
@@ -165,10 +172,12 @@ pub fn segment_speech_rms(
     }
 
     let merge_gap_samples = (sample_rate as usize) * (merge_gap_ms as usize) / 1000;
+    let max_samples = (max_sec.max(min_sec + 1.0) * sample_rate as f32) as usize;
     let mut merged: Vec<(usize, usize)> = Vec::new();
     for (s, e) in raw_ranges {
         if let Some(last) = merged.last_mut()
             && s.saturating_sub(last.1) <= merge_gap_samples
+            && e.saturating_sub(last.0) <= max_samples
         {
             last.1 = e;
             continue;
@@ -178,13 +187,50 @@ pub fn segment_speech_rms(
 
     let pad_samples = (sample_rate as usize) * (padding_ms as usize) / 1000;
     let min_samples = (min_sec.max(0.5) * sample_rate as f32) as usize;
-    let max_samples = (max_sec.max(min_sec + 1.0) * sample_rate as f32) as usize;
     let mut final_ranges = Vec::new();
 
     for (s, e) in merged {
         let mut cursor = s;
         while cursor < e {
-            let chunk_end = (cursor + max_samples).min(e);
+            let remaining = e.saturating_sub(cursor);
+            let chunk_end = if remaining <= max_samples {
+                e
+            } else {
+                // Snap long continuous spans to the quietest pause valley inside
+                // [min_samples, max_samples] so words are not sliced mid-syllable.
+                let min_end_frame = ((cursor + min_samples) / frame_len)
+                    .max((cursor / frame_len) + 1);
+                let max_end_frame = ((cursor + max_samples) / frame_len)
+                    .min(frame_energies.len().saturating_sub(1));
+                let search_start = min_end_frame.min(max_end_frame);
+                // Prefer the quietest valley in the second half of the allowed window
+                // when available, keeping clip lengths well-balanced.
+                let preferred_start = ((cursor + (max_samples * 55) / 100) / frame_len)
+                    .clamp(search_start, max_end_frame);
+                let mut best_frame = max_end_frame;
+                let mut best_energy = f32::INFINITY;
+                for (offset, &energy) in frame_energies[preferred_start..=max_end_frame]
+                    .iter()
+                    .enumerate()
+                {
+                    if energy < best_energy {
+                        best_energy = energy;
+                        best_frame = preferred_start + offset;
+                    }
+                }
+                if best_energy > exit_threshold && search_start < preferred_start {
+                    for (offset, &energy) in frame_energies[search_start..preferred_start]
+                        .iter()
+                        .enumerate()
+                    {
+                        if energy < best_energy {
+                            best_energy = energy;
+                            best_frame = search_start + offset;
+                        }
+                    }
+                }
+                ((best_frame * frame_len) + frame_len / 2).clamp(cursor + min_samples, e)
+            };
             if chunk_end.saturating_sub(cursor) >= min_samples {
                 let padded_start = cursor.saturating_sub(pad_samples);
                 let padded_end = (chunk_end + pad_samples).min(samples.len());
@@ -193,11 +239,45 @@ pub fn segment_speech_rms(
             if chunk_end == e {
                 break;
             }
+            // Skip past the tiny quiet valley gap if it stays below exit_threshold.
             cursor = chunk_end;
+            let mut next_frame = cursor / frame_len;
+            while next_frame < e / frame_len
+                && next_frame < frame_energies.len()
+                && frame_energies[next_frame] < exit_threshold
+            {
+                next_frame += 1;
+            }
+            cursor = (next_frame * frame_len).max(cursor).min(e);
         }
     }
 
     final_ranges
+}
+
+/// Picks the cleanest reference clip from a prepared dataset (preferring 5–12 s duration,
+/// high SNR, low clipping risk, and moderate speaking rate) for zero-shot / speaker-filter reuse.
+pub fn select_best_reference_clip(clips: &[DatasetClipMeta]) -> Option<&DatasetClipMeta> {
+    clips.iter().max_by(|a, b| {
+        let score = |c: &DatasetClipMeta| -> f32 {
+            let dur_score = if (6.0..=11.0).contains(&c.duration_sec) {
+                10.0
+            } else if (5.0..=12.5).contains(&c.duration_sec) {
+                7.0
+            } else if (3.5..=14.0).contains(&c.duration_sec) {
+                3.0
+            } else {
+                0.0
+            };
+            let sim_score = c.speaker_similarity.unwrap_or(0.75) * 8.0;
+            let snr_score = c.snr_db.clamp(0.0, 45.0) * 0.4;
+            let cps = c.text.chars().filter(|ch| !ch.is_whitespace()).count() as f32
+                / c.duration_sec.max(0.1);
+            let pace_score = if (10.0..=19.0).contains(&cps) { 2.0 } else { 0.0 };
+            dur_score + sim_score + snr_score + pace_score
+        };
+        score(a).total_cmp(&score(b))
+    })
 }
 
 /// Splits mono PCM into overlapping sub-windows (default 2.0 s window, 1.0 s hop) so speaker
@@ -554,12 +634,41 @@ where
         ));
     }
 
-    let input_dir = PathBuf::from(cfg.input_dir.trim());
-    if !input_dir.is_dir() {
-        return Err(format!(
-            "Input directory does not exist: {}",
-            input_dir.display()
-        ));
+    let mut source_files = Vec::new();
+    if !cfg.input_paths.is_empty() {
+        for raw in &cfg.input_paths {
+            let p = PathBuf::from(raw.trim());
+            if p.is_dir() {
+                collect_audio_files(&p, &mut source_files);
+            } else if p.is_file()
+                && p.extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| SUPPORTED_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+            {
+                source_files.push(p);
+            }
+        }
+        source_files.sort();
+        source_files.dedup();
+        if source_files.is_empty() {
+            return Err("No supported audio files found in the selected paths.".to_string());
+        }
+    } else {
+        let input_dir = PathBuf::from(cfg.input_dir.trim());
+        if !input_dir.is_dir() {
+            return Err(format!(
+                "Input directory does not exist: {}",
+                input_dir.display()
+            ));
+        }
+        collect_audio_files(&input_dir, &mut source_files);
+        source_files.sort();
+        if source_files.is_empty() {
+            return Err(format!(
+                "No supported audio files found in {}",
+                input_dir.display()
+            ));
+        }
     }
     let output_dir = PathBuf::from(cfg.output_dir.trim());
     let clips_dir = output_dir.join("clips");
@@ -567,15 +676,6 @@ where
         .map_err(|e| format!("Failed creating output dir {}: {e}", clips_dir.display()))?;
 
     let target_sr = target_encoder_sample_rate(&cfg.target_model);
-    let mut source_files = Vec::new();
-    collect_audio_files(&input_dir, &mut source_files);
-    source_files.sort();
-    if source_files.is_empty() {
-        return Err(format!(
-            "No supported audio files found in {}",
-            input_dir.display()
-        ));
-    }
 
     let total_files = source_files.len();
     let mut report = DatasetPrepReport {
@@ -665,30 +765,78 @@ where
         };
 
         // Optional commercial-safe M&E separation via DBS-TIGER DnR (Apache-2.0).
+        // DBS strictly requires 44.1 kHz input; decode at 44.1 kHz and process in 45 s chunks
+        // so long chapters never exceed HTTP/VRAM limits, then resample the speech stem down.
         let speech_samples = if cfg.run_me_separation {
-            match encode_mono_pcm16_wav(&raw_samples, target_sr).and_then(|wav| {
-                audiocpp
-                    .lock()
-                    .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-                    .separate_audio("dbs-tiger-dnr", &wav, None, None)
-            }) {
-                Ok(outputs) => {
-                    let chosen = outputs
-                        .iter()
-                        .find(|o| {
-                            let n = o.name.to_ascii_lowercase();
-                            n.contains("speech") || n.contains("dialog") || n.contains("vocal")
-                        })
-                        .or_else(|| outputs.first());
-                    match chosen {
-                        Some(stem) => decode_wav_to_mono_at_rate(&stem.wav_bytes, target_sr)
-                            .unwrap_or(raw_samples),
-                        None => raw_samples,
+            const DBS_SR: u32 = 44_100;
+            const DBS_CHUNK_SAMPLES: usize = (DBS_SR as usize) * 45;
+            match read_audio_mono_f32(src_path, DBS_SR) {
+                Ok(raw_44k) => {
+                    let mut separated = Vec::with_capacity(raw_samples.len());
+                    let mut chunk_failed: Option<String> = None;
+                    for chunk in raw_44k.chunks(DBS_CHUNK_SAMPLES) {
+                        if cancel_flag.load(Ordering::SeqCst) {
+                            return Err("Dataset preparation cancelled.".to_string());
+                        }
+                        if chunk.len() < (DBS_SR as usize) / 2 {
+                            continue;
+                        }
+                        let res = encode_mono_pcm16_wav(chunk, DBS_SR).and_then(|wav| {
+                            audiocpp
+                                .lock()
+                                .map_err(|_| "audio.cpp mutex poisoned".to_string())?
+                                .separate_audio("dbs-tiger-dnr", &wav, None, None)
+                        });
+                        match res {
+                            Ok(outputs) => {
+                                let chosen = outputs
+                                    .iter()
+                                    .find(|o| {
+                                        let n = o.name.to_ascii_lowercase();
+                                        n.contains("speech")
+                                            || n.contains("dialog")
+                                            || n.contains("vocal")
+                                    })
+                                    .or_else(|| outputs.first());
+                                match chosen {
+                                    Some(stem) => match decode_wav_to_mono_at_rate(
+                                        &stem.wav_bytes,
+                                        target_sr,
+                                    ) {
+                                        Ok(part) => separated.extend_from_slice(&part),
+                                        Err(e) => {
+                                            chunk_failed = Some(e);
+                                            break;
+                                        }
+                                    },
+                                    None => {
+                                        chunk_failed =
+                                            Some("DBS returned empty stem list".to_string());
+                                        break;
+                                    }
+                                }
+                            }
+                            Err(err) => {
+                                chunk_failed = Some(err);
+                                break;
+                            }
+                        }
+                    }
+                    if let Some(err) = chunk_failed {
+                        report.warnings.push(format!(
+                            "M&E separation skipped for {} ({err})",
+                            src_path.display()
+                        ));
+                        raw_samples
+                    } else if separated.is_empty() {
+                        raw_samples
+                    } else {
+                        separated
                     }
                 }
                 Err(err) => {
                     report.warnings.push(format!(
-                        "M&E separation skipped for {} ({err})",
+                        "M&E separation decode at 44.1 kHz failed for {} ({err})",
                         src_path.display()
                     ));
                     raw_samples
@@ -704,7 +852,7 @@ where
             cfg.min_clip_sec,
             cfg.max_clip_sec,
             cfg.padding_ms,
-            350,
+            850,
         );
         report.candidate_segments += segments.len();
 
@@ -732,28 +880,32 @@ where
             };
 
             // Optional denoise only on low-SNR clips to preserve breath/raspy acting timbre.
-            if cfg.run_denoise_low_snr
-                && snr_db < 14.0
-                && let Ok(denoised) = audiocpp
+            // Bind the lock result before `if let` so the MutexGuard drops immediately.
+            if cfg.run_denoise_low_snr && snr_db < 14.0 {
+                let enhance_res = audiocpp
                     .lock()
                     .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-                    .enhance_audio("mossformer2-se-48k", &wav_bytes, None, None)
-                && let Ok(mut d_samples) = decode_wav_to_mono_at_rate(&denoised, target_sr)
-            {
-                normalize_dbfs_capped(&mut d_samples, TARGET_DBFS, GAIN_CAP_DB);
-                if let Ok(re_wav) = encode_mono_pcm16_wav(&d_samples, target_sr) {
-                    wav_bytes = re_wav;
+                    .enhance_audio("mossformer2-se-48k", &wav_bytes, None, None);
+                if let Ok(denoised) = enhance_res
+                    && let Ok(mut d_samples) = decode_wav_to_mono_at_rate(&denoised, target_sr)
+                {
+                    normalize_dbfs_capped(&mut d_samples, TARGET_DBFS, GAIN_CAP_DB);
+                    if let Ok(re_wav) = encode_mono_pcm16_wav(&d_samples, target_sr) {
+                        wav_bytes = re_wav;
+                    }
                 }
             }
 
             // Optional speaker identity similarity gate via ReDimNet2+ / WeSpeaker.
             // Checks both full-clip embedding and overlapping 2 s sub-windows to catch mid-clip overlap.
+            // Bind `spk_res` before `match` — otherwise the temporary MutexGuard lives across the
+            // match arms and self-deadlocks on the sub-window `audiocpp.lock()` call!
             let sim = if let Some(ref ref_emb) = ref_embedding {
-                match audiocpp
+                let spk_res = audiocpp
                     .lock()
                     .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-                    .speaker_embedding(&cfg.speaker_model, &wav_bytes, None, None)
-                {
+                    .speaker_embedding(&cfg.speaker_model, &wav_bytes, None, None);
+                match spk_res {
                     Ok(emb) => {
                         let mut worst_sim = cosine_similarity(ref_emb, &emb);
                         if worst_sim.is_some_and(|v| v < cfg.speaker_similarity_threshold) {
@@ -919,6 +1071,10 @@ where
         }
     }
 
+    if let Some(best) = select_best_reference_clip(&kept) {
+        report.best_reference_path = Some(best.path.clone());
+        report.best_reference_text = Some(best.text.clone());
+    }
     write_manifest_and_splits(&output_dir, &mut report, &kept)?;
 
     on_progress(DatasetProgressEvent {
@@ -1087,5 +1243,137 @@ mod tests {
         let jsonl = fs::read_to_string(tmp.path().join("train.jsonl")).expect("read jsonl");
         assert!(jsonl.contains("(whispering, tense)"));
         assert!(update_dataset_clip_text(&tmp.path().to_string_lossy(), &p1.to_string_lossy(), "   ").is_err());
+    }
+
+    #[test]
+    fn splits_long_speech_at_pause_valley_and_picks_best_reference() {
+        let sr = 16_000_u32;
+        let mut samples = Vec::new();
+        // 6.0s loud speech, 0.24s soft valley (short enough to be merged), 5.0s loud speech
+        samples.extend(std::iter::repeat_n(0.25_f32, (6.0 * sr as f32) as usize));
+        samples.extend(std::iter::repeat_n(0.008_f32, (0.24 * sr as f32) as usize));
+        samples.extend(std::iter::repeat_n(0.25_f32, (5.0 * sr as f32) as usize));
+
+        let ranges = segment_speech_rms(&samples, sr, 3.0, 8.0, 0, 350);
+        assert_eq!(ranges.len(), 2, "expected valley split into 2 segments, got {ranges:?}");
+        let first_end_sec = ranges[0].1 as f32 / sr as f32;
+        assert!(
+            (5.95..=6.30).contains(&first_end_sec),
+            "expected split inside 6.0-6.24s valley, got {first_end_sec:.2}s"
+        );
+
+        let clips = vec![
+            DatasetClipMeta {
+                path: "short.wav".to_string(),
+                text: "Krótkie zdanie testowe.".to_string(),
+                duration_sec: 3.1,
+                snr_db: 35.0,
+                speaker_similarity: Some(0.95),
+                split: "train".to_string(),
+            },
+            DatasetClipMeta {
+                path: "ideal.wav".to_string(),
+                text: "Wieczorem przy starej ulicy zapala się dwanaście jasnych latarni i robi się spokojnie.".to_string(),
+                duration_sec: 8.5,
+                snr_db: 28.0,
+                speaker_similarity: Some(0.90),
+                split: "train".to_string(),
+            },
+        ];
+        assert_eq!(
+            select_best_reference_clip(&clips).map(|c| c.path.as_str()),
+            Some("ideal.wav")
+        );
+    }
+
+    #[test]
+    #[ignore = "Manual real-audio integration harness; set VISIGLOT_REAL_INPUT_DIR, VISIGLOT_REAL_OUTPUT_DIR, VISIGLOT_MODELS_DIR"]
+    fn real_dataset_prep_smoke_harness() {
+        let input_dir = std::env::var("VISIGLOT_REAL_INPUT_DIR").expect("VISIGLOT_REAL_INPUT_DIR");
+        let output_dir = std::env::var("VISIGLOT_REAL_OUTPUT_DIR").expect("VISIGLOT_REAL_OUTPUT_DIR");
+        let models_dir = std::env::var("VISIGLOT_MODELS_DIR").expect("VISIGLOT_MODELS_DIR");
+        let ref_wav = std::env::var("VISIGLOT_REAL_REF_WAV").ok();
+        let speaker_model = std::env::var("VISIGLOT_SPEAKER_MODEL")
+            .unwrap_or_else(|_| "wespeaker-resnet34-lm".to_string());
+        let run_me_sep = std::env::var("VISIGLOT_RUN_ME_SEP")
+            .map(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
+            .unwrap_or(true);
+        let run_denoise = std::env::var("VISIGLOT_RUN_DENOISE")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+        let lang = std::env::var("VISIGLOT_LANG").unwrap_or_else(|_| "pl".to_string());
+        let spk_thresh: f32 = std::env::var("VISIGLOT_SPK_THRESH")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.60);
+        let target_model =
+            std::env::var("VISIGLOT_TARGET_MODEL").unwrap_or_else(|_| "voxcpm2".to_string());
+
+        let audiocpp = crate::audiocpp::new_state();
+        {
+            let mut srv = audiocpp.lock().expect("lock audiocpp");
+            srv.set_paths(None, Some(PathBuf::from(&models_dir)));
+            srv.set_server_limits(4, 300);
+        }
+
+        let cfg = DatasetPrepConfig {
+            input_dir,
+            input_paths: Vec::new(),
+            output_dir: output_dir.clone(),
+            reference_audio_path: ref_wav,
+            target_model,
+            run_me_separation: run_me_sep,
+            run_denoise_low_snr: run_denoise,
+            run_speaker_filter: true,
+            run_speaker_subwindow_check: true,
+            speaker_similarity_threshold: spk_thresh,
+            secondary_asr_model: None,
+            dual_asr_max_wer: 0.15,
+            min_clip_sec: 3.0,
+            max_clip_sec: 15.0,
+            padding_ms: 250,
+            val_ratio: 0.05,
+            language: Some(lang),
+            asr_model: "qwen3-asr".to_string(),
+            speaker_model,
+            strip_bracket_tags: false,
+            commercial_safe_mode: Some(true),
+        };
+
+        let t0 = std::time::Instant::now();
+        let cancel = AtomicBool::new(false);
+        let report = prepare_dataset_with_progress(&cfg, &audiocpp, None, true, &cancel, |ev| {
+            println!(
+                "[PROGRESS] {:.0}% stage={} file={}/{} kept={} cand={} msg={}",
+                ev.percent,
+                ev.stage,
+                ev.file_index,
+                ev.total_files,
+                ev.kept_clips,
+                ev.candidate_segments,
+                ev.message
+            );
+        })
+        .expect("prepare_dataset_with_progress");
+        let elapsed = t0.elapsed();
+
+        println!("=== REAL DATASET REPORT ({:.2}s) ===", elapsed.as_secs_f64());
+        println!("{}", serde_json::to_string_pretty(&report).expect("json"));
+
+        let clips = list_dataset_clips(&output_dir).expect("list clips");
+        if let Some(best) = select_best_reference_clip(&clips) {
+            println!(
+                "BEST_REF: path={} dur={:.2}s snr={:.1}dB sim={:?} text={}",
+                best.path, best.duration_sec, best.snr_db, best.speaker_similarity, best.text
+            );
+        }
+        for c in clips.iter().take(5) {
+            println!(
+                "SAMPLE [{}]: dur={:.2}s snr={:.1}dB sim={:?} text={}",
+                c.split, c.duration_sec, c.snr_db, c.speaker_similarity, c.text
+            );
+        }
+        let mut srv = audiocpp.lock().expect("lock stop");
+        srv.stop();
     }
 }

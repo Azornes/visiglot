@@ -120,6 +120,10 @@ pub fn compute_num_iters(
     (steps_per_epoch, total)
 }
 
+const CHATTERBOX_PINNED_COMMIT: &str = "2a6aba38365782fce8258a6f51708ac19c8093ce";
+const COSYVOICE3_LORA_COMMIT: &str = "0428c3b3c94f151f29d4325e396a07c0201e13a9";
+const QWEN3_TTS_PINNED_COMMIT: &str = "022e286b98fbec7e1e916cb940cdf532cd9f488e";
+
 /// Returns the catalog of supported isolated training engines.
 /// Each engine receives its own `<sidecar>/engines/<id>/.venv` to prevent
 /// `torch` / `transformers` dependency conflicts while sharing `bin/uv` and `cache/`.
@@ -137,11 +141,16 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             min_vram_gb: 12,
             repo_url: "https://github.com/OpenBMB/VoxCPM".to_string(),
             pinned_commit: Some(VOXCPM_TRAIN_SCRIPT_COMMIT.to_string()),
+            supports_polish_native: true,
+            notes: Some(
+                "Recommended end-to-end engine: native Polish, 16 kHz AudioVAE encoder -> 48 kHz output, zero-Python audio.cpp voxcpm2.lora runtime."
+                    .to_string(),
+            ),
         },
         TrainingEngineDescriptor {
             id: "chatterbox".to_string(),
             label: "Chatterbox (Low-VRAM LoRA)".to_string(),
-            license: "MIT / Apache-2.0".to_string(),
+            license: "Apache-2.0 / MIT".to_string(),
             sample_rate: 16_000,
             script_filename: "train.py".to_string(),
             runtime_lora_supported: false,
@@ -149,11 +158,52 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             status: "experimental".to_string(),
             min_vram_gb: 8,
             repo_url: "https://github.com/gokhaneraslan/chatterbox-finetuning".to_string(),
-            pinned_commit: None,
+            pinned_commit: Some(CHATTERBOX_PINNED_COMMIT.to_string()),
+            supports_polish_native: true,
+            notes: Some(
+                "Configured via Python src/config.py (TrainConfig, no CLI flags). Run setup.py first. audio.cpp v0.9.10-preview does not yet expose chatterbox.lora at runtime; export merged weights via merge_lora.py."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
+            id: "cosyvoice3".to_string(),
+            label: "Fun-CosyVoice3 (LoRA, Qwen2 LLM)".to_string(),
+            license: "Apache-2.0 (base); wrapper license unverified".to_string(),
+            sample_rate: 16_000,
+            script_filename: "train_cosyvoice3_lora.py".to_string(),
+            runtime_lora_supported: true,
+            commercial_safe: true,
+            status: "experimental".to_string(),
+            min_vram_gb: 12,
+            repo_url: "https://github.com/instavar/cosyvoice3-lora-finetuning".to_string(),
+            pinned_commit: Some(COSYVOICE3_LORA_COMMIT.to_string()),
+            supports_polish_native: false,
+            notes: Some(
+                "Native audio.cpp cosyvoice3.lora runtime supported. Training uses torchrun + DeepSpeed Stage 2 + parquet data.list (Linux/WSL2/cloud recommended; Windows DeepSpeed is fragile). Note: base Fun-CosyVoice3 has no native PL; verify wrapper repo license before commercial use."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
+            id: "qwen3-tts-1.7b-base".to_string(),
+            label: "Qwen3-TTS 1.7B Base (LoRA/SFT, 24 kHz)".to_string(),
+            license: "Apache-2.0".to_string(),
+            sample_rate: 24_000,
+            script_filename: "sft_12hz.py".to_string(),
+            runtime_lora_supported: true,
+            commercial_safe: true,
+            status: "experimental".to_string(),
+            min_vram_gb: 12,
+            repo_url: "https://github.com/QwenLM/Qwen3-TTS".to_string(),
+            pinned_commit: Some(QWEN3_TTS_PINNED_COMMIT.to_string()),
+            supports_polish_native: false,
+            notes: Some(
+                "Requires strictly 24 kHz clips (+1 s trailing silence recommended), lr=2e-6, and lora_scale=0.25-0.35. WARNING: upstream sft_12hz.py@022e286b still has labels=codec_0_labels[:, 1:] (double label-shift risk) and missing text_projection call. No native Polish base support."
+                    .to_string(),
+            ),
         },
         TrainingEngineDescriptor {
             id: "zonos3-mini".to_string(),
-            label: "ZONOS3-Mini (LoRA, 44.1 kHz)".to_string(),
+            label: "ZONOS3-Mini (44.1 kHz, research)".to_string(),
             license: "Apache-2.0".to_string(),
             sample_rate: 44_100,
             script_filename: "train.py".to_string(),
@@ -161,24 +211,32 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             commercial_safe: true,
             status: "experimental".to_string(),
             min_vram_gb: 12,
-            repo_url: "https://github.com/Zyphra/ZONOS3_finetuning".to_string(),
+            repo_url: "https://github.com/Zyphra/ZONOS3-Mini".to_string(),
             pinned_commit: None,
+            supports_polish_native: false,
+            notes: Some(
+                "Blocked on upstream gap: Zyphra/ZONOS3_finetuning is not publicly published (no official fine-tuning CLI), and audio.cpp v0.9.10-preview has no zonos3.lora session option yet."
+                    .to_string(),
+            ),
         },
     ]
 }
 
 /// Sanitizes an engine identifier so it can never escape `engines/`.
+/// Preserves single dots inside versioned IDs like `qwen3-tts-1.7b-base` while blocking `..`.
 pub fn sanitize_engine_id(raw: &str) -> String {
     let cleaned: String = raw
         .trim()
         .to_ascii_lowercase()
         .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_' || *c == '.')
         .collect();
-    if cleaned.is_empty() {
+    let no_traversal = cleaned.replace("..", "");
+    let trimmed = no_traversal.trim_matches('.');
+    if trimmed.is_empty() {
         "voxcpm2".to_string()
     } else {
-        cleaned
+        trimmed.to_string()
     }
 }
 
@@ -191,6 +249,12 @@ pub fn resolve_engine_descriptor(engine_id: &str) -> TrainingEngineDescriptor {
 }
 
 pub fn resolve_sidecar_dir(app_data_dir: Option<&Path>) -> PathBuf {
+    if let Ok(custom) = std::env::var("VISIGLOT_VOICE_TRAINING_DIR") {
+        let trimmed = custom.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
     let base = app_data_dir
         .map(Path::to_path_buf)
         .or_else(|| std::env::current_dir().ok())
@@ -300,8 +364,8 @@ pub fn apply_preset_defaults(cfg: &TrainingConfig) -> (u32, u32, u32, u32, f64, 
         VoxCpmPreset::Expressive => (
             64,
             64,
-            cfg.batch_size.max(1),
-            cfg.grad_accum_steps.max(1),
+            1,
+            16,
             1e-4,
             cfg.epochs.clamp(1, 3),
         ),
@@ -349,8 +413,10 @@ fn build_voxcpm_lora_yaml_with_paths(
         )
     };
     let warmup_steps = (num_iters / 10).clamp(5, 100);
+    let effective_log = (num_iters / 10).clamp(1, 25);
     let effective_valid = cfg.valid_interval.max(25).min(num_iters.max(25));
     let effective_save = cfg.save_interval.max(25).min(num_iters.max(25));
+    let num_workers = if cfg!(windows) { 0 } else { 2 };
 
     format!(
         r#"# Generated by Visiglot Voice Training Wizard (VoxCPM 2 LoRA)
@@ -364,14 +430,15 @@ sample_rate: 16000
 out_sample_rate: 48000
 batch_size: {batch_size}
 grad_accum_steps: {grad_accum}
-num_workers: 2
+num_workers: {num_workers}
 num_iters: {num_iters}
+max_steps: {num_iters}
 max_batch_tokens: 8192
 max_grad_norm: 1.0
 learning_rate: {lr:.8}
 weight_decay: 0.01
 warmup_steps: {warmup_steps}
-log_interval: 25
+log_interval: {log_interval}
 valid_interval: {valid_interval}
 save_interval: {save_interval}
 lambdas:
@@ -392,9 +459,11 @@ lora:
         save_path = yaml_quote(save_path_str),
         batch_size = batch_size,
         grad_accum = grad_accum,
+        num_workers = num_workers,
         num_iters = num_iters,
         lr = lr,
         warmup_steps = warmup_steps,
+        log_interval = effective_log,
         valid_interval = effective_valid,
         save_interval = effective_save,
         rank = rank,
@@ -430,49 +499,138 @@ pub fn build_engine_launch_spec(cfg: &TrainingConfig) -> EngineLaunchSpec {
 
     match desc.id.as_str() {
         "chatterbox" => {
+            // Upstream gokhaneraslan/chatterbox-finetuning takes NO CLI flags — it reads src/config.py.
+            let py_cfg = format!(
+                r#"# Generated by Visiglot Voice Training (compatible with gokhaneraslan/chatterbox-finetuning@{commit})
+# Copy into <repo>/src/config.py after running `python setup.py` and converting train.jsonl -> metadata_final.json.
+from dataclasses import dataclass, field
+from typing import List
+
+@dataclass
+class TrainConfig:
+    is_turbo: bool = False
+    is_nano: bool = False
+    extend_vocab: bool = False
+    is_lora: bool = True
+    model_dir: str = "./pretrained_models"
+    metadata_path: str = {train_json}
+    wav_dir: str = {clips_dir}
+    preprocessed_dir: str = "./preprocess"
+    output_dir: str = {out_dir}
+    ljspeech: bool = False
+    json_format: bool = True
+    preprocess: bool = True
+    lora_r: int = {rank}
+    lora_alpha: int = {alpha}
+    lora_target_modules: List[str] = field(default_factory=lambda: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj", "spkr_enc"])
+    lora_modules_to_save: List[str] = field(default_factory=lambda: ["text_emb", "text_head"])
+    batch_size: int = {batch_size}
+    grad_accum: int = {grad_accum}
+    learning_rate: float = {lr:.8}
+    num_epochs: int = {epochs}
+    save_steps: int = 500
+    logging_steps: int = 25
+    save_total_limit: int = 3
+    dataloader_num_workers: int = {workers}
+"#,
+                commit = &CHATTERBOX_PINNED_COMMIT[..8],
+                train_json = yaml_quote(&dataset_dir.join("metadata_final.json").to_string_lossy()),
+                clips_dir = yaml_quote(&dataset_dir.join("clips").to_string_lossy()),
+                out_dir = yaml_quote(cfg.output_dir.trim()),
+                rank = rank,
+                alpha = alpha,
+                batch_size = batch_size,
+                grad_accum = grad_accum,
+                lr = lr,
+                epochs = epochs,
+                workers = if cfg!(windows) { 0 } else { 4 },
+            );
+            EngineLaunchSpec {
+                config_filename: "chatterbox_train_config.py".to_string(),
+                config_content: py_cfg,
+                cli_flag: "",
+            }
+        }
+        "cosyvoice3" => {
+            let lr_safe = lr.min(5e-5);
             let content = serde_json::json!({
-                "engine": "chatterbox",
-                "train_manifest": train_manifest.to_string_lossy(),
-                "val_manifest": val_manifest.to_string_lossy(),
+                "engine": "cosyvoice3",
+                "pinnedCommit": COSYVOICE3_LORA_COMMIT,
+                "runtimeLoraPrefix": "cosyvoice3",
+                "train_manifest_jsonl": train_manifest.to_string_lossy(),
+                "val_manifest_jsonl": val_manifest.to_string_lossy(),
                 "output_dir": cfg.output_dir.trim(),
                 "sample_rate": 16_000,
-                "max_duration_sec": 15.0,
-                "epochs": epochs,
                 "train_clips": clip_count,
-                "batch_size": batch_size,
-                "grad_accum_steps": grad_accum,
-                "learning_rate": lr,
-                "bf16": true,
-                "gradient_checkpointing": true,
                 "lora": {
-                    "r": rank,
-                    "alpha": alpha,
+                    "r": rank.min(32),
+                    "alpha": alpha.max(64),
                     "dropout": 0.05
-                }
+                },
+                "learning_rate": lr_safe,
+                "epochs": epochs,
+                "commandTemplate": format!(
+                    "torchrun --nnodes=1 --nproc_per_node=1 tools/train_cosyvoice3_lora.py --train_engine deepspeed --model llm --config examples/libritts/cosyvoice3/conf/cosyvoice3.yaml --train_data <train_parquet_data.list> --cv_data <val_parquet_data.list> --lora-r {} --lora-alpha {} --lora-dropout 0.05",
+                    rank.min(32),
+                    alpha.max(64)
+                ),
+                "notes": [
+                    "Fun-CosyVoice3 LoRA uses DeepSpeed Stage 2 + parquet data.list; Linux/WSL2 or RunPod bundle recommended.",
+                    "audio.cpp supports cosyvoice3.lora and cosyvoice3.lora_scale natively at session init."
+                ]
             });
             EngineLaunchSpec {
-                config_filename: "chatterbox_lora.json".to_string(),
+                config_filename: "cosyvoice3_lora.json".to_string(),
                 config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
                 cli_flag: "--config",
+            }
+        }
+        "qwen3-tts-1.7b-base" => {
+            let safe_lr = 2e-6_f64;
+            let content = serde_json::json!({
+                "engine": "qwen3-tts-1.7b-base",
+                "pinnedCommit": QWEN3_TTS_PINNED_COMMIT,
+                "runtimeLoraPrefix": "qwen3_tts",
+                "init_model_path": cfg.base_model_path.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("Qwen/Qwen3-TTS-12Hz-1.7B-Base"),
+                "train_jsonl": train_manifest.to_string_lossy(),
+                "output_model_path": cfg.output_dir.trim(),
+                "sample_rate": 24_000,
+                "trailing_silence_sec": 1.0,
+                "batch_size": batch_size,
+                "lr": safe_lr,
+                "num_epochs": epochs,
+                "recommended_lora_scale": 0.30,
+                "polish_native": false,
+                "upstream_warnings": [
+                    "Upstream finetuning/sft_12hz.py@022e286b still passes labels=codec_0_labels[:, 1:] (double label-shift risk).",
+                    "Verify talker.text_projection() is invoked before training 0.6B/1.7B checkpoints.",
+                    "Base Qwen3-TTS has no native Polish language support."
+                ],
+                "commandTemplate": format!(
+                    "python sft_12hz.py --init_model_path Qwen/Qwen3-TTS-12Hz-1.7B-Base --output_model_path {} --train_jsonl <train_with_codes.jsonl> --batch_size {} --lr 2e-6 --num_epochs {} --speaker_name {}",
+                    yaml_quote(cfg.output_dir.trim()),
+                    batch_size,
+                    epochs,
+                    yaml_quote(cfg.run_name.trim())
+                )
+            });
+            EngineLaunchSpec {
+                config_filename: "qwen3_tts_sft.json".to_string(),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "",
             }
         }
         "zonos3-mini" => {
             let content = serde_json::json!({
                 "engine": "zonos3-mini",
+                "status": "experimental_upstream_gap",
                 "train_manifest": train_manifest.to_string_lossy(),
                 "val_manifest": val_manifest.to_string_lossy(),
                 "output_dir": cfg.output_dir.trim(),
                 "sample_rate": 44_100,
                 "epochs": epochs,
                 "train_clips": clip_count,
-                "batch_size": batch_size,
-                "grad_accum_steps": grad_accum,
-                "learning_rate": lr,
-                "lora": {
-                    "r": rank.max(64),
-                    "alpha": alpha.max(64),
-                    "dropout": 0.0
-                }
+                "gap": "Zyphra/ZONOS3_finetuning has no public CLI trainer, and audio.cpp v0.9.10-preview does not expose zonos3.lora at runtime."
             });
             EngineLaunchSpec {
                 config_filename: "zonos3_lora.json".to_string(),
@@ -501,9 +659,69 @@ requires-python = ">=3.10,<3.13"
 dependencies = [
     "torch>=2.10.0",
     "torchaudio>=2.10.0",
-    "peft>=0.12.0",
+    "numpy>=1.26.0,<2.3.0",
+    "peft>=0.17.1",
+    "chatterbox-tts>=0.1.2",
+    "silero-vad>=6.2.0",
+    "librosa>=0.11.0",
+    "soundfile>=0.13.1",
     "safetensors>=0.4.5",
-    "transformers>=4.46.0,<4.52.0",
+    "omegaconf>=2.3.0",
+    "pyloudnorm>=0.1.1",
+    "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        "cosyvoice3" => {
+            r#"[project]
+name = "visiglot-trainer-cosyvoice3"
+version = "0.1.0"
+description = "Isolated on-demand Fun-CosyVoice3 LoRA training sidecar (Linux/WSL2/cloud recommended)"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
+    "peft>=0.14.0",
+    "safetensors>=0.4.5",
+    "pyyaml>=6.0.2",
+    "pyarrow>=17.0.0",
+    "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        "qwen3-tts-1.7b-base" => {
+            r#"[project]
+name = "visiglot-trainer-qwen3-tts"
+version = "0.1.0"
+description = "Isolated on-demand Qwen3-TTS 1.7B Base fine-tuning sidecar for Visiglot"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
+    "qwen-tts>=0.1.0",
+    "peft>=0.14.0",
+    "safetensors>=0.4.5",
+    "soundfile>=0.13.1",
     "accelerate>=1.0.0",
 ]
 
@@ -550,11 +768,12 @@ requires-python = ">=3.10,<3.13"
 dependencies = [
     "torch>=2.10.0",
     "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
     "safetensors>=0.4.5",
     "pyyaml>=6.0.2",
     "accelerate>=1.0.0",
     "argbind>=0.3.7",
-    "voxcpm",
+    "voxcpm @ git+https://github.com/OpenBMB/VoxCPM.git@9d95dd132ad4c54b42ed50561ff878b18e4c75de",
 ]
 
 [[tool.uv.index]]
@@ -860,6 +1079,7 @@ pub fn parse_training_progress_line(line: &str) -> Option<TrainingProgressEvent>
     let mut loss = None;
     let mut diff_loss = None;
     let mut val_loss = None;
+    let is_val_line = trimmed.starts_with("[val]") || trimmed.contains("val_loss");
 
     for token in trimmed.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
         if let Some(rest) = token
@@ -888,25 +1108,45 @@ pub fn parse_training_progress_line(line: &str) -> Option<TrainingProgressEvent>
         }
     }
 
+    // Handle real OpenBMB/VoxCPM TrainingTracker format:
+    // "[train] step 25: loss/diff: 0.512345, loss/stop: 0.081234, lr: ..., epoch: 0.500000, log interval: 18.42s"
+    // "[val] step 25: loss/total: 0.601234, loss/diff: 0.520000, loss/stop: 0.081234"
+    // Also handles Qwen3-TTS sft_12hz.py: "Epoch 1 | Step 12 | Loss: 0.4321"
     if step.is_none()
-        && let Some(pos) = trimmed.find("iter ")
+        && let Some(pos) = trimmed
+            .find("step ")
+            .or_else(|| trimmed.find("Step "))
+            .or_else(|| trimmed.find("iter "))
     {
         let after = trimmed[pos + 5..].trim_start();
         let tok = after.split_whitespace().next().unwrap_or_default();
-        if let Some((a, b)) = tok.split_once('/') {
+        let tok_clean = tok.trim_end_matches([',', ':']);
+        if let Some((a, b)) = tok_clean.split_once('/') {
             step = a.parse::<u64>().ok();
-            total_steps = b.trim_end_matches([',', ':']).parse::<u64>().ok();
+            total_steps = b.parse::<u64>().ok();
+        } else {
+            step = tok_clean.parse::<u64>().ok();
         }
+    }
+    if epoch.is_none() {
+        epoch = parse_key_num_after(trimmed, "epoch")
+            .or_else(|| parse_key_num_after(trimmed, "Epoch"))
+            .map(|v| v as f32);
     }
     if diff_loss.is_none() {
         diff_loss = parse_key_num_after(trimmed, "loss/diff");
     }
     if val_loss.is_none() {
-        val_loss = parse_key_num_after(trimmed, "val_loss");
+        val_loss = parse_key_num_after(trimmed, "val_loss")
+            .or_else(|| is_val_line.then(|| parse_key_num_after(trimmed, "loss/total")).flatten());
     }
     if loss.is_none() {
-        loss = parse_key_num_after(trimmed, "total_loss").or(diff_loss);
+        loss = parse_key_num_after(trimmed, "total_loss")
+            .or_else(|| (!is_val_line).then(|| parse_key_num_after(trimmed, "loss/total")).flatten())
+            .or_else(|| parse_key_num_after(trimmed, "Loss"))
+            .or(diff_loss);
     }
+    let log_interval_sec = parse_key_num_after(trimmed, "log interval").map(|v| v as f32);
 
     if step.is_none() && loss.is_none() && val_loss.is_none() && diff_loss.is_none() {
         return None;
@@ -920,8 +1160,40 @@ pub fn parse_training_progress_line(line: &str) -> Option<TrainingProgressEvent>
         loss,
         diff_loss,
         val_loss,
+        log_interval_sec,
+        eta_sec: None,
         message: trimmed.to_string(),
     })
+}
+
+/// Keeps at most `max_keep` newest `step_*` checkpoint directories inside `output_dir`
+/// (never deleting `latest/` or `qa_previews/`) so multi-hour runs do not exhaust disk space.
+pub fn prune_old_checkpoints(output_dir: &Path, max_keep: usize) -> usize {
+    let keep = max_keep.max(1);
+    let Ok(entries) = fs::read_dir(output_dir) else {
+        return 0;
+    };
+    let mut step_dirs: Vec<(u64, PathBuf)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            if !p.is_dir() {
+                return None;
+            }
+            let name = p.file_name()?.to_str()?;
+            let step_str = name.strip_prefix("step_")?;
+            let step_num = step_str.parse::<u64>().ok()?;
+            Some((step_num, p))
+        })
+        .collect();
+    step_dirs.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut removed = 0usize;
+    for (_, path) in step_dirs.into_iter().skip(keep) {
+        if fs::remove_dir_all(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
 }
 
 pub struct VoiceTrainingManager {
@@ -1091,20 +1363,32 @@ impl VoiceTrainingManager {
         }
 
         let mut cmd = build_isolated_uv_command(&uv_bin, &sidecar_root, &engine_dir);
-        cmd.args([
-            "run",
-            "--no-config",
-            "--python-preference",
-            "only-managed",
-            "--python",
-            "3.12",
-            "python",
-            &script_path.to_string_lossy(),
-            launch.cli_flag,
-            &config_path.to_string_lossy(),
-        ])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        let (planned_steps, log_interval_hint) = {
+            let clip_cnt = count_jsonl_nonempty_lines(&train_manifest).unwrap_or(1);
+            let (_, _, bs, ga, _, ep) = apply_preset_defaults(&cfg);
+            let (_, total) = compute_num_iters(clip_cnt, bs, ga, ep);
+            let li = (total / 10).clamp(1, 25);
+            (u64::from(total), f32::from(li as u16))
+        };
+
+        let mut args = vec![
+            "run".to_string(),
+            "--no-config".to_string(),
+            "--python-preference".to_string(),
+            "only-managed".to_string(),
+            "--python".to_string(),
+            "3.12".to_string(),
+            "python".to_string(),
+            script_path.to_string_lossy().into_owned(),
+        ];
+        if !launch.cli_flag.is_empty() {
+            args.push(launch.cli_flag.to_string());
+            args.push(config_path.to_string_lossy().into_owned());
+        }
+        cmd.args(&args)
+            .env("PYTHONUTF8", "1")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
 
         let mut child = cmd
             .spawn()
@@ -1124,6 +1408,7 @@ impl VoiceTrainingManager {
             run_name: Some(cfg.run_name.clone()),
             output_dir: Some(output_dir.to_string_lossy().into_owned()),
             yaml_path: Some(config_path.to_string_lossy().into_owned()),
+            total_steps: Some(planned_steps),
             log_tail: vec![format!(
                 "Started isolated uv training [{}]: {}",
                 desc.id,
@@ -1139,7 +1424,7 @@ impl VoiceTrainingManager {
         let status_out = status_arc.clone();
         if let Some(out) = stdout {
             std::thread::spawn(move || {
-                pump_log_stream(out, &status_out, handle_out.as_ref());
+                pump_log_stream(out, &status_out, handle_out.as_ref(), log_interval_hint);
             });
         }
 
@@ -1147,7 +1432,7 @@ impl VoiceTrainingManager {
         let status_err = status_arc.clone();
         if let Some(err) = stderr {
             std::thread::spawn(move || {
-                pump_log_stream(err, &status_err, handle_err.as_ref());
+                pump_log_stream(err, &status_err, handle_err.as_ref(), log_interval_hint);
             });
         }
 
@@ -1221,6 +1506,8 @@ impl VoiceTrainingManager {
                         loss: None,
                         diff_loss: None,
                         val_loss: None,
+                        log_interval_sec: None,
+                        eta_sec: None,
                         message: err_msg.unwrap_or_else(|| format!("Training {next_state}")),
                     },
                 );
@@ -1235,10 +1522,11 @@ fn pump_log_stream<R: std::io::Read>(
     stream: R,
     status_arc: &Arc<Mutex<TrainingStatus>>,
     app_handle: Option<&AppHandle>,
+    log_interval_steps: f32,
 ) {
     let reader = BufReader::new(stream);
     for line in reader.lines().map_while(Result::ok) {
-        let parsed = parse_training_progress_line(&line);
+        let mut parsed = parse_training_progress_line(&line);
         if let Ok(mut st) = status_arc.lock() {
             let mut tail: VecDeque<String> = st.log_tail.drain(..).collect();
             tail.push_back(line.clone());
@@ -1246,7 +1534,7 @@ fn pump_log_stream<R: std::io::Read>(
                 tail.pop_front();
             }
             st.log_tail = tail.into_iter().collect();
-            if let Some(ref ev) = parsed {
+            if let Some(ref mut ev) = parsed {
                 if ev.step.is_some() {
                     st.step = ev.step;
                 }
@@ -1264,6 +1552,17 @@ fn pump_log_stream<R: std::io::Read>(
                 }
                 if ev.val_loss.is_some() {
                     st.val_loss = ev.val_loss;
+                }
+                if let Some(dt) = ev.log_interval_sec.filter(|v| *v > 0.0 && v.is_finite()) {
+                    st.log_interval_sec = Some(dt);
+                    let sec_per_step = dt / log_interval_steps.max(1.0);
+                    if let (Some(cur), Some(tot)) = (st.step, st.total_steps)
+                        && tot > cur
+                    {
+                        let eta = ((tot - cur) as f64 * f64::from(sec_per_step)).round() as u64;
+                        st.eta_sec = Some(eta);
+                        ev.eta_sec = Some(eta);
+                    }
                 }
             }
         }
@@ -1289,6 +1588,7 @@ mod tests {
         assert!(chat.ends_with(Path::new("engines").join("chatterbox")));
         assert!(zonos.ends_with(Path::new("engines").join("zonos3-mini")));
         assert_eq!(sanitize_engine_id("../../evil!"), "evil");
+        assert_eq!(sanitize_engine_id("qwen3-tts-1.7b-base"), "qwen3-tts-1.7b-base");
         assert_eq!(sanitize_engine_id("   "), "voxcpm2");
     }
 
@@ -1297,8 +1597,12 @@ mod tests {
         let vox = build_engine_pyproject_toml("voxcpm2");
         let chat = build_engine_pyproject_toml("chatterbox");
         let zonos = build_engine_pyproject_toml("zonos3-mini");
-        assert!(vox.contains("visiglot-trainer-voxcpm2") && vox.contains("\"voxcpm\""));
-        assert!(chat.contains("visiglot-trainer-chatterbox") && chat.contains("\"peft>=0.12.0\""));
+        assert!(
+            vox.contains("visiglot-trainer-voxcpm2")
+                && vox.contains("voxcpm @ git+https://github.com/OpenBMB/VoxCPM.git@9d95dd13")
+                && vox.contains("numpy>=1.26.0,<2.3.0")
+        );
+        assert!(chat.contains("visiglot-trainer-chatterbox") && chat.contains("\"peft>=0.17.1\""));
         assert!(zonos.contains("visiglot-trainer-zonos3-mini"));
         // CVE-2026-24747 requires PyTorch >= 2.10.0 across all isolated venvs.
         for toml in [vox, chat, zonos] {
@@ -1355,6 +1659,30 @@ mod tests {
         assert_eq!(ev2.diff_loss, Some(0.412));
         assert_eq!(ev2.val_loss, Some(0.398));
 
+        let ev3 = parse_training_progress_line(
+            "[train] step 25: loss/diff: 0.512345, loss/stop: 0.081234, lr: 0.000100, epoch: 0.500000, grad_norm: 0.421000, log interval: 18.42s",
+        )
+        .expect("tracker train format");
+        assert_eq!(ev3.step, Some(25));
+        assert_eq!(ev3.epoch, Some(0.5));
+        assert_eq!(ev3.diff_loss, Some(0.512345));
+        assert_eq!(ev3.loss, Some(0.512345));
+        assert_eq!(ev3.log_interval_sec, Some(18.42));
+
+        let ev4 = parse_training_progress_line(
+            "[val] step 25: loss/total: 0.601234, loss/diff: 0.520000, loss/stop: 0.081234",
+        )
+        .expect("tracker val format");
+        assert_eq!(ev4.step, Some(25));
+        assert_eq!(ev4.val_loss, Some(0.601234));
+        assert_eq!(ev4.diff_loss, Some(0.52));
+
+        let ev5 = parse_training_progress_line("Epoch 2 | Step 14 | Loss: 0.3412")
+            .expect("qwen3-tts format");
+        assert_eq!(ev5.epoch, Some(2.0));
+        assert_eq!(ev5.step, Some(14));
+        assert_eq!(ev5.loss, Some(0.3412));
+
         assert!(parse_training_progress_line("Loading weights...").is_none());
     }
 
@@ -1400,13 +1728,53 @@ mod tests {
         };
         let yaml = build_voxcpm_lora_yaml(&cfg);
         assert!(yaml.contains("num_iters: 4"), "got:\n{yaml}");
+        assert!(yaml.contains("max_steps: 4"), "got:\n{yaml}");
         assert!(yaml.contains("Auto-computed from 32 train clips"));
 
         let chat_cfg = TrainingConfig { engine_id: "chatterbox".to_string(), ..cfg.clone() };
         let spec = build_engine_launch_spec(&chat_cfg);
-        assert_eq!(spec.config_filename, "chatterbox_lora.json");
-        assert_eq!(spec.cli_flag, "--config");
-        assert!(spec.config_content.contains("\"gradient_checkpointing\": true"));
+        assert_eq!(spec.config_filename, "chatterbox_train_config.py");
+        assert_eq!(spec.cli_flag, "");
+        assert!(spec.config_content.contains("class TrainConfig:"));
+        assert!(spec.config_content.contains("is_lora: bool = True"));
+
+        let cosy_cfg = TrainingConfig { engine_id: "cosyvoice3".to_string(), ..cfg.clone() };
+        let cosy_spec = build_engine_launch_spec(&cosy_cfg);
+        assert_eq!(cosy_spec.config_filename, "cosyvoice3_lora.json");
+        assert!(cosy_spec.config_content.contains("train_cosyvoice3_lora.py"));
+        assert!(cosy_spec.config_content.contains("cosyvoice3.lora"));
+
+        let qwen_cfg = TrainingConfig { engine_id: "qwen3-tts-1.7b-base".to_string(), ..cfg.clone() };
+        let qwen_spec = build_engine_launch_spec(&qwen_cfg);
+        assert_eq!(qwen_spec.config_filename, "qwen3_tts_sft.json");
+        assert_eq!(qwen_spec.cli_flag, "");
+        assert!(qwen_spec.config_content.contains("\"sample_rate\": 24000"));
+        assert!(qwen_spec.config_content.contains("\"lr\": 2e-6") || qwen_spec.config_content.contains("2e-6"));
+        assert!(qwen_spec.config_content.contains("double label-shift"));
+        assert!(qwen_spec.config_content.contains("text_projection"));
+
+        let zonos_cfg = TrainingConfig { engine_id: "zonos3-mini".to_string(), ..cfg.clone() };
+        let zonos_spec = build_engine_launch_spec(&zonos_cfg);
+        assert_eq!(zonos_spec.config_filename, "zonos3_lora.json");
+        assert!(zonos_spec.config_content.contains("experimental_upstream_gap"));
+
+        // Verify checkpoint pruner keeps newest N step_* folders and preserves latest/
+        let prune_dir = tmp.path().join("prune_test");
+        for d in ["step_0000010", "step_0000020", "step_0000030", "latest"] {
+            fs::create_dir_all(prune_dir.join(d)).expect("mkdir");
+        }
+        assert_eq!(prune_old_checkpoints(&prune_dir, 2), 1);
+        assert!(!prune_dir.join("step_0000010").exists());
+        assert!(prune_dir.join("step_0000020").exists());
+        assert!(prune_dir.join("step_0000030").exists());
+        assert!(prune_dir.join("latest").exists());
+
+        // Verify all 5 engine pyproject manifests stay isolated with torch>=2.10.0 and numpy<2.3
+        for eng in list_training_engines() {
+            let py = build_engine_pyproject_toml(&eng.id);
+            assert!(py.contains("torch>=2.10.0"), "missing torch>=2.10.0 for {}", eng.id);
+            assert!(py.contains("numpy>=1.26.0,<2.3.0") || eng.id == "zonos3-mini");
+        }
 
         let bundle = export_cloud_bundle(&CloudBundleRequest {
             config: cfg,

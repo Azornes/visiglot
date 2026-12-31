@@ -2094,6 +2094,7 @@ export interface AppUpdateInfo {
 
 export interface VoiceTrainingDatasetConfig {
   inputDir: string;
+  inputPaths?: string[];
   outputDir: string;
   referenceAudioPath?: string | null;
   targetModel: string;
@@ -2148,6 +2149,8 @@ export interface VoiceTrainingProgressEvent {
   loss?: number | null;
   diffLoss?: number | null;
   valLoss?: number | null;
+  logIntervalSec?: number | null;
+  etaSec?: number | null;
   message: string;
 }
 
@@ -2178,6 +2181,8 @@ export interface VoiceTrainingDatasetReport {
   rejectedAsrRate: number;
   rejectedDualAsr: number;
   rejectedEmptyText: number;
+  bestReferencePath?: string | null;
+  bestReferenceText?: string | null;
   warnings: string[];
 }
 
@@ -2195,6 +2200,8 @@ export interface VoiceTrainingEngineDescriptor {
   minVramGb: number;
   repoUrl: string;
   pinnedCommit?: string | null;
+  supportsPolishNative?: boolean;
+  notes?: string | null;
 }
 
 export interface VoiceTrainingConfig {
@@ -2247,6 +2254,8 @@ export interface VoiceTrainingStatus {
   loss?: number | null;
   diffLoss?: number | null;
   valLoss?: number | null;
+  logIntervalSec?: number | null;
+  etaSec?: number | null;
   logTail: string[];
   lastError?: string | null;
   exitCode?: number | null;
@@ -2293,6 +2302,7 @@ export interface VoiceTrainingQaSweepRequest {
   speakerModel?: string;
   testSentences?: string[];
   maxAdapters?: number | null;
+  includeBaseline?: boolean;
 }
 
 export interface VoiceTrainingQaSweepCandidateResult {

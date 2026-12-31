@@ -307,6 +307,12 @@ pub const AUDIOCPP_EXTRA_TTS_MODELS: &[AudioCppModelSpec] = &[
         gguf_dir: "ZONOS3-Mini-GGUF",
         task: "tts",
     },
+    AudioCppModelSpec {
+        id: "cosyvoice3",
+        family: "cosyvoice3",
+        gguf_dir: "CosyVoice3-GGUF",
+        task: "tts",
+    },
 ];
 
 pub const AUDIOCPP_GEN_MODELS: &[AudioCppModelSpec] = &[
@@ -450,6 +456,9 @@ pub fn resolve_audiocpp_extra_tts_id(model_ref: &str) -> Option<&'static str> {
         | "openmoss-team/moss-tts-local-transformer-v1.5"
         | "moss-tts-local" => Some("moss-tts-local-v1.5"),
         "zonos3-mini" | "zyphra/zonos3-mini" | "zonos3" => Some("zonos3-mini"),
+        "cosyvoice3" | "fun-cosyvoice3" | "funaudiollm/fun-cosyvoice3-0.5b-2512" => {
+            Some("cosyvoice3")
+        }
         _ => None,
     }
 }

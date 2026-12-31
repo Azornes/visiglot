@@ -16,6 +16,8 @@ pub fn new_state() -> VoiceTrainingState {
 #[serde(rename_all = "camelCase")]
 pub struct DatasetPrepConfig {
     pub input_dir: String,
+    #[serde(default)]
+    pub input_paths: Vec<String>,
     pub output_dir: String,
     #[serde(default)]
     pub reference_audio_path: Option<String>,
@@ -198,8 +200,34 @@ pub(crate) fn transcribe_clip_with_asr(
         ))?;
         return Ok(res.transcribed_text);
     }
-    let ac_model = if norm == "auto" || norm.is_empty() {
-        "qwen3-asr"
+    let ac_model = if norm == "auto" || norm.is_empty() || norm == "qwen3-asr" {
+        // Prefer local Qwen3-ASR 1.7B GGUF when present (substantially better Polish WER than 0.6B).
+        let prefer_17b = audiocpp
+            .lock()
+            .ok()
+            .map(|srv| {
+                let dirs = srv.effective_search_dirs();
+                dirs.iter().any(|d| {
+                    let gguf_dir = d.join("Qwen3-ASR-1.7B-GGUF");
+                    gguf_dir.is_dir()
+                        && std::fs::read_dir(&gguf_dir).ok().is_some_and(|mut it| {
+                            it.any(|e| {
+                                e.ok().is_some_and(|ent| {
+                                    ent.path()
+                                        .extension()
+                                        .and_then(|x| x.to_str())
+                                        .is_some_and(|x| x.eq_ignore_ascii_case("gguf"))
+                                })
+                            })
+                        })
+                })
+            })
+            .unwrap_or(false);
+        if prefer_17b {
+            "qwen3-asr-1.7b"
+        } else {
+            "qwen3-asr"
+        }
     } else {
         asr_model
     };
@@ -239,7 +267,7 @@ mod asr_routing_tests {
 }
 
 fn default_speaker_model() -> String {
-    "redimnet2-plus-lmft".to_string()
+    "wespeaker-resnet34-lm".to_string()
 }
 
 fn default_strip_brackets() -> bool {
@@ -290,6 +318,10 @@ pub struct DatasetPrepReport {
     pub rejected_asr_rate: usize,
     pub rejected_dual_asr: usize,
     pub rejected_empty_text: usize,
+    #[serde(default)]
+    pub best_reference_path: Option<String>,
+    #[serde(default)]
+    pub best_reference_text: Option<String>,
     pub warnings: Vec<String>,
 }
 
@@ -393,6 +425,10 @@ pub struct TrainingEngineDescriptor {
     pub repo_url: String,
     #[serde(default)]
     pub pinned_commit: Option<String>,
+    #[serde(default)]
+    pub supports_polish_native: bool,
+    #[serde(default)]
+    pub notes: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -444,6 +480,10 @@ pub struct TrainingProgressEvent {
     pub loss: Option<f64>,
     pub diff_loss: Option<f64>,
     pub val_loss: Option<f64>,
+    #[serde(default)]
+    pub log_interval_sec: Option<f32>,
+    #[serde(default)]
+    pub eta_sec: Option<u64>,
     pub message: String,
 }
 
@@ -460,6 +500,10 @@ pub struct TrainingStatus {
     pub loss: Option<f64>,
     pub diff_loss: Option<f64>,
     pub val_loss: Option<f64>,
+    #[serde(default)]
+    pub log_interval_sec: Option<f32>,
+    #[serde(default)]
+    pub eta_sec: Option<u64>,
     pub log_tail: Vec<String>,
     pub last_error: Option<String>,
     pub exit_code: Option<i32>,
@@ -524,6 +568,8 @@ pub struct QaSweepRequest {
     pub test_sentences: Vec<String>,
     #[serde(default)]
     pub max_adapters: Option<usize>,
+    #[serde(default)]
+    pub include_baseline: bool,
 }
 
 fn default_qa_model() -> String {

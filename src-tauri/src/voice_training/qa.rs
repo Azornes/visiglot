@@ -305,9 +305,15 @@ pub fn run_qa_sweep(
         .map(str::trim)
         .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("auto"));
 
-    let mut inputs = Vec::new();
-    let mut extras: Vec<(Option<String>, Option<String>, Vec<String>)> = Vec::new();
-
+    let mut jobs: Vec<(String, Option<String>, f32, String)> = Vec::new();
+    if req.include_baseline {
+        jobs.push((
+            "baseline_zero_shot".to_string(),
+            None,
+            0.0,
+            "baseline_zero_shot".to_string(),
+        ));
+    }
     for adapter in &adapters {
         let adapter_str = adapter.to_string_lossy().into_owned();
         let adapter_label = adapter
@@ -316,108 +322,165 @@ pub fn run_qa_sweep(
             .and_then(|n| n.to_str())
             .unwrap_or("adapter")
             .to_string();
-
         for &scale in &scales {
             let cand_id = format!("{adapter_label}@scale_{scale:.2}");
-            let mut observations = Vec::new();
-            let mut warnings = Vec::new();
-            let mut preview_path = None;
-            let mut preview_b64 = None;
+            jobs.push((cand_id, Some(adapter_str.clone()), scale, adapter_label.clone()));
+        }
+    }
 
-            for (s_idx, sentence) in sentences.iter().enumerate() {
-                let synth_res = audiocpp
-                    .lock()
-                    .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-                    .synthesize_with_options(
-                        &req.model_id,
-                        sentence,
-                        &AudioCppSpeechOptions {
-                            voice: None,
-                            voice_ref: ref_path_clean,
-                            reference_text: req.reference_text.as_deref(),
-                            language: lang_opt,
-                            lora_path: Some(&adapter_str),
-                            lora_scale: Some(scale),
-                            ..Default::default()
-                        },
-                        AudioCppRuntimeOverrides {
-                            cpu_expert_layers: None,
-                            backend_override: None,
-                            drama_model_override: None,
-                            device_id: None,
-                        },
-                    );
-                let (pcm, sr) = match synth_res {
-                    Ok(pair) => pair,
-                    Err(err) => {
-                        warnings.push(format!("Synth failed on sentence {}: {err}", s_idx + 1));
-                        observations.push(QaSampleObservation {
-                            expected_text: sentence.clone(),
-                            transcribed_text: String::new(),
-                            duration_sec: 0.0,
-                            speaker_similarity: 0.0,
-                            acoustic_score: None,
-                        });
-                        continue;
-                    }
-                };
-                let duration_sec = (pcm.len() / 2) as f32 / sr.max(1) as f32;
-                let wav_bytes = encode_pcm_s16le_wav_bytes(&pcm, sr)?;
-                let wav_path = previews_dir.join(format!(
-                    "{}_{:.2}_s{}.wav",
-                    adapter_label.replace(|c: char| !c.is_ascii_alphanumeric(), "_"),
-                    scale,
-                    s_idx + 1
-                ));
-                let _ = fs::write(&wav_path, &wav_bytes);
-                if s_idx == 0 {
-                    preview_path = Some(wav_path.to_string_lossy().into_owned());
-                    preview_b64 = Some(STANDARD.encode(&wav_bytes));
+    struct SynthEntry {
+        expected: String,
+        wav_path: Option<PathBuf>,
+        wav_bytes: Option<Vec<u8>>,
+        duration_sec: f32,
+    }
+    struct JobBatch {
+        cand_id: String,
+        lora_path_str: String,
+        lora_scale: f32,
+        entries: Vec<SynthEntry>,
+        preview_path: Option<String>,
+        preview_b64: Option<String>,
+        warnings: Vec<String>,
+    }
+
+    // Phase 1: Synthesize all sentences per (adapter, scale) while its LoRA session is hot.
+    let mut batches = Vec::with_capacity(jobs.len());
+    for (cand_id, adapter_opt, scale, label) in jobs {
+        let mut entries = Vec::with_capacity(sentences.len());
+        let mut warnings = Vec::new();
+        let mut preview_path = None;
+        let mut preview_b64 = None;
+
+        for (s_idx, sentence) in sentences.iter().enumerate() {
+            let synth_res = audiocpp
+                .lock()
+                .map_err(|_| "audio.cpp mutex poisoned".to_string())?
+                .synthesize_with_options(
+                    &req.model_id,
+                    sentence,
+                    &AudioCppSpeechOptions {
+                        voice: None,
+                        voice_ref: ref_path_clean,
+                        reference_text: req.reference_text.as_deref(),
+                        language: lang_opt,
+                        lora_path: adapter_opt.as_deref(),
+                        lora_scale: adapter_opt.as_ref().map(|_| scale),
+                        ..Default::default()
+                    },
+                    AudioCppRuntimeOverrides {
+                        cpu_expert_layers: None,
+                        backend_override: None,
+                        drama_model_override: None,
+                        device_id: None,
+                    },
+                );
+            let (pcm, sr) = match synth_res {
+                Ok(pair) => pair,
+                Err(err) => {
+                    warnings.push(format!("Synth failed on sentence {}: {err}", s_idx + 1));
+                    entries.push(SynthEntry {
+                        expected: sentence.clone(),
+                        wav_path: None,
+                        wav_bytes: None,
+                        duration_sec: 0.0,
+                    });
+                    continue;
                 }
+            };
+            let duration_sec = (pcm.len() / 2) as f32 / sr.max(1) as f32;
+            let wav_bytes = encode_pcm_s16le_wav_bytes(&pcm, sr)?;
+            let wav_path = previews_dir.join(format!(
+                "{}_{:.2}_s{}.wav",
+                label.replace(|c: char| !c.is_ascii_alphanumeric(), "_"),
+                scale,
+                s_idx + 1
+            ));
+            let _ = fs::write(&wav_path, &wav_bytes);
+            if s_idx == 0 {
+                preview_path = Some(wav_path.to_string_lossy().into_owned());
+                preview_b64 = Some(STANDARD.encode(&wav_bytes));
+            }
+            entries.push(SynthEntry {
+                expected: sentence.clone(),
+                wav_path: Some(wav_path),
+                wav_bytes: Some(wav_bytes),
+                duration_sec,
+            });
+        }
 
-                let effective_asr =
-                    super::resolve_effective_asr_model(&req.asr_model, lang_opt, settings_manager);
-                let transcribed = super::transcribe_clip_with_asr(
-                    &wav_path,
+        batches.push(JobBatch {
+            cand_id,
+            lora_path_str: adapter_opt.unwrap_or_default(),
+            lora_scale: scale,
+            entries,
+            preview_path,
+            preview_b64,
+            warnings,
+        });
+    }
+
+    // Phase 2: Transcribe all synthesized WAVs in one pass (avoids model thrashing).
+    let effective_asr =
+        super::resolve_effective_asr_model(&req.asr_model, lang_opt, settings_manager);
+    let mut transcripts: Vec<Vec<String>> = Vec::with_capacity(batches.len());
+    for batch in &batches {
+        let mut row = Vec::with_capacity(batch.entries.len());
+        for entry in &batch.entries {
+            let text = match entry.wav_path.as_deref() {
+                Some(wp) => super::transcribe_clip_with_asr(
+                    wp,
                     &effective_asr,
                     lang_opt,
                     audiocpp,
                     settings_manager,
                 )
-                .unwrap_or_default();
-
-                let spk_sim = if let Some(ref ref_emb) = ref_embedding {
-                    audiocpp
-                        .lock()
-                        .ok()
-                        .and_then(|mut s| {
-                            s.speaker_embedding(&req.speaker_model, &wav_bytes, None, None)
-                                .ok()
-                        })
-                        .and_then(|emb| cosine_similarity(ref_emb, &emb))
-                        .unwrap_or(0.0)
-                } else {
-                    0.75
-                };
-
-                observations.push(QaSampleObservation {
-                    expected_text: sentence.clone(),
-                    transcribed_text: transcribed,
-                    duration_sec,
-                    speaker_similarity: spk_sim,
-                    acoustic_score: None,
-                });
-            }
-
-            inputs.push(QaCandidateInput {
-                id: cand_id,
-                lora_path: adapter_str.clone(),
-                lora_scale: scale,
-                samples: observations,
-                base_acoustic_score: None,
-            });
-            extras.push((preview_path, preview_b64, warnings));
+                .unwrap_or_default(),
+                None => String::new(),
+            };
+            row.push(text);
         }
+        transcripts.push(row);
+    }
+
+    // Phase 3: Compute speaker similarity embeddings in one pass.
+    let mut inputs = Vec::with_capacity(batches.len());
+    let mut extras: Vec<(Option<String>, Option<String>, Vec<String>)> =
+        Vec::with_capacity(batches.len());
+    for (b_idx, batch) in batches.into_iter().enumerate() {
+        let mut observations = Vec::with_capacity(batch.entries.len());
+        for (s_idx, entry) in batch.entries.into_iter().enumerate() {
+            let spk_sim = if let (Some(ref_emb), Some(wb)) =
+                (&ref_embedding, &entry.wav_bytes)
+            {
+                let emb_res = audiocpp
+                    .lock()
+                    .ok()
+                    .and_then(|mut s| s.speaker_embedding(&req.speaker_model, wb, None, None).ok());
+                emb_res
+                    .and_then(|emb| cosine_similarity(ref_emb, &emb))
+                    .unwrap_or(0.0)
+            } else if ref_embedding.is_none() {
+                0.75
+            } else {
+                0.0
+            };
+            observations.push(QaSampleObservation {
+                expected_text: entry.expected,
+                transcribed_text: transcripts[b_idx][s_idx].clone(),
+                duration_sec: entry.duration_sec,
+                speaker_similarity: spk_sim,
+                acoustic_score: None,
+            });
+        }
+        inputs.push(QaCandidateInput {
+            id: batch.cand_id,
+            lora_path: batch.lora_path_str,
+            lora_scale: batch.lora_scale,
+            samples: observations,
+            base_acoustic_score: None,
+        });
+        extras.push((batch.preview_path, batch.preview_b64, batch.warnings));
     }
 
     let scores = score_candidates(&inputs);
@@ -498,5 +561,59 @@ mod tests {
 
         let found = discover_lora_adapters(tmp.path(), 5);
         assert_eq!(found, vec![target]);
+    }
+
+    #[test]
+    #[ignore = "Manual real-audio QA sweep harness; set VISIGLOT_QA_OUTPUT_DIR, VISIGLOT_MODELS_DIR, VISIGLOT_REAL_REF_WAV"]
+    fn real_qa_sweep_harness() {
+        let output_dir = std::env::var("VISIGLOT_QA_OUTPUT_DIR").expect("VISIGLOT_QA_OUTPUT_DIR");
+        let models_dir = std::env::var("VISIGLOT_MODELS_DIR").expect("VISIGLOT_MODELS_DIR");
+        let ref_wav = std::env::var("VISIGLOT_REAL_REF_WAV").ok();
+        let speaker_model = std::env::var("VISIGLOT_SPEAKER_MODEL")
+            .unwrap_or_else(|_| "wespeaker-resnet34-lm".to_string());
+        let lang = std::env::var("VISIGLOT_LANG").unwrap_or_else(|_| "pl".to_string());
+
+        let audiocpp = crate::audiocpp::new_state();
+        {
+            let mut srv = audiocpp.lock().expect("lock audiocpp");
+            srv.set_paths(None, Some(PathBuf::from(&models_dir)));
+            srv.set_server_limits(4, 300);
+        }
+
+        let req = QaSweepRequest {
+            output_dir,
+            model_id: "voxcpm".to_string(),
+            language: Some(lang),
+            reference_audio_path: ref_wav,
+            reference_text: None,
+            lora_scales: vec![0.5, 0.75, 1.0],
+            asr_model: "qwen3-asr".to_string(),
+            speaker_model,
+            test_sentences: vec![
+                "Wieczorem przy ulicy Lipowej zapala się dwanaście starych latarni.".to_string(),
+                "Czy w roku dwa tysiące dwudziestym szóstym żółć gęśli i źdźbła trawy będą brzmiały równie wyraźnie?".to_string(),
+                "Nie wiem, czy to dobry pomysł, ale nie mamy już innego wyjścia.".to_string(),
+            ],
+            max_adapters: Some(2),
+            include_baseline: true,
+        };
+        let results = run_qa_sweep(&req, &audiocpp, None).expect("run_qa_sweep");
+        for (idx, r) in results.iter().enumerate() {
+            println!(
+                "#{:<2} id={:<32} pass={} score={:.3} wer={:.1}% tail={:.1}% sim={:.3} done={:.0}% wav={:?} warnings={:?}",
+                idx + 1,
+                r.score.id,
+                r.score.passed_hard_gate,
+                r.score.composite_score,
+                r.score.wer_clip * 100.0,
+                r.score.wer_tail * 100.0,
+                r.score.avg_speaker_similarity,
+                r.score.completion_rate * 100.0,
+                r.preview_audio_path,
+                r.warnings
+            );
+        }
+        let mut srv = audiocpp.lock().expect("lock stop");
+        srv.stop();
     }
 }

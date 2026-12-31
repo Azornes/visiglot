@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 import {
   CheckCircle2,
   CloudUpload,
@@ -7,6 +8,7 @@ import {
   Database,
   Download,
   FlaskConical,
+  FolderOpen,
   Loader2,
   PackageCheck,
   Pencil,
@@ -15,6 +17,8 @@ import {
   Sparkles,
   Square,
   Trash2,
+  Upload,
+  Wand2,
   X,
 } from 'lucide-react';
 import { api } from '../../../api/tauri';
@@ -45,7 +49,31 @@ interface VoiceTrainingModalProps {
   onProfileActivated: (profile: VoiceProfile) => void;
 }
 
-type WizardTab = 'dataset' | 'train' | 'activate';
+type WizardTab = 'oneclick' | 'dataset' | 'train' | 'activate';
+type PipelineStage = 'idle' | 'dataset' | 'env' | 'train' | 'qa' | 'done' | 'error';
+
+function parentDirOf(rawPath: string): string {
+  const cleaned = rawPath.trim().replace(/[\\/]+$/, '');
+  const idx = Math.max(cleaned.lastIndexOf('\\'), cleaned.lastIndexOf('/'));
+  return idx > 0 ? cleaned.slice(0, idx) : cleaned;
+}
+
+function baseNameOf(rawPath: string): string {
+  const cleaned = rawPath.trim().replace(/[\\/]+$/, '');
+  const idx = Math.max(cleaned.lastIndexOf('\\'), cleaned.lastIndexOf('/'));
+  return idx >= 0 ? cleaned.slice(idx + 1) : cleaned;
+}
+
+function formatEta(seconds?: number | null): string | null {
+  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return null;
+  const s = Math.round(seconds);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  if (m < 60) return `${m}m ${rem}s`;
+  const h = Math.floor(m / 60);
+  return `${h}h ${m % 60}m`;
+}
 
 const DATASET_LANGUAGES = [
   { value: 'auto', label: 'Auto' },
@@ -84,13 +112,21 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   onProfileActivated,
 }) => {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<WizardTab>('dataset');
+  const [tab, setTab] = useState<WizardTab>('oneclick');
   const [envStatus, setEnvStatus] = useState<VoiceTrainingEnvStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [setupBusy, setSetupBusy] = useState(false);
   const [qaBusy, setQaBusy] = useState(false);
+  const [oneClickBusy, setOneClickBusy] = useState(false);
+  const [pipelineStage, setPipelineStage] = useState<PipelineStage>('idle');
+  const [failedStageLabel, setFailedStageLabel] = useState<string | null>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
+  const [includeBaseline, setIncludeBaseline] = useState(true);
+  const [speakerModel, setSpeakerModel] = useState('wespeaker-resnet34-lm');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const trainStatusRef = useRef<VoiceTrainingStatus>({ state: 'idle', logTail: [] });
 
   // Step 1: Dataset Builder state
   const [inputDir, setInputDir] = useState('');
@@ -179,18 +215,60 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
       setSetupProgress(ev.payload);
     }).then((u) => unlisteners.push(u));
     void listen<VoiceTrainingProgressEvent>('voice-training://progress', (ev) => {
-      setTrainStatus((prev) => ({
-        ...prev,
-        state: ev.payload.state,
-        step: ev.payload.step ?? prev.step,
-        totalSteps: ev.payload.totalSteps ?? prev.totalSteps,
-        epoch: ev.payload.epoch ?? prev.epoch,
-        loss: ev.payload.loss ?? prev.loss,
-        diffLoss: ev.payload.diffLoss ?? prev.diffLoss,
-        valLoss: ev.payload.valLoss ?? prev.valLoss,
-        logTail: [...prev.logTail.slice(-79), ev.payload.message],
-      }));
+      setTrainStatus((prev) => {
+        const next: VoiceTrainingStatus = {
+          ...prev,
+          state: ev.payload.state,
+          step: ev.payload.step ?? prev.step,
+          totalSteps: ev.payload.totalSteps ?? prev.totalSteps,
+          epoch: ev.payload.epoch ?? prev.epoch,
+          loss: ev.payload.loss ?? prev.loss,
+          diffLoss: ev.payload.diffLoss ?? prev.diffLoss,
+          valLoss: ev.payload.valLoss ?? prev.valLoss,
+          logIntervalSec: ev.payload.logIntervalSec ?? prev.logIntervalSec,
+          etaSec: ev.payload.etaSec ?? prev.etaSec,
+          logTail: [...prev.logTail.slice(-79), ev.payload.message],
+        };
+        trainStatusRef.current = next;
+        return next;
+      });
     }).then((u) => unlisteners.push(u));
+
+    // Native Tauri drag-and-drop for 1 file, multiple files, or whole folders.
+    if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+      let cancelled = false;
+      void import('@tauri-apps/api/webviewWindow')
+        .then(({ getCurrentWebviewWindow }) =>
+          getCurrentWebviewWindow().onDragDropEvent((event) => {
+            if (cancelled) return;
+            const payload = event.payload;
+            if (payload.type === 'enter' || payload.type === 'over') {
+              setIsDragOver(true);
+            } else if (payload.type === 'leave') {
+              setIsDragOver(false);
+            } else if (payload.type === 'drop') {
+              setIsDragOver(false);
+              if (payload.paths.length > 0) {
+                setSelectedPaths((prev) => Array.from(new Set([...prev, ...payload.paths])));
+                if (payload.paths.length === 1) {
+                  setInputDir((cur) => cur || payload.paths[0]);
+                }
+              }
+            }
+          })
+        )
+        .then((fn) => {
+          if (cancelled) fn();
+          else unlisteners.push(fn);
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+        stopClipPreview();
+        stopQaAudio();
+        for (const fn of unlisteners) fn();
+      };
+    }
 
     return () => {
       stopClipPreview();
@@ -198,6 +276,10 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
       for (const fn of unlisteners) fn();
     };
   }, [stopClipPreview]);
+
+  useEffect(() => {
+    trainStatusRef.current = trainStatus;
+  }, [trainStatus]);
 
   useEffect(() => {
     void api
@@ -286,6 +368,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     try {
       const report = await api.voiceTrainingPrepareDataset({
         inputDir: inputDir.trim(),
+        inputPaths: selectedPaths.length > 0 ? selectedPaths : undefined,
         outputDir: datasetDir.trim(),
         referenceAudioPath: referenceAudioPath.trim() || null,
         targetModel: selectedEngineId,
@@ -302,11 +385,14 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         valRatio: 0.05,
         language,
         asrModel,
-        speakerModel: 'redimnet2-plus-lmft',
+        speakerModel,
         stripBracketTags: false,
         commercialSafeMode,
       });
       setDatasetReport(report);
+      if (!referenceAudioPath.trim() && report.bestReferencePath) {
+        setReferenceAudioPath(report.bestReferencePath);
+      }
       setInfoMsg(
         t('voiceTraining.datasetReady', {
           clips: report.keptClips,
@@ -501,13 +587,19 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     try {
       const results = await api.voiceTrainingRunQaSweep({
         outputDir: dir,
-        modelId: 'voxcpm',
+        modelId:
+          selectedEngineId === 'cosyvoice3'
+            ? 'cosyvoice3'
+            : selectedEngineId.startsWith('qwen3')
+              ? 'qwen3-tts-1.7b-base'
+              : 'voxcpm',
         language,
         referenceAudioPath: referenceAudioPath.trim() || null,
-        loraScales: [0.5, 0.75, 1.0],
+        loraScales: selectedEngineId.startsWith('qwen3') ? [0.25, 0.3, 0.35] : [0.5, 0.75, 1.0],
         asrModel,
-        speakerModel: 'redimnet2-plus-lmft',
+        speakerModel,
         maxAdapters: 3,
+        includeBaseline,
       });
       setQaResults(results);
       if (results.length > 0) {
@@ -562,10 +654,197 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     }
   };
 
+  const handlePickFiles = async () => {
+    try {
+      const picked = await openFileDialog({
+        multiple: true,
+        directory: false,
+        filters: [
+          { name: 'Audio', extensions: ['mp3', 'wav', 'flac', 'ogg', 'm4a', 'opus'] },
+        ],
+      });
+      if (!picked) return;
+      const list = Array.isArray(picked) ? picked : [picked];
+      setSelectedPaths((prev) => Array.from(new Set([...prev, ...list])));
+    } catch (err) {
+      logger.warn('VoiceTraining', 'File selection failed', err);
+    }
+  };
+
+  const handlePickFolder = async () => {
+    try {
+      const picked = await openFileDialog({ multiple: false, directory: true });
+      if (typeof picked !== 'string' || !picked.trim()) return;
+      setInputDir(picked);
+      setSelectedPaths([picked]);
+    } catch (err) {
+      logger.warn('VoiceTraining', 'Folder selection failed', err);
+    }
+  };
+
+  const handleRunOneClickPipeline = async () => {
+    const sources = selectedPaths.length > 0 ? selectedPaths : inputDir.trim() ? [inputDir.trim()] : [];
+    if (sources.length === 0 || !voiceRightsConfirmed) return;
+
+    const safeRunName = (runName.trim() || 'character_voice').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const resolvedDatasetDir =
+      datasetDir.trim() || joinChildPath(parentDirOf(sources[0]), `visiglot_lora_${safeRunName}`);
+    const resolvedOutputDir = outputDir.trim() || joinChildPath(resolvedDatasetDir, 'lora_out');
+
+    setDatasetDir(resolvedDatasetDir);
+    setOutputDir(resolvedOutputDir);
+    if (!profileName.trim()) setProfileName(runName.trim() || 'Character LoRA');
+
+    setOneClickBusy(true);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setFailedStageLabel(null);
+
+    let currentStageLabel = t('voiceTraining.pipelineStageDataset');
+    try {
+      // Stage 1: Prepare dataset & auto-select best reference clip
+      setPipelineStage('dataset');
+      setDatasetProgress({
+        stage: 'starting',
+        fileIndex: 0,
+        totalFiles: sources.length,
+        keptClips: 0,
+        candidateSegments: 0,
+        percent: 0,
+        message: '...',
+      });
+      const report = await api.voiceTrainingPrepareDataset({
+        inputDir: inputDir.trim() || parentDirOf(sources[0]),
+        inputPaths: sources,
+        outputDir: resolvedDatasetDir,
+        referenceAudioPath: referenceAudioPath.trim() || null,
+        targetModel: selectedEngineId,
+        runMeSeparation,
+        runDenoiseLowSnr,
+        runSpeakerFilter,
+        runSpeakerSubwindowCheck,
+        speakerSimilarityThreshold: speakerThreshold,
+        secondaryAsrModel: secondaryAsrModel === 'none' ? null : secondaryAsrModel,
+        dualAsrMaxWer,
+        minClipSec,
+        maxClipSec,
+        paddingMs: 250,
+        valRatio: 0.05,
+        language,
+        asrModel,
+        speakerModel,
+        stripBracketTags: false,
+        commercialSafeMode,
+      });
+      setDatasetReport(report);
+      const bestRef = referenceAudioPath.trim() || report.bestReferencePath || '';
+      if (bestRef) setReferenceAudioPath(bestRef);
+
+      // Stage 2: Check / install isolated environment automatically if missing
+      currentStageLabel = t('voiceTraining.pipelineStageEnv');
+      setPipelineStage('env');
+      const statusNow = await api.voiceTrainingGetEnvStatus(selectedEngineId);
+      setEnvStatus(statusNow);
+      let activePreset = preset;
+      if (!statusNow.uvAvailable || !statusNow.venvReady || !statusNow.scriptExists) {
+        const probe = await api.voiceTrainingInstallEnv(selectedEngineId);
+        const refreshed = await api.voiceTrainingGetEnvStatus(selectedEngineId);
+        setEnvStatus({
+          ...refreshed,
+          cudaAvailable: probe.cudaAvailable,
+          gpuName: probe.gpuName,
+          gpuVramMb: probe.gpuVramMb,
+          recommendedPreset: probe.recommendedPreset,
+        });
+        if (
+          probe.recommendedPreset === 'low_vram' ||
+          probe.recommendedPreset === 'balanced' ||
+          probe.recommendedPreset === 'expressive'
+        ) {
+          activePreset = probe.recommendedPreset;
+          setPreset(probe.recommendedPreset);
+        }
+      }
+
+      // Stage 3: Launch training & await completion
+      currentStageLabel = t('voiceTraining.pipelineStageTrain');
+      setPipelineStage('train');
+      const startStatus = await api.voiceTrainingStart({
+        engineId: selectedEngineId,
+        runName: runName.trim() || 'character_voice',
+        datasetDir: resolvedDatasetDir,
+        outputDir: resolvedOutputDir,
+        preset: activePreset,
+        epochs,
+        learningRate: selectedEngineId.startsWith('qwen3') ? 2e-6 : 1e-4,
+        loraRank: activePreset === 'expressive' ? 64 : loraRank,
+        loraAlpha: activePreset === 'expressive' ? 64 : loraRank,
+        batchSize: activePreset === 'low_vram' ? 1 : 2,
+        gradAccumSteps: activePreset === 'low_vram' ? 16 : 8,
+        validInterval: 250,
+        saveInterval: 250,
+        defaultLoraScale: selectedEngineId.startsWith('qwen3') ? 0.3 : loraScale,
+        voiceRightsConfirmed: true,
+      });
+      setTrainStatus(startStatus);
+
+      let finalStatus = startStatus;
+      while (finalStatus.state === 'running' || finalStatus.state === 'preparing') {
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+        finalStatus = await api.voiceTrainingGetStatus();
+        setTrainStatus(finalStatus);
+      }
+      if (finalStatus.state !== 'completed') {
+        throw new Error(finalStatus.lastError || `Training ended with state: ${finalStatus.state}`);
+      }
+
+      // Stage 4: Automated QA Sweep (+ zero-shot baseline comparison)
+      currentStageLabel = t('voiceTraining.pipelineStageQa');
+      setPipelineStage('qa');
+      const results = await api.voiceTrainingRunQaSweep({
+        outputDir: resolvedOutputDir,
+        modelId:
+          selectedEngineId === 'cosyvoice3'
+            ? 'cosyvoice3'
+            : selectedEngineId.startsWith('qwen3')
+              ? 'qwen3-tts-1.7b-base'
+              : 'voxcpm',
+        language,
+        referenceAudioPath: bestRef || null,
+        loraScales: selectedEngineId.startsWith('qwen3') ? [0.25, 0.3, 0.35] : [0.5, 0.75, 1.0],
+        asrModel,
+        speakerModel,
+        maxAdapters: 3,
+        includeBaseline,
+      });
+      setQaResults(results);
+      const topLora = results.find((r) => r.score.loraPath);
+      if (topLora) {
+        setLoraPath(topLora.score.loraPath);
+        setActivateScale(topLora.score.loraScale);
+      }
+      setPipelineStage('done');
+      setInfoMsg(
+        t('voiceTraining.datasetReady', {
+          clips: report.keptClips,
+          minutes: (report.totalDurationSec / 60).toFixed(1),
+        })
+      );
+    } catch (err) {
+      logger.error('VoiceTraining', 'One-click pipeline failed', err);
+      setPipelineStage('error');
+      setFailedStageLabel(currentStageLabel);
+      setErrorMsg(String(err));
+    } finally {
+      setOneClickBusy(false);
+    }
+  };
+
   const progressPct =
     trainStatus.step && trainStatus.totalSteps && trainStatus.totalSteps > 0
       ? Math.min(100, Math.round((trainStatus.step / trainStatus.totalSteps) * 100))
       : 0;
+  const etaDisplay = formatEta(trainStatus.etaSec);
 
   return (
     <Modal
@@ -585,9 +864,10 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
       }
     >
       {/* Tab switcher */}
-      <div className="flex items-center gap-1.5 border-b border-[var(--border)] pb-2">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border)] pb-2">
         {(
           [
+            { id: 'oneclick', icon: Wand2, label: t('voiceTraining.modeOneClick') },
             { id: 'dataset', icon: Database, label: t('voiceTraining.tabDataset') },
             { id: 'train', icon: Cpu, label: t('voiceTraining.tabTrain') },
             { id: 'activate', icon: ShieldCheck, label: t('voiceTraining.tabActivate') },
@@ -614,13 +894,346 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
       </div>
 
       {errorMsg && (
-        <div className="px-3 py-2 rounded-md border border-[var(--c-errored)]/40 bg-[var(--c-errored)]/10 text-[var(--c-errored)]">
-          {errorMsg}
+        <div className="px-3 py-2 rounded-md border border-[var(--c-errored)]/40 bg-[var(--c-errored)]/10 text-[var(--c-errored)] space-y-1">
+          {failedStageLabel ? (
+            <>
+              <div className="font-medium">
+                {t('voiceTraining.friendlyErrorHint', { stage: failedStageLabel })}
+              </div>
+              <details className="text-[11px] opacity-90">
+                <summary className="cursor-pointer select-none">
+                  {t('voiceTraining.toggleTechLogs')}
+                </summary>
+                <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[10px]">
+                  {errorMsg}
+                </pre>
+              </details>
+            </>
+          ) : (
+            errorMsg
+          )}
         </div>
       )}
       {infoMsg && (
         <div className="px-3 py-2 rounded-md border border-[var(--c-working)]/40 bg-[var(--c-working)]/10 text-[var(--c-working)]">
           {infoMsg}
+        </div>
+      )}
+
+      {tab === 'oneclick' && (
+        <div className="space-y-3">
+          <div className="space-y-0.5">
+            <div className="text-sm font-semibold text-[var(--fg-heading)]">
+              {t('voiceTraining.oneClickTitle')}
+            </div>
+            <p className="text-[var(--fg-dim)]">{t('voiceTraining.oneClickDesc')}</p>
+          </div>
+
+          <div
+            className={`rounded-xl border-2 border-dashed p-4 text-center space-y-2.5 transition-colors ${
+              isDragOver
+                ? 'border-[var(--accent)] bg-[var(--accent)]/10'
+                : 'border-[var(--border-strong)] bg-[var(--control-bg)]/40'
+            }`}
+          >
+            <Upload size={22} className="mx-auto text-[var(--accent)]" />
+            <div className="font-semibold text-[var(--fg-heading)]">
+              {t('voiceTraining.dropZoneTitle')}
+            </div>
+            <div className="text-[11px] text-[var(--fg-dim)]">
+              {t('voiceTraining.dropZoneHint')}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                disabled={oneClickBusy}
+                onClick={() => void handlePickFiles()}
+                className="btn-secondary inline-flex items-center gap-1.5 text-xs"
+              >
+                <Upload size={12} />
+                <span>{t('voiceTraining.pickFilesBtn')}</span>
+              </button>
+              <button
+                type="button"
+                disabled={oneClickBusy}
+                onClick={() => void handlePickFolder()}
+                className="btn-secondary inline-flex items-center gap-1.5 text-xs"
+              >
+                <FolderOpen size={12} />
+                <span>{t('voiceTraining.pickFolderBtn')}</span>
+              </button>
+              {selectedPaths.length > 0 && (
+                <button
+                  type="button"
+                  disabled={oneClickBusy}
+                  onClick={() => {
+                    setSelectedPaths([]);
+                    setInputDir('');
+                  }}
+                  className="btn-secondary text-xs text-[var(--c-errored)]"
+                >
+                  {t('voiceTraining.clearSelectionBtn')}
+                </button>
+              )}
+            </div>
+            {(selectedPaths.length > 0 || inputDir.trim()) && (
+              <div className="text-[11px] font-mono text-[var(--c-working)] pt-1">
+                {t('voiceTraining.selectedSourcesCount', {
+                  count: selectedPaths.length > 0 ? selectedPaths.length : 1,
+                })}
+                {' · '}
+                {baseNameOf(selectedPaths[0] || inputDir)}
+                {selectedPaths.length > 1 ? ` +${selectedPaths.length - 1}` : ''}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="space-y-1">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('voiceTraining.runNameLabel')}
+              </span>
+              <input
+                type="text"
+                value={runName}
+                onChange={(e) => setRunName(e.target.value)}
+                className="form-input text-xs w-full"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('voiceTraining.languageLabel')}
+              </span>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                className="form-input text-xs w-full"
+              >
+                {DATASET_LANGUAGES.map((l) => (
+                  <option key={l.value} value={l.value}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('voiceTraining.speakerModelLabel')}
+              </span>
+              <select
+                value={speakerModel}
+                onChange={(e) => setSpeakerModel(e.target.value)}
+                className="form-input text-xs w-full"
+              >
+                <option value="wespeaker-resnet34-lm">
+                  {t('voiceTraining.speakerModelWespeaker')}
+                </option>
+                {!commercialSafeMode && (
+                  <option value="redimnet2-plus-lmft">
+                    {t('voiceTraining.speakerModelRedimnet')}
+                  </option>
+                )}
+              </select>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <span className="text-[11px] text-[var(--fg-dim)]">
+                {t('voiceTraining.autoDatasetDirHint')}
+              </span>
+              <PathInput
+                mode="directory"
+                value={datasetDir}
+                onChange={setDatasetDir}
+                placeholder="D:\Visiglot\lora_out"
+                dialogTitle={t('voiceTraining.outputDirLabel')}
+              />
+            </div>
+            <div className="flex flex-col justify-end gap-1.5">
+              <label className="flex items-center justify-between gap-2 text-[11px]">
+                <span>{t('voiceTraining.includeBaselineLabel')}</span>
+                <Switch checked={includeBaseline} onChange={setIncludeBaseline} />
+              </label>
+              <div className="text-[10px] text-[var(--fg-dim)]">
+                {t('voiceTraining.checkpointRetentionNote')}
+              </div>
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2 p-2 rounded border border-[var(--border)] bg-[var(--control-bg)]/40 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={voiceRightsConfirmed}
+              onChange={(e) => setVoiceRightsConfirmed(e.target.checked)}
+            />
+            <span className="text-[11px]">{t('voiceTraining.rightsConfirm')}</span>
+          </label>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={
+                oneClickBusy ||
+                !voiceRightsConfirmed ||
+                (selectedPaths.length === 0 && !inputDir.trim()) ||
+                (activeEngine?.status === 'experimental' && !envStatus?.scriptExists)
+              }
+              onClick={() => void handleRunOneClickPipeline()}
+              className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs disabled:opacity-50"
+            >
+              {oneClickBusy ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <Wand2 size={14} />
+              )}
+              <span>
+                {oneClickBusy
+                  ? t('voiceTraining.oneClickRunningBtn')
+                  : t('voiceTraining.oneClickStartBtn')}
+              </span>
+            </button>
+            {oneClickBusy && pipelineStage === 'train' && (
+              <button
+                type="button"
+                onClick={() => void handleStopTraining()}
+                className="btn-secondary inline-flex items-center gap-1.5 text-xs text-[var(--c-errored)]"
+              >
+                <Square size={12} />
+                <span>{t('voiceTraining.stopBtn')}</span>
+              </button>
+            )}
+            {etaDisplay && (pipelineStage === 'train' || trainStatus.state === 'running') && (
+              <span className="text-[11px] font-mono text-[var(--fg-dim)]">
+                {t('voiceTraining.etaLabel', { eta: etaDisplay })}
+              </span>
+            )}
+          </div>
+
+          {pipelineStage !== 'idle' && (
+            <div className="p-3 rounded-lg border border-[var(--border)] bg-[var(--panel)] space-y-2">
+              <div className="grid grid-cols-5 gap-1.5 text-[10px]">
+                {(
+                  [
+                    { id: 'dataset', label: t('voiceTraining.pipelineStageDataset') },
+                    { id: 'env', label: t('voiceTraining.pipelineStageEnv') },
+                    { id: 'train', label: t('voiceTraining.pipelineStageTrain') },
+                    { id: 'qa', label: t('voiceTraining.pipelineStageQa') },
+                    { id: 'done', label: t('voiceTraining.pipelineStageTop3') },
+                  ] as const
+                ).map((step, idx) => {
+                  const order: PipelineStage[] = ['dataset', 'env', 'train', 'qa', 'done'];
+                  const curIdx = order.indexOf(pipelineStage);
+                  const isDone = pipelineStage === 'done' || (curIdx > idx && curIdx !== -1);
+                  const isActive = step.id === pipelineStage;
+                  return (
+                    <div
+                      key={step.id}
+                      className={`px-2 py-1 rounded text-center font-medium truncate border ${
+                        isDone
+                          ? 'border-[var(--c-working)]/40 bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                          : isActive
+                            ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+                            : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                      }`}
+                    >
+                      {step.label}
+                    </div>
+                  );
+                })}
+              </div>
+              {pipelineStage === 'dataset' && datasetProgress && (
+                <ProgressBar percent={datasetProgress.percent} variant="bar" />
+              )}
+              {pipelineStage === 'env' && setupProgress && (
+                <ProgressBar percent={setupProgress.percent} variant="bar" />
+              )}
+              {pipelineStage === 'train' && (
+                <ProgressBar percent={progressPct} variant="bar" />
+              )}
+              {datasetReport?.bestReferencePath && (
+                <div className="text-[11px] font-mono text-[var(--fg-dim)] truncate">
+                  {t('voiceTraining.autoRefSelected', {
+                    name: baseNameOf(datasetReport.bestReferencePath),
+                  })}
+                </div>
+              )}
+              <details className="text-[10px]">
+                <summary className="cursor-pointer text-[var(--fg-dim)] select-none">
+                  {t('voiceTraining.toggleTechLogs')}
+                </summary>
+                <pre className="mt-1 max-h-28 overflow-auto font-mono text-[var(--fg-dim)] bg-[var(--control-bg)] p-2 rounded">
+                  {trainStatus.logTail.slice(-14).join('\n') || datasetProgress?.message || ''}
+                </pre>
+              </details>
+            </div>
+          )}
+
+          {qaResults.length > 0 && (
+            <div className="space-y-1.5">
+              {qaResults.slice(0, 3).map((cand, idx) => (
+                <div
+                  key={cand.score.id}
+                  className="flex flex-wrap items-center justify-between gap-2 p-2 rounded border border-[var(--border)] bg-[var(--panel)]"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center gap-2 font-mono text-[11px]">
+                      <span className="font-semibold text-[var(--fg-heading)]">
+                        #{idx + 1} {cand.score.id}
+                      </span>
+                      {!cand.score.loraPath && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--control-bg)] text-[var(--fg-dim)]">
+                          {t('voiceTraining.baselineBadge')}
+                        </span>
+                      )}
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] ${
+                          cand.score.passedHardGate
+                            ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                            : 'bg-[var(--c-errored)]/15 text-[var(--c-errored)]'
+                        }`}
+                      >
+                        {cand.score.passedHardGate ? 'PASS' : 'GATE FAIL'}
+                      </span>
+                    </div>
+                    <div className="text-[10px] font-mono text-[var(--fg-dim)]">
+                      score {cand.score.compositeScore.toFixed(3)} · WER{' '}
+                      {(cand.score.werClip * 100).toFixed(1)}% · SIM{' '}
+                      {cand.score.avgSpeakerSimilarity.toFixed(2)} · done{' '}
+                      {(cand.score.completionRate * 100).toFixed(0)}%
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {cand.previewAudioBase64 && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleQaPreview(cand)}
+                        className="btn-secondary !px-2 !py-1"
+                      >
+                        {playingQaId === cand.score.id ? (
+                          <Square size={11} />
+                        ) : (
+                          <Play size={11} />
+                        )}
+                      </button>
+                    )}
+                    {cand.score.loraPath && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void handleActivateProfile(cand.score.loraPath, cand.score.loraScale)
+                        }
+                        className="btn-primary !px-2.5 !py-1 text-[11px]"
+                      >
+                        {t('voiceTraining.activateBtn')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -703,6 +1316,25 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                 <option value="parakeet">Parakeet TDT v3</option>
                 <option value="qwen3-asr">Qwen3-ASR</option>
                 <option value="crisperwhisper">CrisperWhisper</option>
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('voiceTraining.speakerModelLabel')}
+              </span>
+              <select
+                value={speakerModel}
+                onChange={(e) => setSpeakerModel(e.target.value)}
+                className="form-input text-xs w-full"
+              >
+                <option value="wespeaker-resnet34-lm">
+                  {t('voiceTraining.speakerModelWespeaker')}
+                </option>
+                {!commercialSafeMode && (
+                  <option value="redimnet2-plus-lmft">
+                    {t('voiceTraining.speakerModelRedimnet')}
+                  </option>
+                )}
               </select>
             </label>
           </div>
@@ -1011,7 +1643,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                       <div className="text-[10px] text-[var(--fg-dim)] truncate">
                         {eng.license} · {eng.sampleRate} Hz · ≥{eng.minVramGb} GB
                       </div>
-                      <div className="flex items-center gap-1 mt-1 text-[9px] font-mono">
+                      <div className="flex flex-wrap items-center gap-1 mt-1 text-[9px] font-mono">
                         <span
                           className={`px-1 rounded ${
                             eng.status === 'ready'
@@ -1026,11 +1658,32 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                             GGUF LoRA
                           </span>
                         )}
+                        <span
+                          className={`px-1 rounded ${
+                            eng.supportsPolishNative
+                              ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                              : 'bg-[var(--c-errored)]/10 text-[var(--fg-dim)]'
+                          }`}
+                        >
+                          {eng.supportsPolishNative
+                            ? t('voiceTraining.polishNativeBadge')
+                            : t('voiceTraining.noPolishNativeBadge')}
+                        </span>
                       </div>
                     </button>
                   );
                 })}
               </div>
+              {activeEngine?.notes && (
+                <div className="px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--control-bg)]/40 text-[10px] text-[var(--fg-dim)]">
+                  {activeEngine.notes}
+                </div>
+              )}
+              {envStatus?.sidecarDir && (
+                <div className="text-[10px] font-mono text-[var(--fg-dim)] truncate">
+                  {t('voiceTraining.sidecarDirLabel')}: {envStatus.sidecarDir}
+                </div>
+              )}
             </div>
           )}
 
@@ -1244,6 +1897,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                   {trainStatus.totalSteps ? `/${trainStatus.totalSteps}` : ''}
                   {trainStatus.loss != null ? ` · loss ${trainStatus.loss.toFixed(4)}` : ''}
                   {trainStatus.valLoss != null ? ` · val ${trainStatus.valLoss.toFixed(4)}` : ''}
+                  {etaDisplay ? ` · ${t('voiceTraining.etaLabel', { eta: etaDisplay })}` : ''}
                 </span>
               </div>
               <ProgressBar percent={progressPct} variant="bar" />
@@ -1272,19 +1926,25 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
               <span className="font-semibold text-[var(--fg-heading)]">
                 {t('voiceTraining.qaSweepTitle')}
               </span>
-              <button
-                type="button"
-                disabled={qaBusy || !outputDir.trim()}
-                onClick={handleRunQaSweep}
-                className="btn-secondary inline-flex items-center gap-1.5 text-xs disabled:opacity-50"
-              >
-                {qaBusy ? (
-                  <Loader2 size={12} className="animate-spin" />
-                ) : (
-                  <FlaskConical size={12} />
-                )}
-                <span>{t('voiceTraining.runQaSweepBtn')}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-1.5 text-[11px] text-[var(--fg-dim)]">
+                  <Switch checked={includeBaseline} onChange={setIncludeBaseline} />
+                  <span>{t('voiceTraining.includeBaselineLabel')}</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={qaBusy || !outputDir.trim()}
+                  onClick={handleRunQaSweep}
+                  className="btn-secondary inline-flex items-center gap-1.5 text-xs disabled:opacity-50"
+                >
+                  {qaBusy ? (
+                    <Loader2 size={12} className="animate-spin" />
+                  ) : (
+                    <FlaskConical size={12} />
+                  )}
+                  <span>{t('voiceTraining.runQaSweepBtn')}</span>
+                </button>
+              </div>
             </div>
             {qaResults.length > 0 && (
               <div className="space-y-1.5">
@@ -1298,6 +1958,11 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                         <span className="font-semibold text-[var(--fg-heading)]">
                           #{idx + 1} {cand.score.id}
                         </span>
+                        {!cand.score.loraPath && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--control-bg)] text-[var(--fg-dim)]">
+                            {t('voiceTraining.baselineBadge')}
+                          </span>
+                        )}
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] ${
                             cand.score.passedHardGate
@@ -1329,16 +1994,18 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                           )}
                         </button>
                       )}
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          void handleActivateProfile(cand.score.loraPath, cand.score.loraScale)
-                        }
-                        className="btn-primary !px-2.5 !py-1 text-[11px]"
-                      >
-                        {t('voiceTraining.activateBtn')}
-                      </button>
+                      {cand.score.loraPath && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleActivateProfile(cand.score.loraPath, cand.score.loraScale)
+                          }
+                          className="btn-primary !px-2.5 !py-1 text-[11px]"
+                        >
+                          {t('voiceTraining.activateBtn')}
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
