@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { EngineIcon } from '../common/EngineIcons';
-import { formatDeltaPoints, getScoreTextClass, type RankComparison } from './benchmarkPresentation';
+import { formatDeltaPoints, type RankComparison } from './benchmarkPresentation';
 import {
   getPodiumCardBorderClass,
   getPodiumRankBadgeClass,
@@ -251,12 +251,11 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
 
         <div className="flex items-start gap-2 shrink-0">
           <div className="flex flex-col items-end gap-0.5">
-            <span
-              className={`font-mono font-bold text-[13.5px] leading-tight tabular-nums ${getScoreTextClass(
-                taskScore
-              )}`}
-            >
-              {taskScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
+            <span className="font-mono font-bold text-[19px] leading-none tabular-nums text-[var(--fg-heading)] whitespace-nowrap">
+              {taskScore}{' '}
+              <span className="text-[11px] font-sans font-medium text-[var(--fg-dim)]">
+                {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
+              </span>
             </span>
             {rankComparison && (
               <span

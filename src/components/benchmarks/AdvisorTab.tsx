@@ -453,22 +453,22 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
     filteredOcrRanked.length === 0 || filteredTranslatorRanked.length === 0;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       {/* 1. Use-Case Scenario Selector */}
-      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3.5 flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <section className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
           <div className="flex items-center gap-2">
-            <Target size={15} className="text-[var(--accent)]" />
-            <h2 className="text-[13px] font-bold text-[var(--fg-heading)]">
+            <Target size={14} className="text-[var(--fg-dim)] shrink-0" />
+            <h2 className="text-[13px] font-bold text-[var(--fg-heading)] tracking-tight">
               {t('benchmarks.selectScenario', {
-                defaultValue: '1. Choose task / use case',
+                defaultValue: '1. Choose task',
               })}
             </h2>
           </div>
           <div className="flex items-center flex-wrap gap-3">
             <div
               data-testid="advisor-free-offline-filter"
-              className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-medium text-[var(--fg)]"
+              className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--control-bg)] text-[11px] font-medium text-[var(--fg)]"
             >
               <Switch
                 checked={freeOfflineOnly}
@@ -486,7 +486,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
             {onToggleIncludeSimulated && (
               <div
                 data-testid="advisor-include-simulated-label"
-                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-medium text-[var(--fg)]"
+                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--control-bg)] text-[11px] font-medium text-[var(--fg)]"
               >
                 <Switch
                   checked={includeSimulated}
@@ -513,6 +513,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
           </div>
         </div>
 
+        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3">
         <div className="flex flex-wrap gap-1.5">
           {BENCHMARK_USE_CASES.map((uc) => {
             const isSelected = uc.id === selectedUseCaseId;
@@ -530,8 +531,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 onClick={() => onSelectUseCase(uc.id)}
                 className={`px-2.5 py-1.5 rounded-lg border text-left transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
                   isSelected
-                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--fg-heading)] font-semibold'
-                    : 'bg-[var(--control-bg)]/45 border-[var(--border)] text-[var(--fg)] hover:bg-[var(--panel-hover)] font-medium'
+                    ? 'bg-[var(--accent)]/12 border-[var(--accent)]/60 text-[var(--fg-heading)] font-semibold'
+                    : 'bg-[var(--control-bg)]/50 border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] font-medium'
                 }`}
               >
                 <span
@@ -548,9 +549,22 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
             );
           })}
         </div>
-      </div>
+        </div>
+      </section>
 
-      {/* 2. Hero Recommendation Banner + Current vs Recommended Delta */}
+      {/* 2. Hero Recommendation Banner (2-column, borderless interior surfaces) */}
+      <section className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <div className="flex items-center gap-2">
+            <Zap size={14} className="text-[var(--fg-dim)] shrink-0" />
+            <h2 className="text-[13px] font-bold text-[var(--fg-heading)] tracking-tight">
+              {t('benchmarks.recommendedSectionHeading', {
+                defaultValue: '2. Recommended combo',
+              })}
+            </h2>
+          </div>
+        </div>
+
       {heroPair.heroOcrItem && heroPair.heroTranslatorItem ? (() => {
         const { e2eCombo, heroOcrItem, heroTranslatorItem } = heroPair;
         const heroOcrCost = estimateEngineCost({
@@ -574,83 +588,60 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
           Math.abs(activeDelta.scoreDelta) <= 1.5 &&
           activeDelta.latencyDeltaMs >= -15
         );
+        const hudBudget = computeHudFrameBudget({
+          ocrWarmMs: heroOcrItem.engine.warmP50Ms || heroOcrItem.engine.avgLatencyMs,
+          translatorWarmMs:
+            heroTranslatorItem.engine.warmP50Ms || heroTranslatorItem.engine.avgLatencyMs,
+          coldStartMs: heroOcrItem.engine.coldStartMs,
+        });
+        const ocrBarCls =
+          hudBudget.tier === 'smooth_hud'
+            ? 'bg-emerald-500'
+            : hudBudget.tier === 'readable_hud'
+              ? 'bg-[var(--fg)]'
+              : 'bg-amber-500';
+        const trBarCls =
+          hudBudget.tier === 'smooth_hud'
+            ? 'bg-emerald-300'
+            : hudBudget.tier === 'readable_hud'
+              ? 'bg-[var(--fg-dim)]'
+              : 'bg-amber-300';
+        const tierBadgeCls =
+          hudBudget.tier === 'smooth_hud'
+            ? 'text-emerald-400'
+            : hudBudget.tier === 'slow_hud'
+              ? 'text-amber-300'
+              : 'text-[var(--fg)]';
+        const budgetCap = Math.max(hudBudget.budgetTargetMs, 1);
+        const ocrTrackPct = Math.min(100, (hudBudget.ocrWarmMs / budgetCap) * 100);
+        const trTrackPct = Math.min(
+          Math.max(0, 100 - ocrTrackPct),
+          (hudBudget.translatorWarmMs / budgetCap) * 100
+        );
 
         return (
-        <div className="bg-[var(--panel)] border border-[var(--border-strong)] rounded-xl p-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-3">
+        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* Left column: Scenario title, engine pair, comparison with active */}
+          <div className="lg:col-span-7 flex flex-col justify-between gap-4 min-w-0">
             <div className="flex flex-col gap-1.5 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">
-                  2. {t('benchmarks.recommendedComboBadge', {
-                    defaultValue: 'RECOMMENDED COMBO #1',
-                  })}
-                </span>
-                {e2eCombo && (
-                  <span
-                    data-testid="hero-e2e-badge"
-                    title={
-                      e2eCombo.source === 'measured_e2e'
-                        ? `${t('benchmarks.measuredE2eLabel', { defaultValue: 'Measured E2E' })} (${e2eCombo.measuredE2eScenesCount})`
-                        : t('benchmarks.modeledE2eLabel', { defaultValue: 'Modeled E2E' })
-                    }
-                    className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded border tabular-nums ${
-                      e2eCombo.source === 'measured_e2e'
-                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-                        : 'bg-[var(--control-bg)] text-[var(--fg)] border-[var(--border)]'
-                    }`}
-                  >
-                    Pipeline E2E: {e2eCombo.combinedScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })} • ~{e2eCombo.estimatedWarmLatencyMs} ms
-                    {e2eCombo.source === 'measured_e2e'
-                      ? ` (${t('benchmarks.measuredE2eLabel', { defaultValue: 'Measured E2E' })})`
-                      : ` (${t('benchmarks.estimatedShort', { defaultValue: 'Est.' })})`}
-                    {e2eCombo.ocrCleanerResiliencePct !== null
-                      ? ` • Cleaner ${e2eCombo.ocrCleanerResiliencePct}%`
-                      : ''}
-                  </span>
-                )}
-                <span
-                  data-testid="hero-cost-badge"
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border tabular-nums inline-flex items-center gap-1 ${
-                    combinedHudCostUsd === 0
-                      ? 'bg-emerald-500/12 text-emerald-300 border-emerald-500/35'
-                      : 'bg-amber-500/12 text-amber-300 border-amber-500/35'
-                  }`}
-                >
-                  {combinedHudCostUsd === 0
-                    ? heroOcrCost.tier === 'free_offline' && heroTrCost.tier === 'free_offline'
-                      ? t('benchmarks.costFreeOffline', { defaultValue: '$0 (Offline)' })
-                      : t('benchmarks.costFreeWeb', { defaultValue: '$0 (Free)' })
-                    : t('benchmarks.costPerHourHud', {
-                        cost: formatUsdEstimate(combinedHudCostUsd),
-                        defaultValue: `~${formatUsdEstimate(combinedHudCostUsd)}/h HUD`,
-                      })}
-                  <HelpTip
-                    text={t('benchmarks.costTooltip', {
-                      defaultValue:
-                        'Estimated API cost based on 180 HUD frames/h (~11.7k chars/h) or 1 full movie SRT (~45k chars).',
-                    })}
-                    size={11}
-                  />
-                </span>
-              </div>
-              <h3 className="text-[15px] font-bold text-[var(--fg-heading)] leading-snug pt-0.5">
+              <h3 className="text-[19px] font-bold text-[var(--fg-heading)] leading-snug tracking-tight">
                 {t(selectedUseCase.titleKey, {
                   defaultValue: selectedUseCase.defaultTitle,
                 })}
               </h3>
-              <p className="text-[12px] text-[var(--fg-dim)] leading-relaxed max-w-4xl">
+              <p className="text-[12.5px] text-[var(--fg-dim)] leading-relaxed">
                 {t(selectedUseCase.descriptionKey, {
                   defaultValue: selectedUseCase.defaultDescription,
                 })}
               </p>
-              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[var(--fg-dim)] pt-0.5">
+              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[var(--fg-dim)] pt-1">
                 <span className="font-medium me-0.5">
                   {t('benchmarks.prioritiesLabel', { defaultValue: 'Priorities:' })}
                 </span>
                 {selectedUseCase.keyMetrics.map((m, idx) => (
                   <span
                     key={m}
-                    className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--control-bg)]/80 border border-[var(--border)]/70 text-[var(--fg)]"
+                    className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--control-bg)]/70 text-[var(--fg)]"
                   >
                     {t(`benchmarks.useCases.${selectedUseCase.id}.metrics.${idx}`, {
                       defaultValue: m,
@@ -660,42 +651,278 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-start gap-3 lg:gap-6 bg-[var(--control-bg)]/60 border border-[var(--border)] rounded-xl p-3">
-              <div className="flex flex-wrap items-center gap-3 min-w-0">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0">
-                    <EngineIcon id={heroOcrItem.engine.id} size={20} />
-                  </div>
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-[10px] uppercase font-mono text-[var(--fg-dim)] tabular-nums">
-                      OCR • {heroOcrItem.taskScore}/100
-                    </span>
-                    <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                      {heroOcrItem.engine.name}
-                    </span>
-                  </div>
+            {/* Borderless tonal engine pair strip */}
+            <div className="flex flex-wrap items-center gap-3.5 bg-[var(--control-bg)]/50 rounded-xl px-4 py-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-[var(--panel)] flex items-center justify-center shrink-0">
+                  <EngineIcon id={heroOcrItem.engine.id} size={20} />
                 </div>
-
-                <span className="text-[var(--fg-dim)] font-bold shrink-0">+</span>
-
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0">
-                    <EngineIcon id={heroTranslatorItem.engine.id} size={20} />
-                  </div>
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-[10px] uppercase font-mono text-[var(--fg-dim)] tabular-nums">
-                      {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })} • {heroTranslatorItem.taskScore}/100
-                    </span>
-                    <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                      {heroTranslatorItem.engine.name}
-                    </span>
-                  </div>
+                <div className="flex flex-col min-w-0">
+                  <span className="text-[10.5px] text-[var(--fg-dim)] tabular-nums">
+                    OCR · {heroOcrItem.taskScore}/100
+                  </span>
+                  <span className="text-[13px] font-bold text-[var(--fg-heading)] truncate">
+                    {heroOcrItem.engine.name}
+                  </span>
                 </div>
               </div>
 
-              <div className="hidden lg:block w-px h-8 bg-[var(--border)]/70 shrink-0" aria-hidden="true" />
+              <span className="text-[var(--fg-dim)] font-bold shrink-0">+</span>
 
-              <div className="flex items-center gap-2 flex-wrap lg:ms-auto lg:shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-[var(--panel)] flex items-center justify-center shrink-0">
+                  <EngineIcon id={heroTranslatorItem.engine.id} size={20} />
+                </div>
+                <div className="flex flex-col min-w-0">
+                  <span className="text-[10.5px] text-[var(--fg-dim)] tabular-nums">
+                    {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })} · {heroTranslatorItem.taskScore}/100
+                  </span>
+                  <span className="text-[13px] font-bold text-[var(--fg-heading)] truncate">
+                    {heroTranslatorItem.engine.name}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Active vs Recommended comparison + ghost quick test */}
+            {activeDelta && (
+              <div
+                data-testid="active-vs-recommended-delta"
+                className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] pt-1"
+              >
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                  <span className="text-[var(--fg-dim)] shrink-0">
+                    {t('benchmarks.currentVsRecommended', {
+                      defaultValue: 'Your current setup vs Recommended',
+                    })}
+                    :
+                  </span>
+                  {activeDelta.isAlreadyOptimal ? (
+                    <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
+                      <Check size={13} />
+                      <span>
+                        {t('benchmarks.alreadyOptimal', {
+                          defaultValue: 'You already use the top tested setup for this task',
+                        })}
+                      </span>
+                    </span>
+                  ) : activeDelta.scoreDelta !== null && activeDelta.latencyDeltaMs !== null ? (
+                    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums">
+                      <span className="text-[var(--fg-dim)]">
+                        {t('benchmarks.currentSetupScoreLabel', { defaultValue: 'Current:' })}{' '}
+                        <strong className="font-mono text-[var(--fg)]">
+                          {formatDeltaPoints(activeDelta.activeCombinedScore ?? 0)} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
+                        </strong>
+                      </span>
+                      <span aria-hidden="true" className="opacity-40">·</span>
+                      <span className={activeDelta.scoreDelta > 1.5 ? 'text-emerald-400 font-semibold' : activeDelta.scoreDelta < -1.5 ? 'text-amber-400 font-semibold' : 'text-[var(--fg-dim)]'}>
+                        {activeDelta.scoreDelta > 0
+                          ? t('benchmarks.betterByScore', {
+                              defaultValue: `+${formatDeltaPoints(activeDelta.scoreDelta)} pts higher quality`,
+                              delta: formatDeltaPoints(activeDelta.scoreDelta),
+                            })
+                          : activeDelta.scoreDelta < 0
+                            ? `${formatDeltaPoints(activeDelta.scoreDelta)} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`
+                            : t('benchmarks.equalQuality', { defaultValue: 'Equal quality' })}
+                      </span>
+                      <span aria-hidden="true" className="opacity-40">·</span>
+                      <span className={activeDelta.latencyDeltaMs <= 0 ? 'text-emerald-400 font-semibold' : 'text-[var(--fg)]'}>
+                        {activeDelta.latencyDeltaMs <= 0
+                          ? t('benchmarks.fasterByMs', {
+                              defaultValue: `${Math.abs(activeDelta.latencyDeltaMs)} ms faster`,
+                              ms: Math.abs(activeDelta.latencyDeltaMs),
+                            })
+                          : t('benchmarks.slowerByMs', {
+                              defaultValue: `${activeDelta.latencyDeltaMs} ms slower`,
+                              ms: activeDelta.latencyDeltaMs,
+                            })}
+                      </span>
+                      {Math.abs(activeDelta.scoreDelta) <= 1.5 && (
+                        <span className="text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-[var(--control-bg)] text-[var(--fg)]">
+                          {t('benchmarks.deltaNearTieVerdict', {
+                            defaultValue: '≈ Virtually tied — keeping current is fine',
+                          })}
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-[var(--fg-dim)]">
+                      {t('benchmarks.untestedOnPc', {
+                        defaultValue: 'Active setup not yet tested on this PC',
+                      })}{' '}
+                      (<span className="font-medium text-[var(--fg)]">{activeOcrDisplayName} + {activeTranslatorDisplayName}</span>)
+                    </span>
+                  )}
+                </div>
+
+                {onQuickTestActivePair && (
+                  <button
+                    type="button"
+                    data-testid="quick-test-active-pair-btn"
+                    disabled={isQuickTestingActivePair || Boolean(testingEngineId) || isBatchRunning}
+                    onClick={onQuickTestActivePair}
+                    className="px-2 py-1 rounded-md bg-transparent hover:bg-[var(--control-bg)] disabled:opacity-50 text-[var(--fg-dim)] hover:text-[var(--fg-heading)] font-medium text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Zap size={12} />
+                    <span>
+                      {isQuickTestingActivePair
+                        ? t('benchmarks.quickTestActivePairRunning', {
+                            defaultValue: 'Testing active pair...',
+                          })
+                        : t('benchmarks.quickTestActivePairBtn', {
+                            defaultValue: 'Quick test active pair (~15s)',
+                          })}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Right column: Score, HUD frame budget, primary CTA */}
+          <div className="lg:col-span-5 bg-[var(--control-bg)]/45 rounded-xl p-4 flex flex-col justify-between gap-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              {e2eCombo ? (
+                <div className="flex flex-col gap-0.5">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-[24px] font-bold leading-none font-mono tabular-nums text-[var(--fg-heading)]">
+                      {e2eCombo.combinedScore}
+                    </span>
+                    <span className="text-[12px] text-[var(--fg-dim)] font-medium">
+                      {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
+                    </span>
+                  </div>
+                  <span
+                    data-testid="hero-e2e-badge"
+                    title={
+                      e2eCombo.source === 'measured_e2e'
+                        ? `${t('benchmarks.measuredE2eLabel', { defaultValue: 'Measured E2E' })} (${e2eCombo.measuredE2eScenesCount})`
+                        : t('benchmarks.modeledE2eLabel', { defaultValue: 'Modeled E2E' })
+                    }
+                    className="text-[10.5px] text-[var(--fg-dim)] tabular-nums"
+                  >
+                    Pipeline E2E: ~{e2eCombo.estimatedWarmLatencyMs} ms
+                    {e2eCombo.source === 'measured_e2e'
+                      ? ` (${t('benchmarks.measuredE2eLabel', { defaultValue: 'Measured E2E' })})`
+                      : ` (${t('benchmarks.estimatedShort', { defaultValue: 'Est.' })})`}
+                    {e2eCombo.ocrCleanerResiliencePct !== null
+                      ? ` · Cleaner ${e2eCombo.ocrCleanerResiliencePct}%`
+                      : ''}
+                  </span>
+                </div>
+              ) : (
+                <div />
+              )}
+
+              <span
+                data-testid="hero-cost-badge"
+                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums inline-flex items-center gap-1 ${
+                  combinedHudCostUsd === 0
+                    ? 'bg-emerald-500/12 text-emerald-400'
+                    : 'bg-amber-500/12 text-amber-300'
+                }`}
+              >
+                {combinedHudCostUsd === 0
+                  ? heroOcrCost.tier === 'free_offline' && heroTrCost.tier === 'free_offline'
+                    ? t('benchmarks.costFreeOffline', { defaultValue: '$0 (Offline)' })
+                    : t('benchmarks.costFreeWeb', { defaultValue: '$0 (Free)' })
+                  : t('benchmarks.costPerHourHud', {
+                      cost: formatUsdEstimate(combinedHudCostUsd),
+                      defaultValue: `~${formatUsdEstimate(combinedHudCostUsd)}/h HUD`,
+                    })}
+                <HelpTip
+                  text={t('benchmarks.costTooltip', {
+                    defaultValue:
+                      'Estimated API cost based on 180 HUD frames/h (~11.7k chars/h) or 1 full movie SRT (~45k chars).',
+                  })}
+                  size={11}
+                />
+              </span>
+            </div>
+
+            {/* Clean HUD frame budget gauge */}
+            <div data-testid="hero-hud-budget-bar" className="flex flex-col gap-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                <span className="text-[var(--fg-dim)]">
+                  {t('benchmarks.hudFrameBudgetLabel', {
+                    defaultValue: 'Live HUD frame budget (Warm P50):',
+                  })}
+                </span>
+                <span className={`font-mono font-semibold tabular-nums ${tierBadgeCls}`}>
+                  {hudBudget.totalWarmMs} / {budgetCap} ms
+                </span>
+              </div>
+              <div
+                className="relative w-full h-2 rounded-full bg-[var(--panel)] overflow-hidden flex"
+                title={t(`benchmarks.hudTier.${hudBudget.tier}`, {
+                  defaultValue: hudBudget.tierLabel,
+                })}
+              >
+                <div
+                  className={`h-full ${ocrBarCls} transition-all`}
+                  style={{ width: `${ocrTrackPct}%` }}
+                  title={`OCR: ${hudBudget.ocrWarmMs} ms (${hudBudget.ocrSharePct}%)`}
+                />
+                <div
+                  className={`h-full ${trBarCls} transition-all`}
+                  style={{ width: `${trTrackPct}%` }}
+                  title={`${t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}: ${hudBudget.translatorWarmMs} ms (${hudBudget.translatorSharePct}%)`}
+                />
+                <div
+                  className="absolute top-0 bottom-0 w-px bg-[var(--fg-dim)]/45 pointer-events-none"
+                  style={{ insetInlineStart: '50%' }}
+                  title="500 ms"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[var(--fg-dim)] tabular-nums">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className={`w-1.5 h-1.5 rounded-full ${ocrBarCls}`} aria-hidden="true" />
+                  OCR: <strong className="font-mono text-[var(--fg)]">{hudBudget.ocrWarmMs} ms ({hudBudget.ocrSharePct}%)</strong>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className={`w-1.5 h-1.5 rounded-full ${trBarCls}`} aria-hidden="true" />
+                  {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}:{' '}
+                  <strong className="font-mono text-[var(--fg)]">{hudBudget.translatorWarmMs} ms ({hudBudget.translatorSharePct}%)</strong>
+                </span>
+                {hudBudget.coldStartMs !== null && (
+                  <span
+                    title={t('benchmarks.coldStartTooltip', {
+                      defaultValue: 'One-time model load time on first run after app start',
+                    })}
+                  >
+                    Cold: {(hudBudget.coldStartMs / 1000).toFixed(1)}s
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Action buttons */}
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                data-testid="apply-recommended-combo-btn"
+                onClick={() =>
+                  onApplyCombo(
+                    heroOcrItem.engine.id,
+                    heroTranslatorItem.engine.id
+                  )
+                }
+                className={`w-full px-4 py-2.5 rounded-lg font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  isNearTieWithActive
+                    ? 'bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)]'
+                    : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,white)] shadow-xs'
+                }`}
+              >
+                <Zap size={14} />
+                <span>
+                  {t('benchmarks.applyComboBtn', {
+                    defaultValue: 'Activate this combo',
+                  })}
+                </span>
+              </button>
+
+              <div className="flex items-center gap-2">
                 {onRunTrueE2ePipelineFromAdvisor && (
                   <button
                     type="button"
@@ -707,9 +934,9 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                         heroTranslatorItem.engine.id
                       )
                     }
-                    className="px-2.5 py-2 rounded-lg bg-transparent hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] font-semibold text-[11.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-transparent hover:bg-[var(--panel)] disabled:opacity-50 text-[var(--fg-dim)] hover:text-[var(--fg-heading)] font-medium text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <FlaskConical size={13} className="text-sky-400" />
+                    <FlaskConical size={13} />
                     <span>
                       {t('benchmarks.testE2ePairBtn', {
                         defaultValue: 'Test E2E Pair',
@@ -730,7 +957,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       })
                     )
                   }
-                  className="px-2.5 py-2 rounded-lg bg-transparent hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] font-semibold text-[11.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-transparent hover:bg-[var(--panel)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] font-medium text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   title={t('benchmarks.saveAsProfileTooltip', {
                     defaultValue: 'Save this OCR + Translator pair as a Game Profile',
                   })}
@@ -746,7 +973,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     </>
                   ) : (
                     <>
-                      <BookmarkPlus size={13} className="text-[var(--accent)]" />
+                      <BookmarkPlus size={13} />
                       <span>
                         {t('benchmarks.saveAsProfileBtn', {
                           defaultValue: 'Save as Profile',
@@ -755,237 +982,9 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     </>
                   )}
                 </button>
-
-                <button
-                  type="button"
-                  data-testid="apply-recommended-combo-btn"
-                  onClick={() =>
-                    onApplyCombo(
-                      heroOcrItem.engine.id,
-                      heroTranslatorItem.engine.id
-                    )
-                  }
-                  className={`px-3.5 py-2 rounded-lg font-bold text-[12px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
-                    isNearTieWithActive
-                      ? 'bg-[var(--accent)]/12 hover:bg-[var(--accent)] hover:text-[var(--accent-fg,white)] border border-[var(--accent)]/40 text-[var(--accent)]'
-                      : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,white)]'
-                  }`}
-                >
-                  <Zap size={14} />
-                  <span>
-                    {t('benchmarks.applyComboBtn', {
-                      defaultValue: 'Activate this combo',
-                    })}
-                  </span>
-                </button>
               </div>
             </div>
           </div>
-
-          {/* Live HUD E2E Frame Budget Gauge (scaled against budgetTargetMs = 1000ms) */}
-          {(() => {
-            const hudBudget = computeHudFrameBudget({
-              ocrWarmMs: heroOcrItem.engine.warmP50Ms || heroOcrItem.engine.avgLatencyMs,
-              translatorWarmMs:
-                heroTranslatorItem.engine.warmP50Ms || heroTranslatorItem.engine.avgLatencyMs,
-              coldStartMs: heroOcrItem.engine.coldStartMs,
-            });
-            const tierBadgeCls =
-              hudBudget.tier === 'smooth_hud'
-                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                : hudBudget.tier === 'readable_hud'
-                  ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
-                  : 'bg-amber-500/15 text-amber-300 border-amber-500/35';
-            const ocrBarCls =
-              hudBudget.tier === 'smooth_hud'
-                ? 'bg-emerald-500'
-                : hudBudget.tier === 'readable_hud'
-                  ? 'bg-sky-500'
-                  : 'bg-amber-500';
-            const trBarCls =
-              hudBudget.tier === 'smooth_hud'
-                ? 'bg-emerald-300'
-                : hudBudget.tier === 'readable_hud'
-                  ? 'bg-indigo-400'
-                  : 'bg-rose-400';
-            const budgetCap = Math.max(hudBudget.budgetTargetMs, 1);
-            const ocrTrackPct = Math.min(100, (hudBudget.ocrWarmMs / budgetCap) * 100);
-            const trTrackPct = Math.min(
-              Math.max(0, 100 - ocrTrackPct),
-              (hudBudget.translatorWarmMs / budgetCap) * 100
-            );
-            return (
-              <div
-                data-testid="hero-hud-budget-bar"
-                className="pt-2.5 border-t border-[var(--border)]/70 flex flex-col gap-1.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-[var(--fg-heading)]">
-                      {t('benchmarks.hudFrameBudgetLabel', {
-                        defaultValue: 'Live HUD frame budget (Warm P50):',
-                      })}
-                    </span>
-                    <span className={`px-2 py-0.5 rounded font-mono font-bold border tabular-nums ${tierBadgeCls}`}>
-                      {hudBudget.totalWarmMs} / {budgetCap} ms •{' '}
-                      {t(`benchmarks.hudTier.${hudBudget.tier}`, {
-                        defaultValue: hudBudget.tierLabel,
-                      })}
-                    </span>
-                    <span className="text-[10px] font-mono text-[var(--fg-dim)]">
-                      {e2eCombo?.source === 'measured_e2e'
-                        ? t('benchmarks.measuredE2eLabel', { defaultValue: 'Measured E2E' })
-                        : t('benchmarks.estimatedSumLabel', { defaultValue: 'Sum estimate' })}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 font-mono text-[10.5px] text-[var(--fg-dim)] tabular-nums">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className={`w-2 h-2 rounded-full ${ocrBarCls}`} aria-hidden="true" />
-                      OCR: <strong className="text-[var(--fg-heading)]">{hudBudget.ocrWarmMs} ms ({hudBudget.ocrSharePct}%)</strong>
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className={`w-2 h-2 rounded-full ${trBarCls}`} aria-hidden="true" />
-                      {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}:{' '}
-                      <strong className="text-[var(--fg-heading)]">{hudBudget.translatorWarmMs} ms ({hudBudget.translatorSharePct}%)</strong>
-                    </span>
-                    {hudBudget.coldStartMs !== null && (
-                      <span
-                        className="text-[var(--fg-dim)]"
-                        title={t('benchmarks.coldStartTooltip', {
-                          defaultValue: 'One-time model load time on first run after app start',
-                        })}
-                      >
-                        Cold Start: {(hudBudget.coldStartMs / 1000).toFixed(1)}s
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div
-                  className="relative w-full h-2 rounded-full bg-[var(--control-bg)] overflow-hidden flex border border-[var(--border)]/60"
-                  title={`${hudBudget.totalWarmMs} / ${budgetCap} ms`}
-                >
-                  <div
-                    className={`h-full ${ocrBarCls} transition-all`}
-                    style={{ width: `${ocrTrackPct}%` }}
-                    title={`OCR: ${hudBudget.ocrWarmMs} ms (${hudBudget.ocrSharePct}%)`}
-                  />
-                  <div
-                    className={`h-full ${trBarCls} transition-all`}
-                    style={{ width: `${trTrackPct}%` }}
-                    title={`${t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}: ${hudBudget.translatorWarmMs} ms (${hudBudget.translatorSharePct}%)`}
-                  />
-                  <div
-                    className="absolute top-0 bottom-0 w-px bg-[var(--fg-dim)]/45 pointer-events-none"
-                    style={{ insetInlineStart: '50%' }}
-                    title="500 ms"
-                    aria-hidden="true"
-                  />
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Current vs Recommended Delta Comparison Strip + 1-Click Quick Active-Pair Smoke Test */}
-          {activeDelta && (
-            <div
-              data-testid="active-vs-recommended-delta"
-              className="pt-2.5 border-t border-[var(--border)]/70 flex flex-wrap items-center gap-x-3 gap-y-2 text-[11.5px]"
-            >
-              <span className="text-[var(--fg-dim)] font-medium shrink-0">
-                {t('benchmarks.currentVsRecommended', {
-                  defaultValue: 'Your current setup vs Recommended',
-                })}
-                :
-              </span>
-
-              <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0 justify-between">
-                {activeDelta.isAlreadyOptimal ? (
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-400">
-                    <Check size={14} />
-                    <span>
-                      {t('benchmarks.alreadyOptimal', {
-                        defaultValue: 'You already use the top tested setup for this task',
-                      })}
-                    </span>
-                  </span>
-                ) : activeDelta.scoreDelta !== null && activeDelta.latencyDeltaMs !== null ? (
-                  <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums text-[11.5px]">
-                    <span className="text-[var(--fg-dim)] font-sans">
-                      {t('benchmarks.currentSetupScoreLabel', { defaultValue: 'Current:' })}{' '}
-                      <strong className="text-[var(--fg)] font-mono">
-                        {formatDeltaPoints(activeDelta.activeCombinedScore ?? 0)} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
-                      </strong>
-                    </span>
-                    <span aria-hidden="true" className="opacity-40">·</span>
-                    <span className="text-[var(--fg-dim)] font-sans">
-                      {t('benchmarks.recommendedDeltaLabel', { defaultValue: 'Recommended:' })}
-                    </span>
-                    <span className={activeDelta.scoreDelta > 1.5 ? 'text-emerald-400 font-bold' : activeDelta.scoreDelta < -1.5 ? 'text-amber-400 font-bold' : 'text-[var(--fg-dim)]'}>
-                      {activeDelta.scoreDelta > 0
-                        ? t('benchmarks.betterByScore', {
-                            defaultValue: `+${formatDeltaPoints(activeDelta.scoreDelta)} pts higher quality`,
-                            delta: formatDeltaPoints(activeDelta.scoreDelta),
-                          })
-                        : activeDelta.scoreDelta < 0
-                          ? `${formatDeltaPoints(activeDelta.scoreDelta)} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`
-                          : t('benchmarks.equalQuality', { defaultValue: 'Equal quality' })}
-                    </span>
-                    <span aria-hidden="true" className="opacity-40">·</span>
-                    <span
-                      className={
-                        activeDelta.latencyDeltaMs <= 0 ? 'text-sky-400 font-bold' : 'text-[var(--fg)] font-semibold'
-                      }
-                    >
-                      {activeDelta.latencyDeltaMs <= 0
-                        ? t('benchmarks.fasterByMs', {
-                            defaultValue: `${Math.abs(activeDelta.latencyDeltaMs)} ms faster`,
-                            ms: Math.abs(activeDelta.latencyDeltaMs),
-                          })
-                        : t('benchmarks.slowerByMs', {
-                            defaultValue: `${activeDelta.latencyDeltaMs} ms slower`,
-                            ms: activeDelta.latencyDeltaMs,
-                          })}
-                    </span>
-                    {Math.abs(activeDelta.scoreDelta) <= 1.5 && (
-                      <span className="font-sans text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
-                        {t('benchmarks.deltaNearTieVerdict', {
-                          defaultValue: '≈ Virtually tied — keeping current is fine',
-                        })}
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <span className="text-[var(--fg-dim)]">
-                    {t('benchmarks.untestedOnPc', {
-                      defaultValue: 'Active setup not yet tested on this PC',
-                    })}{' '}
-                    (<span className="font-medium text-[var(--fg)]">{activeOcrDisplayName} + {activeTranslatorDisplayName}</span>)
-                  </span>
-                )}
-
-                {onQuickTestActivePair && (
-                  <button
-                    type="button"
-                    data-testid="quick-test-active-pair-btn"
-                    disabled={isQuickTestingActivePair || Boolean(testingEngineId) || isBatchRunning}
-                    onClick={onQuickTestActivePair}
-                    className="px-2.5 py-1 rounded-lg bg-[var(--accent)]/15 hover:bg-[var(--accent)] hover:text-white disabled:opacity-50 border border-[var(--accent)]/40 text-[var(--accent)] font-bold text-[11px] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Zap size={12} />
-                    <span>
-                      {isQuickTestingActivePair
-                        ? t('benchmarks.quickTestActivePairRunning', {
-                            defaultValue: 'Testing active pair...',
-                          })
-                        : t('benchmarks.quickTestActivePairBtn', {
-                            defaultValue: 'Quick test active pair (~15s)',
-                          })}
-                    </span>
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
         </div>
         );
       })() : (
@@ -1024,14 +1023,19 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
           </button>
         </div>
       )}
+      </section>
 
       {/* 3. Two-Column Simplified Podium (TOP 3 highlighted + Expandable Details) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 pt-1">
-        <h2 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-          {t('benchmarks.compareEnginesHeading', {
-            defaultValue: '3. Compare individual engines',
-          })}
-        </h2>
+      <section className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+        <div className="flex items-center gap-2">
+          <Eye size={14} className="text-[var(--fg-dim)] shrink-0" />
+          <h2 className="text-[13px] font-bold text-[var(--fg-heading)] tracking-tight">
+            {t('benchmarks.compareEnginesHeading', {
+              defaultValue: '3. Compare individual engines',
+            })}
+          </h2>
+        </div>
         {globalFreshness?.mostlyStale && (
           <span
             data-testid="global-freshness-banner"
@@ -1297,7 +1301,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       {engine.similarToOcrId && (
                         <span
                           data-testid={`advisor-ocr-similarity-${engine.id}`}
-                          className="font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40"
+                          className="font-medium px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)]"
                         >
                           Similar OCR: {engine.similarToOcrId} ({engine.ocrSimilarityPct}%)
                         </span>
@@ -1349,7 +1353,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   ]}
                   extraDetailBanner={
                     (engine.pixelAuditScenesCount ?? 0) > 0 && engine.avgPixelPsnrDb !== null ? (
-                      <div className="text-[10px] font-mono text-sky-300 bg-sky-500/10 border border-sky-500/25 rounded-lg px-2 py-1 tabular-nums">
+                      <div className="text-[10px] font-mono text-[var(--fg)] bg-[var(--control-bg)]/70 border border-[var(--border)] rounded-lg px-2 py-1 tabular-nums">
                         {t('benchmarks.advisor.pixelInpaintingSummary', {
                           count: engine.pixelAuditScenesCount,
                           psnr: engine.avgPixelPsnrDb,
@@ -1675,6 +1679,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
           )}
         </div>
       </div>
+      </section>
 
       <AdvisorHybridAndDictionaryCards
         showHybridShowcase={HYBRID_SHOWCASE_CASES.includes(selectedUseCaseId)}

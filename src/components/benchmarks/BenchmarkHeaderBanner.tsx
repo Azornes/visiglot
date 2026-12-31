@@ -246,11 +246,11 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
             onClick={() => onSelectSubTab('advisor')}
             className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
               activeSubTab === 'advisor'
-                ? 'bg-[var(--accent)] text-white shadow-xs'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+                ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] border border-transparent'
             }`}
           >
-            <Award size={14} />
+            <Award size={14} className={activeSubTab === 'advisor' ? 'text-[var(--accent)]' : ''} />
             <span>
               {t('benchmarks.tabAdvisor', {
                 defaultValue: 'Advisor & Task Podium',
@@ -266,11 +266,11 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
             onClick={() => onSelectSubTab('charts')}
             className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
               activeSubTab === 'charts'
-                ? 'bg-[var(--accent)] text-white shadow-xs'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+                ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] border border-transparent'
             }`}
           >
-            <Radar size={14} />
+            <Radar size={14} className={activeSubTab === 'charts' ? 'text-[var(--accent)]' : ''} />
             <span>
               {t('benchmarks.tabCharts', {
                 defaultValue: 'Charts & Task Matrix',
@@ -286,11 +286,11 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
             onClick={() => onSelectSubTab('inspector')}
             className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
               activeSubTab === 'inspector'
-                ? 'bg-[var(--accent)] text-white shadow-xs'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+                ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] border border-transparent'
             }`}
           >
-            <Eye size={14} />
+            <Eye size={14} className={activeSubTab === 'inspector' ? 'text-[var(--accent)]' : ''} />
             <span>
               {t('benchmarks.tabInspector', {
                 defaultValue: 'Overlay & Ghosting Inspector',
@@ -306,11 +306,11 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
             onClick={() => onSelectSubTab('runner')}
             className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
               activeSubTab === 'runner'
-                ? 'bg-[var(--accent)] text-white shadow-xs'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+                ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] border border-transparent'
             }`}
           >
-            <Play size={14} />
+            <Play size={14} className={activeSubTab === 'runner' ? 'text-[var(--accent)]' : ''} />
             <span>
               {t('benchmarks.tabRunner', {
                 defaultValue: 'Live Runner & Corpus',
@@ -326,11 +326,11 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
             onClick={() => onSelectSubTab('voices')}
             className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
               activeSubTab === 'voices'
-                ? 'bg-[var(--accent)] text-white shadow-xs'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+                ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] border border-transparent'
             }`}
           >
-            <Mic size={14} />
+            <Mic size={14} className={activeSubTab === 'voices' ? 'text-[var(--accent)]' : ''} />
             <span>
               {t('benchmarks.tabVoices', {
                 defaultValue: 'Voices & LoRA',
