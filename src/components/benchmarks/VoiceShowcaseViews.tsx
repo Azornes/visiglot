@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Play, Square } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Play, Square } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import {
   buildShowcaseMatrix,
@@ -8,7 +8,6 @@ import {
   formatSampleRateKhz,
   formatShortTimestamp,
   formatTrainDuration,
-  getAvailableShowcaseSentences,
   resolveShowcaseLanguage,
   resolveShowcaseStage,
   resolveShowcaseVoiceLabel,
@@ -31,6 +30,7 @@ export interface VoiceShowcaseViewsProps {
   showcaseGroupBy: ShowcaseGroupBy;
   sortBy: ShowcaseSortKey;
   sortDir: ShowcaseSortDir;
+  onSortChange?: (key: ShowcaseSortKey) => void;
   playingId: string | null;
   getModelLabel: (modelKey: string) => string;
   getModelMeta: (modelKey: string) => ShowcaseModelMeta | undefined;
@@ -63,6 +63,7 @@ export const VoiceShowcaseViews: React.FC<VoiceShowcaseViewsProps> = React.memo(
     showcaseGroupBy,
     sortBy,
     sortDir,
+    onSortChange,
     playingId,
     getModelLabel,
     getModelMeta,
@@ -77,7 +78,6 @@ export const VoiceShowcaseViews: React.FC<VoiceShowcaseViewsProps> = React.memo(
   }) => {
     const { t } = useTranslation();
     const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
-    const [matrixSentence, setMatrixSentence] = useState<string | null>(null);
 
     const toggleGroup = (key: string) => {
       setCollapsedGroups((prev) => {
@@ -88,82 +88,65 @@ export const VoiceShowcaseViews: React.FC<VoiceShowcaseViewsProps> = React.memo(
       });
     };
 
-    const sentenceOptions = useMemo(
-      () => getAvailableShowcaseSentences(filteredSamples),
-      [filteredSamples]
-    );
-
-    const effectiveMatrixSentence =
-      matrixSentence && sentenceOptions.some((s) => s.key === matrixSentence)
-        ? matrixSentence
-        : null;
-
     const matrixData = useMemo(
       () =>
         buildShowcaseMatrix(filteredSamples, sortBy, sortDir, {
           getModelLabel,
           getModelMeta,
-          sentenceFilter: effectiveMatrixSentence,
         }),
-      [filteredSamples, sortBy, sortDir, getModelLabel, getModelMeta, effectiveMatrixSentence]
+      [filteredSamples, sortBy, sortDir, getModelLabel, getModelMeta]
     );
+
+    const renderSortArrow = (key: ShowcaseSortKey) => {
+      if (sortBy !== key) return null;
+      return sortDir === 'asc' ? (
+        <ArrowUp size={10} className="text-[var(--accent)] shrink-0" />
+      ) : (
+        <ArrowDown size={10} className="text-[var(--accent)] shrink-0" />
+      );
+    };
+
+    const sortableThClass = (key: ShowcaseSortKey, align: 'start' | 'end' = 'start') =>
+      `py-1.5 px-2 font-semibold whitespace-nowrap ${
+        onSortChange ? 'cursor-pointer select-none hover:text-[var(--fg)] transition-colors' : ''
+      } ${sortBy === key ? 'text-[var(--accent)]' : ''} ${
+        align === 'end' ? 'text-end' : 'text-start'
+      }`;
 
     if (layout === 'matrix') {
       return (
-        <div data-testid="voice-arena-showcase-matrix" className="space-y-2">
-          {sentenceOptions.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="text-[10px] text-[var(--fg-dim)] me-1">
-                {t('benchmarks.voiceArena.showcaseGroupSentence')}:
-              </span>
-              <button
-                type="button"
-                onClick={() => setMatrixSentence(null)}
-                className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer ${
-                  effectiveMatrixSentence === null
-                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                    : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                }`}
-              >
-                {t('benchmarks.voiceArena.showcaseStageAll')}
-              </button>
-              {sentenceOptions.map((opt) => {
-                const active = effectiveMatrixSentence === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => setMatrixSentence(active ? null : opt.key)}
-                    className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer ${
-                      active
-                        ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                        : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] hover:border-[var(--accent)]/60'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]/35">
-            <table className="w-full border-collapse text-[10.5px]">
-              <thead>
-                <tr className="bg-[var(--control-bg)]/80 border-b border-[var(--border)] text-[9.5px] uppercase tracking-wide text-[var(--fg-dim)]">
-                  <th className="text-start py-1.5 px-2.5 font-semibold whitespace-nowrap">
+        <div
+          data-testid="voice-arena-showcase-matrix"
+          className="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]/35"
+        >
+          <table className="w-full border-collapse text-[10.5px]">
+            <thead>
+              <tr className="bg-[var(--control-bg)]/80 border-b border-[var(--border)] text-[9.5px] uppercase tracking-wide text-[var(--fg-dim)]">
+                <th
+                  onClick={() => onSortChange?.('name')}
+                  className={`${sortableThClass('name')} px-2.5`}
+                >
+                  <span className="inline-flex items-center gap-1">
                     {t('benchmarks.voiceArena.showcaseColModel')}
+                    {renderSortArrow('name')}
+                  </span>
+                </th>
+                {matrixData.stages.map((st) => (
+                  <th key={st} className="text-start py-1.5 px-2 font-semibold whitespace-nowrap">
+                    {stageLabel(st)}
                   </th>
-                  {matrixData.stages.map((st) => (
-                    <th key={st} className="text-start py-1.5 px-2 font-semibold whitespace-nowrap">
-                      {stageLabel(st)}
-                    </th>
-                  ))}
-                  <th className="text-end py-1.5 px-2.5 font-semibold whitespace-nowrap">
+                ))}
+                <th
+                  onClick={() => onSortChange?.('delta')}
+                  className={`${sortableThClass('delta', 'end')} px-2.5`}
+                >
+                  <span className="inline-flex items-center justify-end gap-1">
+                    {renderSortArrow('delta')}
                     {t('benchmarks.voiceArena.showcaseColDelta')}
-                  </th>
-                </tr>
-              </thead>
+                  </span>
+                </th>
+              </tr>
+            </thead>
               <tbody className="divide-y divide-[var(--border)]/50">
                 {matrixData.rows.map((row) => (
                   <tr
@@ -220,7 +203,7 @@ export const VoiceShowcaseViews: React.FC<VoiceShowcaseViewsProps> = React.memo(
                                       )}
                                       <span className="truncate">{sample.label}</span>
                                     </span>
-                                    {!effectiveMatrixSentence && langCode !== 'OTHER' && (
+                                    {langCode !== 'OTHER' && (
                                       <span className="font-mono text-[8.5px] opacity-70 shrink-0">
                                         {langCode}
                                       </span>
@@ -272,7 +255,6 @@ export const VoiceShowcaseViews: React.FC<VoiceShowcaseViewsProps> = React.memo(
                 ))}
               </tbody>
             </table>
-          </div>
         </div>
       );
     }
@@ -428,8 +410,14 @@ export const VoiceShowcaseViews: React.FC<VoiceShowcaseViewsProps> = React.memo(
           <thead>
             <tr className="bg-[var(--control-bg)]/85 border-b border-[var(--border)] text-[9.5px] uppercase tracking-wide text-[var(--fg-dim)]">
               <th className="w-8 py-1.5 px-2 text-center font-semibold">#</th>
-              <th className="text-start py-1.5 px-2 font-semibold whitespace-nowrap">
-                {t('benchmarks.voiceArena.showcaseColSample')}
+              <th
+                onClick={() => onSortChange?.('name')}
+                className={sortableThClass('name')}
+              >
+                <span className="inline-flex items-center gap-1">
+                  {t('benchmarks.voiceArena.showcaseColSample')}
+                  {renderSortArrow('name')}
+                </span>
               </th>
               <th className="text-start py-1.5 px-2 font-semibold whitespace-nowrap">
                 {showcaseGroupBy === 'model'
@@ -446,18 +434,54 @@ export const VoiceShowcaseViews: React.FC<VoiceShowcaseViewsProps> = React.memo(
                   {t('benchmarks.voiceArena.showcaseColSentence')}
                 </th>
               )}
-              <th className="text-end py-1.5 px-2 font-semibold whitespace-nowrap">
-                {t('benchmarks.voiceArena.showcaseColDuration')}
+              <th
+                onClick={() => onSortChange?.('duration')}
+                className={sortableThClass('duration', 'end')}
+              >
+                <span className="inline-flex items-center justify-end gap-1">
+                  {renderSortArrow('duration')}
+                  {t('benchmarks.voiceArena.showcaseColDuration')}
+                </span>
               </th>
-              <th className="text-start py-1.5 px-2 font-semibold whitespace-nowrap">
-                {t('benchmarks.voiceArena.showcaseColDataset')}
+              <th
+                onClick={() => onSortChange?.('dataset')}
+                className={sortableThClass('dataset')}
+              >
+                <span className="inline-flex items-center gap-1">
+                  {t('benchmarks.voiceArena.showcaseColDataset')}
+                  {renderSortArrow('dataset')}
+                </span>
               </th>
               <th className="text-start py-1.5 px-2 font-semibold whitespace-nowrap">
                 {t('benchmarks.voiceArena.showcaseColParams')}
               </th>
-              <th className="text-end py-1.5 px-2 font-semibold whitespace-nowrap">WER</th>
-              <th className="text-end py-1.5 px-2 font-semibold whitespace-nowrap">CER</th>
-              <th className="text-end py-1.5 px-2.5 font-semibold whitespace-nowrap">SIM</th>
+              <th
+                onClick={() => onSortChange?.('wer')}
+                className={sortableThClass('wer', 'end')}
+              >
+                <span className="inline-flex items-center justify-end gap-1">
+                  {renderSortArrow('wer')}
+                  WER
+                </span>
+              </th>
+              <th
+                onClick={() => onSortChange?.('cer')}
+                className={sortableThClass('cer', 'end')}
+              >
+                <span className="inline-flex items-center justify-end gap-1">
+                  {renderSortArrow('cer')}
+                  CER
+                </span>
+              </th>
+              <th
+                onClick={() => onSortChange?.('spk')}
+                className={`${sortableThClass('spk', 'end')} px-2.5`}
+              >
+                <span className="inline-flex items-center justify-end gap-1">
+                  {renderSortArrow('spk')}
+                  SIM
+                </span>
+              </th>
             </tr>
           </thead>
           <tbody>

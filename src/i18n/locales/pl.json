@@ -3893,7 +3893,14 @@
       "showcaseColDuration": "Czas",
       "showcaseColDataset": "Dane / kroki",
       "showcaseColParams": "Parametry",
-      "showcaseColDelta": "Δ WER"
+      "showcaseColDelta": "Δ WER",
+      "sortDefaultShort": "Domyślnie",
+      "sortSizeShort": "Rozmiar",
+      "sortDateShort": "Data",
+      "sortMoreBtn": "Więcej",
+      "sortResetBtn": "Resetuj",
+      "sortDelta": "Δ WER (zysk LoRA)",
+      "sortRtfShort": "RTF"
     }
   },
   "common": {

@@ -3893,7 +3893,14 @@
       "showcaseColDuration": "Dauer",
       "showcaseColDataset": "Daten / Schr.",
       "showcaseColParams": "Parameter",
-      "showcaseColDelta": "Δ WER"
+      "showcaseColDelta": "Δ WER",
+      "sortDefaultShort": "Standard",
+      "sortSizeShort": "Größe",
+      "sortDateShort": "Datum",
+      "sortMoreBtn": "Mehr",
+      "sortResetBtn": "Zurücksetzen",
+      "sortDelta": "Δ WER (LoRA-Gewinn)",
+      "sortRtfShort": "RTF"
     }
   },
   "common": {

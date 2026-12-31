@@ -3893,7 +3893,14 @@
       "showcaseColDuration": "Dur.",
       "showcaseColDataset": "Data / steps",
       "showcaseColParams": "Params",
-      "showcaseColDelta": "WER Δ"
+      "showcaseColDelta": "WER Δ",
+      "sortDefaultShort": "Default",
+      "sortSizeShort": "Size",
+      "sortDateShort": "Date",
+      "sortMoreBtn": "More",
+      "sortResetBtn": "Reset",
+      "sortDelta": "WER Δ (LoRA gain)",
+      "sortRtfShort": "RTF"
     }
   },
   "common": {

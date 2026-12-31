@@ -338,4 +338,47 @@ test('builds Model x Stage matrix with WER delta and sentence filter', () => {
   assert.equal(matrix.rows[0].modelLabel, 'CosyVoice 3');
   assert.equal(matrix.rows[0].werDeltaPp, -88.9);
   assert.equal(matrix.rows[0].cells.full.length, 1);
+
+  const bySentenceFilter = filterShowcaseSamples(rows, { sentenceId: 'en-s1' });
+  assert.deepEqual(
+    bySentenceFilter.map((s) => s.id),
+    ['cv3-en']
+  );
+
+  const matrixDelta = buildShowcaseMatrix(
+    [
+      ...rows,
+      {
+        id: 'cb-zs',
+        modelKey: 'chatterbox',
+        mode: 'clone',
+        stage: 'zero-shot',
+        label: 'cb zs',
+        audioPath: '/a/cbz.wav',
+        text: 'Wieczorem...',
+        language: 'pl',
+        sentenceId: 'pl-s1',
+        werPct: 77.8,
+      },
+      {
+        id: 'cb-p',
+        modelKey: 'chatterbox',
+        mode: 'lora',
+        stage: 'pilot',
+        label: 'cb p',
+        audioPath: '/a/cbp.wav',
+        text: 'Wieczorem...',
+        language: 'pl',
+        sentenceId: 'pl-s1',
+        werPct: 44.4,
+      },
+    ],
+    'delta',
+    'asc',
+    { getModelLabel: (k) => k, sentenceFilter: 'pl-s1' }
+  );
+  assert.deepEqual(
+    matrixDelta.rows.map((r) => r.modelKey),
+    ['cosyvoice3', 'chatterbox']
+  );
 });

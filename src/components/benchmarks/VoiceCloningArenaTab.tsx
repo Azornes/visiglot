@@ -15,6 +15,7 @@ import {
   Mic,
   Play,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -60,6 +61,7 @@ import {
   filterShowcaseSamples,
   formatDatasetSummary,
   getAvailableShowcaseLanguages,
+  getAvailableShowcaseSentences,
   getAvailableShowcaseStages,
   getAvailableShowcaseVoices,
   resolveShowcaseLanguage,
@@ -256,6 +258,9 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
     const [showcaseStageFilter, setShowcaseStageFilter] = useState<ShowcaseStage | null>(null);
     const [showcaseLanguageFilter, setShowcaseLanguageFilter] = useState<string | null>(null);
     const [showcaseVoiceFilter, setShowcaseVoiceFilter] = useState<string | null>(null);
+    const [showcaseSentenceFilter, setShowcaseSentenceFilter] = useState<string | null>(null);
+    const [sortMoreOpen, setSortMoreOpen] = useState(false);
+    const sortMoreRef = useRef<HTMLDivElement | null>(null);
     const [arenaView, setArenaView] = useState<'showcase' | 'runner'>(() => {
       const raw = settings.plugin_configs?.visiglot_voice_showcase?.dir;
       return typeof raw === 'string' && raw.trim() ? 'showcase' : 'runner';
@@ -377,10 +382,80 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
       [showcaseManifest, t]
     );
 
+    useEffect(() => {
+      if (!sortMoreOpen) return;
+      const onMouseDown = (e: MouseEvent) => {
+        if (sortMoreRef.current && !sortMoreRef.current.contains(e.target as Node)) {
+          setSortMoreOpen(false);
+        }
+      };
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') setSortMoreOpen(false);
+      };
+      document.addEventListener('mousedown', onMouseDown);
+      document.addEventListener('keydown', onKeyDown);
+      return () => {
+        document.removeEventListener('mousedown', onMouseDown);
+        document.removeEventListener('keydown', onKeyDown);
+      };
+    }, [sortMoreOpen]);
+
+    const availableShowcaseSentences = useMemo(
+      () => getAvailableShowcaseSentences(showcaseManifest?.samples ?? []),
+      [showcaseManifest]
+    );
+
     const hasActiveShowcaseFilter =
       showcaseStageFilter !== null ||
       showcaseLanguageFilter !== null ||
-      showcaseVoiceFilter !== null;
+      showcaseVoiceFilter !== null ||
+      showcaseSentenceFilter !== null;
+
+    const hasActiveShowcaseControl = hasActiveShowcaseFilter || showcaseSortBy !== 'default';
+
+    const handleToggleShowcaseSort = useCallback(
+      (key: ShowcaseSortKey) => {
+        if (key === 'default') {
+          setShowcaseSortBy('default');
+          setShowcaseSortDir('asc');
+          return;
+        }
+        if (showcaseSortBy === key) {
+          setShowcaseSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+        } else {
+          setShowcaseSortBy(key);
+          setShowcaseSortDir(defaultSortDirForKey(key));
+        }
+      },
+      [showcaseSortBy]
+    );
+
+    const handleResetShowcaseControls = useCallback(() => {
+      setShowcaseStageFilter(null);
+      setShowcaseLanguageFilter(null);
+      setShowcaseVoiceFilter(null);
+      setShowcaseSentenceFilter(null);
+      setShowcaseSortBy('default');
+      setShowcaseSortDir('asc');
+      setSortMoreOpen(false);
+    }, []);
+
+    const handleToggleRunnerSort = useCallback(
+      (key: RunnerSortKey) => {
+        if (key === 'default') {
+          setRunnerSortBy('default');
+          setRunnerSortDir('asc');
+          return;
+        }
+        if (runnerSortBy === key) {
+          setRunnerSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+        } else {
+          setRunnerSortBy(key);
+          setRunnerSortDir(defaultSortDirForKey(key));
+        }
+      },
+      [runnerSortBy]
+    );
 
     const filteredShowcaseSamples = useMemo(
       () =>
@@ -388,8 +463,15 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
           stage: showcaseStageFilter,
           language: showcaseLanguageFilter,
           voiceGroup: showcaseVoiceFilter,
+          sentenceId: showcaseSentenceFilter,
         }),
-      [showcaseManifest, showcaseStageFilter, showcaseLanguageFilter, showcaseVoiceFilter]
+      [
+        showcaseManifest,
+        showcaseStageFilter,
+        showcaseLanguageFilter,
+        showcaseVoiceFilter,
+        showcaseSentenceFilter,
+      ]
     );
 
     const { modelLabelMap, modelMetaMap } = useMemo(() => {
@@ -1801,88 +1883,177 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
 
           {showcaseManifest && showcaseManifest.samples.length > 0 && (
             <div className="space-y-3">
-              {/* Hierarchical Grouping & Faceted Filter Controls (Voice / Language / LoRA) */}
-              <div className="space-y-1.5 pt-0.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Compact 2-row Toolbar: (1) Sort pills + Group + Reset, (2) Tight faceted filters */}
+              <div className="space-y-2 pt-0.5">
+                {/* Row 1: 1-click Sort Pills + contextual Group By (hidden in Matrix) + Reset */}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
                   <div className="flex flex-wrap items-center gap-1">
-                    <span className="text-[10.5px] text-[var(--fg-dim)] me-1">
-                      {t('benchmarks.voiceArena.showcaseGroupByLabel')}
+                    <span className="text-[10.5px] text-[var(--fg-dim)] me-0.5">
+                      {t('benchmarks.voiceArena.sortLabel')}
                     </span>
-                    {(['model', 'voice', 'language', 'sentence'] as const).map((gb) => {
-                      const active = showcaseGroupBy === gb;
-                      const labelKey =
-                        gb === 'model'
-                          ? 'benchmarks.voiceArena.showcaseGroupModel'
-                          : gb === 'voice'
-                            ? 'benchmarks.voiceArena.showcaseGroupVoice'
-                            : gb === 'language'
-                              ? 'benchmarks.voiceArena.showcaseGroupLanguage'
-                              : 'benchmarks.voiceArena.showcaseGroupSentence';
+                    {(
+                      [
+                        { key: 'default', label: t('benchmarks.voiceArena.sortDefaultShort') },
+                        { key: 'wer', label: 'WER' },
+                        { key: 'cer', label: 'CER' },
+                        { key: 'spk', label: 'SIM' },
+                        { key: 'model-size', label: t('benchmarks.voiceArena.sortSizeShort') },
+                        { key: 'date', label: t('benchmarks.voiceArena.sortDateShort') },
+                      ] as Array<{ key: ShowcaseSortKey; label: string }>
+                    ).map((opt) => {
+                      const active = showcaseSortBy === opt.key;
                       return (
                         <button
-                          key={gb}
+                          key={opt.key}
                           type="button"
-                          data-testid={`voice-arena-showcase-group-${gb}`}
-                          onClick={() => setShowcaseGroupBy(gb)}
-                          className={`px-2 py-0.5 rounded-md border text-[10.5px] font-medium cursor-pointer transition-colors ${
+                          data-testid={`voice-arena-showcase-sort-${opt.key}`}
+                          onClick={() => handleToggleShowcaseSort(opt.key)}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-medium cursor-pointer transition-colors ${
                             active
-                              ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+                              ? 'border-[var(--accent)] bg-[var(--accent)]/16 text-[var(--accent)]'
                               : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
                           }`}
                         >
-                          {t(labelKey)}
+                          <span>{opt.label}</span>
+                          {active &&
+                            opt.key !== 'default' &&
+                            (showcaseSortDir === 'asc' ? (
+                              <ArrowUp size={10} />
+                            ) : (
+                              <ArrowDown size={10} />
+                            ))}
                         </button>
                       );
                     })}
 
-                    <span className="text-[10.5px] text-[var(--fg-dim)] ms-2 me-0.5">
-                      {t('benchmarks.voiceArena.sortLabel')}
-                    </span>
-                    <select
-                      data-testid="voice-arena-showcase-sort-select"
-                      value={showcaseSortBy}
-                      onChange={(e) => {
-                        const next = e.target.value as ShowcaseSortKey;
-                        setShowcaseSortBy(next);
-                        setShowcaseSortDir(defaultSortDirForKey(next));
-                      }}
-                      className="px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[10.5px] text-[var(--fg)] cursor-pointer"
-                    >
-                      <option value="default">{t('benchmarks.voiceArena.sortDefault')}</option>
-                      <option value="wer">{t('benchmarks.voiceArena.sortWer')}</option>
-                      <option value="cer">{t('benchmarks.voiceArena.sortCer')}</option>
-                      <option value="spk">{t('benchmarks.voiceArena.sortSpk')}</option>
-                      <option value="model-size">{t('benchmarks.voiceArena.sortModelSize')}</option>
-                      <option value="vram">{t('benchmarks.voiceArena.sortVram')}</option>
-                      <option value="date">{t('benchmarks.voiceArena.sortDate')}</option>
-                      <option value="dataset">{t('benchmarks.voiceArena.sortDataset')}</option>
-                      <option value="steps">{t('benchmarks.voiceArena.sortSteps')}</option>
-                      <option value="duration">{t('benchmarks.voiceArena.sortDuration')}</option>
-                      <option value="name">{t('benchmarks.voiceArena.sortName')}</option>
-                    </select>
-                    {showcaseSortBy !== 'default' && (
-                      <button
-                        type="button"
-                        data-testid="voice-arena-showcase-sort-dir"
-                        onClick={() =>
-                          setShowcaseSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
-                        }
-                        title={
-                          showcaseSortDir === 'asc'
-                            ? t('benchmarks.voiceArena.sortDirAsc')
-                            : t('benchmarks.voiceArena.sortDirDesc')
-                        }
-                        className="px-1.5 py-0.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] hover:border-[var(--accent)]/60 cursor-pointer inline-flex items-center"
-                      >
-                        {showcaseSortDir === 'asc' ? (
-                          <ArrowUp size={11} />
-                        ) : (
-                          <ArrowDown size={11} />
-                        )}
-                      </button>
-                    )}
+                    {/* Compact overflow popover for secondary sort keys */}
+                    {(() => {
+                      const extraOptions: Array<{ key: ShowcaseSortKey; label: string }> = [
+                        { key: 'vram', label: t('benchmarks.voiceArena.sortVram') },
+                        { key: 'dataset', label: t('benchmarks.voiceArena.sortDataset') },
+                        { key: 'steps', label: t('benchmarks.voiceArena.sortSteps') },
+                        { key: 'duration', label: t('benchmarks.voiceArena.sortDuration') },
+                        { key: 'name', label: t('benchmarks.voiceArena.sortName') },
+                        ...(showcaseLayout === 'matrix'
+                          ? [{ key: 'delta' as ShowcaseSortKey, label: t('benchmarks.voiceArena.sortDelta') }]
+                          : []),
+                      ];
+                      const activeExtra = extraOptions.find((o) => o.key === showcaseSortBy);
+                      return (
+                        <div className="relative" ref={sortMoreRef}>
+                          <button
+                            type="button"
+                            data-testid="voice-arena-showcase-sort-more"
+                            onClick={() => setSortMoreOpen((v) => !v)}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-medium cursor-pointer transition-colors ${
+                              activeExtra
+                                ? 'border-[var(--accent)] bg-[var(--accent)]/16 text-[var(--accent)]'
+                                : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                            }`}
+                          >
+                            <span>
+                              {activeExtra
+                                ? activeExtra.label
+                                : t('benchmarks.voiceArena.sortMoreBtn')}
+                            </span>
+                            {activeExtra &&
+                              (showcaseSortDir === 'asc' ? (
+                                <ArrowUp size={10} />
+                              ) : (
+                                <ArrowDown size={10} />
+                              ))}
+                            <ChevronDown size={10} />
+                          </button>
+                          {sortMoreOpen && (
+                            <div className="absolute start-0 top-full mt-1 z-30 min-w-[175px] rounded-lg border border-[var(--border-strong)] bg-[var(--panel)] shadow-xl p-1 space-y-0.5">
+                              {extraOptions.map((opt) => {
+                                const active = showcaseSortBy === opt.key;
+                                return (
+                                  <button
+                                    key={opt.key}
+                                    type="button"
+                                    onClick={() => {
+                                      handleToggleShowcaseSort(opt.key);
+                                      setSortMoreOpen(false);
+                                    }}
+                                    className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md text-[10.5px] cursor-pointer text-start transition-colors ${
+                                      active
+                                        ? 'bg-[var(--accent)]/15 text-[var(--accent)] font-semibold'
+                                        : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+                                    }`}
+                                  >
+                                    <span>{opt.label}</span>
+                                    {active &&
+                                      (showcaseSortDir === 'asc' ? (
+                                        <ArrowUp size={10} />
+                                      ) : (
+                                        <ArrowDown size={10} />
+                                      ))}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
+                  {showcaseLayout !== 'matrix' && (
+                    <>
+                      <span
+                        className="hidden sm:inline-block h-4 w-px bg-[var(--border)]/70"
+                        aria-hidden="true"
+                      />
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="text-[10.5px] text-[var(--fg-dim)] me-0.5">
+                          {t('benchmarks.voiceArena.showcaseGroupByLabel')}
+                        </span>
+                        {(['model', 'voice', 'language', 'sentence'] as const).map((gb) => {
+                          const active = showcaseGroupBy === gb;
+                          const labelKey =
+                            gb === 'model'
+                              ? 'benchmarks.voiceArena.showcaseGroupModel'
+                              : gb === 'voice'
+                                ? 'benchmarks.voiceArena.showcaseGroupVoice'
+                                : gb === 'language'
+                                  ? 'benchmarks.voiceArena.showcaseGroupLanguage'
+                                  : 'benchmarks.voiceArena.showcaseGroupSentence';
+                          return (
+                            <button
+                              key={gb}
+                              type="button"
+                              data-testid={`voice-arena-showcase-group-${gb}`}
+                              onClick={() => setShowcaseGroupBy(gb)}
+                              className={`px-2 py-0.5 rounded-md border text-[10.5px] font-medium cursor-pointer transition-colors ${
+                                active
+                                  ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+                                  : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                              }`}
+                            >
+                              {t(labelKey)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+
+                  {hasActiveShowcaseControl && (
+                    <button
+                      type="button"
+                      data-testid="voice-arena-showcase-reset"
+                      onClick={handleResetShowcaseControls}
+                      className="ms-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[10px] font-medium text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border-strong)] cursor-pointer transition-colors"
+                    >
+                      <RotateCcw size={10} />
+                      <span>{t('benchmarks.voiceArena.sortResetBtn')}</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Row 2: Unified tight left-aligned faceted filter groups (no empty middle gap, no 3rd row) */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1.5 border-t border-[var(--border)]/45">
                   {availableShowcaseVoices.length > 1 && (
                     <div className="flex flex-wrap items-center gap-1">
                       <span className="text-[10px] text-[var(--fg-dim)] me-0.5">
@@ -1919,81 +2090,136 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                       })}
                     </div>
                   )}
-                </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
                   {availableShowcaseLanguages.length > 1 && (
-                    <div className="flex flex-wrap items-center gap-1">
-                      <span className="text-[10px] text-[var(--fg-dim)] me-0.5">
-                        {t('benchmarks.voiceArena.showcaseFilterLangLabel')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowcaseLanguageFilter(null)}
-                        className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer ${
-                          showcaseLanguageFilter === null
-                            ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                            : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                        }`}
-                      >
-                        {t('benchmarks.voiceArena.showcaseStageAll')}
-                      </button>
-                      {availableShowcaseLanguages.map((lang) => {
-                        const active = showcaseLanguageFilter === lang;
-                        return (
-                          <button
-                            key={lang}
-                            type="button"
-                            data-testid={`voice-arena-showcase-lang-${lang}`}
-                            onClick={() => setShowcaseLanguageFilter(active ? null : lang)}
-                            className={`px-2 py-0.5 rounded-full border text-[10px] font-mono font-semibold cursor-pointer transition-colors ${
-                              active
-                                ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                                : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] hover:border-[var(--accent)]/60'
-                            }`}
-                          >
-                            {lang}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <>
+                      <span
+                        className="hidden sm:inline-block h-4 w-px bg-[var(--border)]/65"
+                        aria-hidden="true"
+                      />
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="text-[10px] text-[var(--fg-dim)] me-0.5">
+                          {t('benchmarks.voiceArena.showcaseFilterLangLabel')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowcaseLanguageFilter(null)}
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer ${
+                            showcaseLanguageFilter === null
+                              ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                              : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                          }`}
+                        >
+                          {t('benchmarks.voiceArena.showcaseStageAll')}
+                        </button>
+                        {availableShowcaseLanguages.map((lang) => {
+                          const active = showcaseLanguageFilter === lang;
+                          return (
+                            <button
+                              key={lang}
+                              type="button"
+                              data-testid={`voice-arena-showcase-lang-${lang}`}
+                              onClick={() => setShowcaseLanguageFilter(active ? null : lang)}
+                              className={`px-2 py-0.5 rounded-full border text-[10px] font-mono font-semibold cursor-pointer transition-colors ${
+                                active
+                                  ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                  : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] hover:border-[var(--accent)]/60'
+                              }`}
+                            >
+                              {lang}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
                   )}
 
                   {availableShowcaseStages.length > 1 && (
-                    <div className="flex flex-wrap items-center gap-1">
-                      <span className="text-[10px] text-[var(--fg-dim)] me-0.5">
-                        {t('benchmarks.voiceArena.showcaseFilterLoraLabel')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowcaseStageFilter(null)}
-                        className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer ${
-                          showcaseStageFilter === null
-                            ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                            : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                        }`}
-                      >
-                        {t('benchmarks.voiceArena.showcaseStageAll')}
-                      </button>
-                      {availableShowcaseStages.map((stage) => {
-                        const active = showcaseStageFilter === stage;
-                        return (
-                          <button
-                            key={stage}
-                            type="button"
-                            data-testid={`voice-arena-showcase-stage-${stage}`}
-                            onClick={() => setShowcaseStageFilter(active ? null : stage)}
-                            className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer transition-colors ${
-                              active
-                                ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                                : showcaseStageBadgeClass(stage)
-                            }`}
-                          >
-                            {showcaseStageLabel(stage)}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <>
+                      <span
+                        className="hidden sm:inline-block h-4 w-px bg-[var(--border)]/65"
+                        aria-hidden="true"
+                      />
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="text-[10px] text-[var(--fg-dim)] me-0.5">
+                          {t('benchmarks.voiceArena.showcaseFilterLoraLabel')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowcaseStageFilter(null)}
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer ${
+                            showcaseStageFilter === null
+                              ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                              : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                          }`}
+                        >
+                          {t('benchmarks.voiceArena.showcaseStageAll')}
+                        </button>
+                        {availableShowcaseStages.map((stage) => {
+                          const active = showcaseStageFilter === stage;
+                          return (
+                            <button
+                              key={stage}
+                              type="button"
+                              data-testid={`voice-arena-showcase-stage-${stage}`}
+                              onClick={() => setShowcaseStageFilter(active ? null : stage)}
+                              className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer transition-colors ${
+                                active
+                                  ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                  : showcaseStageBadgeClass(stage)
+                              }`}
+                            >
+                              {showcaseStageLabel(stage)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+
+                  {availableShowcaseSentences.length > 1 && (
+                    <>
+                      <span
+                        className="hidden sm:inline-block h-4 w-px bg-[var(--border)]/65"
+                        aria-hidden="true"
+                      />
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="text-[10px] text-[var(--fg-dim)] me-0.5">
+                          {t('benchmarks.voiceArena.showcaseGroupSentence')}:
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowcaseSentenceFilter(null)}
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer ${
+                            showcaseSentenceFilter === null
+                              ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                              : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                          }`}
+                        >
+                          {t('benchmarks.voiceArena.showcaseStageAll')}
+                        </button>
+                        {availableShowcaseSentences.map((opt) => {
+                          const active = showcaseSentenceFilter === opt.key;
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              data-testid={`voice-arena-showcase-sentence-${opt.key}`}
+                              onClick={() =>
+                                setShowcaseSentenceFilter(active ? null : opt.key)
+                              }
+                              className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer transition-colors ${
+                                active
+                                  ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                  : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] hover:border-[var(--accent)]/60'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
@@ -2010,6 +2236,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   showcaseGroupBy={showcaseGroupBy}
                   sortBy={showcaseSortBy}
                   sortDir={showcaseSortDir}
+                  onSortChange={handleToggleShowcaseSort}
                   playingId={playingId}
                   getModelLabel={getShowcaseModelLabel}
                   getModelMeta={getShowcaseModelMeta}
@@ -2632,40 +2859,48 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                       {t('benchmarks.voiceArena.catAllShort', { defaultValue: 'All' })} ({stats.total})
                     </button>
                   </div>
-                  <select
-                    data-testid="voice-arena-runner-sort-select"
-                    value={runnerSortBy}
-                    onChange={(e) => {
-                      const next = e.target.value as RunnerSortKey;
-                      setRunnerSortBy(next);
-                      setRunnerSortDir(defaultSortDirForKey(next));
-                    }}
+                  <div
+                    className="flex flex-wrap items-center gap-1"
+                    role="group"
                     aria-label={t('benchmarks.voiceArena.sortLabel')}
-                    className="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[10.5px] text-[var(--fg)] cursor-pointer"
+                    data-testid="voice-arena-runner-sort-pills"
                   >
-                    <option value="default">{t('benchmarks.voiceArena.sortDefault')}</option>
-                    <option value="name">{t('benchmarks.voiceArena.sortName')}</option>
-                    <option value="model-size">{t('benchmarks.voiceArena.sortModelSize')}</option>
-                    <option value="vram">{t('benchmarks.voiceArena.sortVram')}</option>
-                    <option value="wer">{t('benchmarks.voiceArena.sortWer')}</option>
-                    <option value="spk">{t('benchmarks.voiceArena.sortSpk')}</option>
-                    <option value="rtf">{t('benchmarks.voiceArena.sortRtf')}</option>
-                  </select>
-                  {runnerSortBy !== 'default' && (
-                    <button
-                      type="button"
-                      data-testid="voice-arena-runner-sort-dir"
-                      onClick={() => setRunnerSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-                      title={
-                        runnerSortDir === 'asc'
-                          ? t('benchmarks.voiceArena.sortDirAsc')
-                          : t('benchmarks.voiceArena.sortDirDesc')
-                      }
-                      className="px-1.5 py-1 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] hover:border-[var(--accent)]/60 cursor-pointer inline-flex items-center"
-                    >
-                      {runnerSortDir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} />}
-                    </button>
-                  )}
+                    {(
+                      [
+                        { key: 'default', label: t('benchmarks.voiceArena.sortDefaultShort') },
+                        { key: 'name', label: t('benchmarks.voiceArena.sortName') },
+                        { key: 'model-size', label: t('benchmarks.voiceArena.sortSizeShort') },
+                        { key: 'vram', label: t('benchmarks.voiceArena.sortVram') },
+                        { key: 'wer', label: 'WER' },
+                        { key: 'spk', label: 'SIM' },
+                        { key: 'rtf', label: t('benchmarks.voiceArena.sortRtfShort') },
+                      ] as Array<{ key: RunnerSortKey; label: string }>
+                    ).map((opt) => {
+                      const active = runnerSortBy === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          data-testid={`voice-arena-runner-sort-${opt.key}`}
+                          onClick={() => handleToggleRunnerSort(opt.key)}
+                          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border text-[10px] font-medium cursor-pointer transition-colors ${
+                            active
+                              ? 'border-[var(--accent)] bg-[var(--accent)]/16 text-[var(--accent)]'
+                              : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {active &&
+                            opt.key !== 'default' &&
+                            (runnerSortDir === 'asc' ? (
+                              <ArrowUp size={9} />
+                            ) : (
+                              <ArrowDown size={9} />
+                            ))}
+                        </button>
+                      );
+                    })}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setShowFilters((v) => !v)}

@@ -3893,7 +3893,14 @@
       "showcaseColDuration": "المدة",
       "showcaseColDataset": "البيانات / الخطوات",
       "showcaseColParams": "المعاملات",
-      "showcaseColDelta": "Δ WER"
+      "showcaseColDelta": "Δ WER",
+      "sortDefaultShort": "افتراضي",
+      "sortSizeShort": "الحجم",
+      "sortDateShort": "التاريخ",
+      "sortMoreBtn": "المزيد",
+      "sortResetBtn": "إعادة ضبط",
+      "sortDelta": "Δ WER (تحسن LoRA)",
+      "sortRtfShort": "RTF"
     }
   },
   "common": {

@@ -33,7 +33,8 @@ export type ShowcaseSortKey =
   | 'date'
   | 'duration'
   | 'dataset'
-  | 'steps';
+  | 'steps'
+  | 'delta';
 
 export type ShowcaseSortDir = 'asc' | 'desc';
 
@@ -239,13 +240,19 @@ export function getAvailableShowcaseStages(
 
 export function filterShowcaseSamples(
   samples: readonly VoiceShowcaseSample[],
-  opts: { stage?: ShowcaseStage | null; voiceGroup?: string | null; language?: string | null }
+  opts: {
+    stage?: ShowcaseStage | null;
+    voiceGroup?: string | null;
+    language?: string | null;
+    sentenceId?: string | null;
+  }
 ): VoiceShowcaseSample[] {
   const targetLang = opts.language ? opts.language.trim().toUpperCase() : null;
   return samples.filter((s) => {
     if (opts.stage && resolveShowcaseStage(s) !== opts.stage) return false;
     if (opts.voiceGroup && resolveShowcaseVoiceKey(s) !== opts.voiceGroup) return false;
     if (targetLang && resolveShowcaseLanguage(s) !== targetLang) return false;
+    if (opts.sentenceId && resolveShowcaseSentenceKey(s) !== opts.sentenceId) return false;
     return true;
   });
 }
@@ -762,6 +769,9 @@ export function buildShowcaseMatrix(
           break;
         case 'date':
           cmp = compareNullableNum(a.latestDateMs, b.latestDateMs, sortDir);
+          break;
+        case 'delta':
+          cmp = compareNullableNum(a.werDeltaPp, b.werDeltaPp, sortDir);
           break;
         default:
           cmp = 0;
