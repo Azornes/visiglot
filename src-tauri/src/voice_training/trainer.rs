@@ -27,8 +27,59 @@ const VOXCPM_TRAIN_SCRIPT_URL: &str =
     "https://raw.githubusercontent.com/OpenBMB/VoxCPM/9d95dd132ad4c54b42ed50561ff878b18e4c75de/scripts/train_voxcpm_finetune.py";
 const VOXCPM_TRAIN_SCRIPT_SHA256: &str =
     "e14751108d231afa2b2c59705e1aee2c677cdd816d9af1dd4023142bf82987a4";
+const UV_PINNED_VERSION: &str = "0.14.0";
 const UV_WINDOWS_ZIP_URL: &str =
-    "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
+    "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip";
+const UV_WINDOWS_ZIP_SHA256: &str =
+    "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f";
+
+const ISOLATED_CLEARED_ENV_VARS: &[&str] = &[
+    "VIRTUAL_ENV",
+    "CONDA_PREFIX",
+    "CONDA_DEFAULT_ENV",
+    "PYTHONPATH",
+    "PYTHONHOME",
+    "PYTHONSTARTUP",
+    "PYTHONUSERBASE",
+    "PIP_CONFIG_FILE",
+    "UV_CONFIG_FILE",
+    "UV_PROJECT_ENVIRONMENT",
+    "UV_SYSTEM_PYTHON",
+    "UV_PYTHON",
+];
+
+/// Builds a hermetically isolated `uv` `Command` that never reads system `uv.toml`, active
+/// virtualenv/Conda environments, user site-packages, or global HF/PyTorch caches.
+pub(crate) fn build_isolated_uv_command(
+    uv_bin: &Path,
+    sidecar_root: &Path,
+    engine_dir: &Path,
+) -> Command {
+    let mut cmd = Command::new(uv_bin);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    for var in ISOLATED_CLEARED_ENV_VARS {
+        cmd.env_remove(var);
+    }
+    let hf_home = sidecar_root.join("models_cache").join("huggingface");
+    let torch_home = sidecar_root.join("models_cache").join("torch");
+    cmd.current_dir(engine_dir)
+        .env("UV_PYTHON_INSTALL_DIR", sidecar_root.join("python"))
+        .env("UV_CACHE_DIR", sidecar_root.join("cache"))
+        .env("UV_TOOL_DIR", sidecar_root.join("tools"))
+        .env("UV_TOOL_BIN_DIR", sidecar_root.join("tools-bin"))
+        .env("UV_NO_CONFIG", "1")
+        .env("UV_PYTHON_PREFERENCE", "only-managed")
+        .env("PYTHONNOUSERSITE", "1")
+        .env("HF_HOME", &hf_home)
+        .env("HUGGINGFACE_HUB_CACHE", hf_home.join("hub"))
+        .env("TORCH_HOME", torch_home)
+        .env("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True");
+    cmd
+}
 
 const ALLOWED_QUANT_TYPES: &[&str] = &[
     "orig", "f32", "f16", "bf16", "q8_0", "q4_0", "q2_k", "q3_k", "q4_k", "q5_k", "q6_k",
@@ -172,10 +223,14 @@ fn find_uv_binary(sidecar_root: &Path) -> Option<PathBuf> {
     if local_bin.is_file() {
         return Some(local_bin);
     }
-    let candidate = if cfg!(windows) { "uv.exe" } else { "uv" };
+    // On Windows, keep the sidecar strictly portable by downloading/using only our pinned
+    // `bin/uv.exe` rather than silently coupling to a global system `uv.exe`.
+    if cfg!(windows) {
+        return None;
+    }
     if let Ok(path_var) = std::env::var("PATH") {
         for dir in std::env::split_paths(&path_var) {
-            let p = dir.join(candidate);
+            let p = dir.join("uv");
             if p.is_file() {
                 return Some(p);
             }
@@ -528,17 +583,19 @@ pub fn probe_cuda(app_data_dir: Option<&Path>, engine_id: Option<&str>) -> CudaP
     };
 
     let py_code = "import json, torch; ok=torch.cuda.is_available(); props=torch.cuda.get_device_properties(0) if ok else None; print(json.dumps({'cudaAvailable': ok, 'gpuName': props.name if props else None, 'gpuVramMb': int(props.total_memory // (1024*1024)) if props else None}))";
-    let mut cmd = Command::new(&uv_bin);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
+    let mut cmd = build_isolated_uv_command(&uv_bin, &sidecar_root, &engine_dir);
     let output = cmd
-        .current_dir(&engine_dir)
-        .env("UV_PYTHON_INSTALL_DIR", sidecar_root.join("python"))
-        .env("UV_CACHE_DIR", sidecar_root.join("cache"))
-        .args(["run", "--python", "3.12", "python", "-c", py_code])
+        .args([
+            "run",
+            "--no-config",
+            "--python-preference",
+            "only-managed",
+            "--python",
+            "3.12",
+            "python",
+            "-c",
+            py_code,
+        ])
         .output();
 
     match output {
@@ -626,7 +683,7 @@ pub async fn install_sidecar_env(
             app_handle.as_ref(),
             "download_uv",
             25.0,
-            "Downloading official uv binary release...",
+            format!("Downloading pinned portable uv {UV_PINNED_VERSION} (SHA-256 verified)..."),
         );
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(120))
@@ -644,6 +701,7 @@ pub async fn install_sidecar_env(
             .bytes()
             .await
             .map_err(|e| format!("Failed reading uv zip bytes: {e}"))?;
+        verify_sha256_hex(&zip_bytes, UV_WINDOWS_ZIP_SHA256)?;
         let bin_dir = sidecar_root.join("bin");
         fs::create_dir_all(&bin_dir)
             .map_err(|e| format!("Failed creating sidecar bin dir: {e}"))?;
@@ -722,18 +780,17 @@ pub async fn install_sidecar_env(
     let root_sync = sidecar_root;
     let eng_sync = engine_dir;
     let sync_res = tokio::task::spawn_blocking(move || {
-        let mut cmd = Command::new(&uv_bin);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000);
-        }
-        cmd.current_dir(&eng_sync)
-            .env("UV_PYTHON_INSTALL_DIR", root_sync.join("python"))
-            .env("UV_CACHE_DIR", root_sync.join("cache"))
-            .args(["sync", "--python", "3.12"])
-            .output()
-            .map_err(|e| format!("Failed running uv sync: {e}"))
+        let mut cmd = build_isolated_uv_command(&uv_bin, &root_sync, &eng_sync);
+        cmd.args([
+            "sync",
+            "--no-config",
+            "--python-preference",
+            "only-managed",
+            "--python",
+            "3.12",
+        ])
+        .output()
+        .map_err(|e| format!("Failed running uv sync: {e}"))
     })
     .await
     .map_err(|e| format!("uv sync task failed: {e}"))??;
@@ -1033,27 +1090,21 @@ impl VoiceTrainingManager {
             server.stop();
         }
 
-        let mut cmd = Command::new(&uv_bin);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000);
-        }
-        cmd.current_dir(&engine_dir)
-            .env("UV_PYTHON_INSTALL_DIR", sidecar_root.join("python"))
-            .env("UV_CACHE_DIR", sidecar_root.join("cache"))
-            .env("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
-            .args([
-                "run",
-                "--python",
-                "3.12",
-                "python",
-                &script_path.to_string_lossy(),
-                launch.cli_flag,
-                &config_path.to_string_lossy(),
-            ])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        let mut cmd = build_isolated_uv_command(&uv_bin, &sidecar_root, &engine_dir);
+        cmd.args([
+            "run",
+            "--no-config",
+            "--python-preference",
+            "only-managed",
+            "--python",
+            "3.12",
+            "python",
+            &script_path.to_string_lossy(),
+            launch.cli_flag,
+            &config_path.to_string_lossy(),
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
 
         let mut child = cmd
             .spawn()
@@ -1374,6 +1425,25 @@ mod tests {
         let empty_sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
         assert!(verify_sha256_hex(b"", empty_sha256).is_ok());
     }
+
+    #[test]
+    fn isolated_uv_command_sets_portable_caches_and_strips_host_envs() {
+        let root = Path::new("C:\\Portable\\voice-training-sidecar");
+        let eng = root.join("engines").join("voxcpm2");
+        let cmd = build_isolated_uv_command(&root.join("bin").join("uv.exe"), root, &eng);
+        let envs: std::collections::HashMap<_, _> = cmd
+            .get_envs()
+            .map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|val| val.to_string_lossy().into_owned())))
+            .collect();
+        assert_eq!(envs.get("UV_NO_CONFIG").and_then(|v| v.as_deref()), Some("1"));
+        assert_eq!(envs.get("UV_PYTHON_PREFERENCE").and_then(|v| v.as_deref()), Some("only-managed"));
+        assert_eq!(envs.get("PYTHONNOUSERSITE").and_then(|v| v.as_deref()), Some("1"));
+        assert!(envs.get("HF_HOME").and_then(|v| v.as_deref()).is_some_and(|p| p.contains("models_cache")));
+        assert!(envs.get("TORCH_HOME").and_then(|v| v.as_deref()).is_some_and(|p| p.contains("models_cache")));
+        assert_eq!(envs.get("VIRTUAL_ENV"), Some(&None));
+        assert_eq!(envs.get("CONDA_PREFIX"), Some(&None));
+        assert_eq!(envs.get("PYTHONPATH"), Some(&None));
+    }
 }
 
 /// Merges a trained VoxCPM 2 LoRA adapter into a standalone GGUF file using `0xShug0/audio.cpp`'s
@@ -1425,18 +1495,13 @@ pub fn export_merged_gguf(
             .map_err(|e| format!("Failed creating output folder: {e}"))?;
     }
 
-    let mut cmd = Command::new(&uv_bin);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
+    let mut cmd = build_isolated_uv_command(&uv_bin, &sidecar_root, &engine_dir);
     let output = cmd
-        .current_dir(&engine_dir)
-        .env("UV_PYTHON_INSTALL_DIR", sidecar_root.join("python"))
-        .env("UV_CACHE_DIR", sidecar_root.join("cache"))
         .args([
             "run",
+            "--no-config",
+            "--python-preference",
+            "only-managed",
             "--python",
             "3.12",
             "python",

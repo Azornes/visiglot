@@ -29,13 +29,20 @@ pub fn voice_training_list_engines() -> Result<Vec<TrainingEngineDescriptor>, St
     Ok(list_training_engines())
 }
 
+fn resolve_training_app_data_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(crate::portable::resolve_app_data_dir)
+}
+
 #[tauri::command]
 pub fn voice_training_get_env_status(
     app: AppHandle,
     engine_id: Option<String>,
     audiocpp: State<'_, AudioCppState>,
 ) -> Result<TrainingEnvStatus, String> {
-    let app_data_dir = app.path().app_data_dir().ok();
+    let app_data_dir = resolve_training_app_data_dir(&app);
     Ok(get_env_status(
         app_data_dir.as_deref(),
         &audiocpp,
@@ -48,7 +55,7 @@ pub async fn voice_training_install_env(
     app: AppHandle,
     engine_id: Option<String>,
 ) -> Result<CudaProbeResult, String> {
-    let app_data_dir = app.path().app_data_dir().ok();
+    let app_data_dir = resolve_training_app_data_dir(&app);
     install_sidecar_env(app_data_dir, engine_id, Some(app)).await
 }
 
@@ -57,7 +64,7 @@ pub async fn voice_training_probe_cuda(
     app: AppHandle,
     engine_id: Option<String>,
 ) -> Result<CudaProbeResult, String> {
-    let app_data_dir = app.path().app_data_dir().ok();
+    let app_data_dir = resolve_training_app_data_dir(&app);
     tokio::task::spawn_blocking(move || probe_cuda(app_data_dir.as_deref(), engine_id.as_deref()))
         .await
         .map_err(|e| format!("CUDA probe task error: {e}"))
@@ -144,7 +151,7 @@ pub async fn voice_training_export_merged_gguf(
     app: AppHandle,
     request: MergedGgufExportRequest,
 ) -> Result<MergedGgufExportResult, String> {
-    let app_data_dir = app.path().app_data_dir().ok();
+    let app_data_dir = resolve_training_app_data_dir(&app);
     tokio::task::spawn_blocking(move || export_merged_gguf(&request, app_data_dir.as_deref()))
         .await
         .map_err(|e| format!("Merged GGUF export task error: {e}"))?
@@ -164,7 +171,7 @@ pub fn voice_training_start(
     audiocpp: State<'_, AudioCppState>,
     training: State<'_, VoiceTrainingState>,
 ) -> Result<TrainingStatus, String> {
-    let app_data_dir = app.path().app_data_dir().ok();
+    let app_data_dir = resolve_training_app_data_dir(&app);
     let mut mgr = training
         .lock()
         .map_err(|_| "Voice training mutex poisoned".to_string())?;
