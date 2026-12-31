@@ -3832,7 +3832,26 @@
       "plScalingHelpsHigh": "Dłuższy trening / więcej danych bardzo pomaga",
       "plScalingHelpsModerate": "Już świetny; LoRA głównie dopieszcza barwę",
       "plScalingHelpsLimited": "Ograniczony zysk na bazie PL",
-      "plScalingHelpsNone": "Nieodpowiedni do PL (obcy tokenizer)"
+      "plScalingHelpsNone": "Nieodpowiedni do PL (obcy tokenizer)",
+      "showcaseCountFiltered": "{{shown}} / {{total}} próbek",
+      "showcaseGroupByLabel": "Grupuj:",
+      "showcaseGroupModel": "Model",
+      "showcaseGroupVoice": "Głos",
+      "showcaseGroupSentence": "Zdanie",
+      "showcaseStageAll": "Wszystkie",
+      "showcaseStageNative": "Natywny",
+      "showcaseStageZeroShot": "Zero-shot",
+      "showcaseStageSmoke": "Smoke",
+      "showcaseStagePilot": "Pilot",
+      "showcaseStageFull": "Pełny",
+      "showcaseVoiceNativeFallback": "Głos natywny modelu",
+      "showcaseVoiceClonedFallback": "Głos klonowany",
+      "showcaseStepsShort": "{{steps}} kr.",
+      "showcaseEpochsShort": "{{epochs}} ep",
+      "showcaseTrainTimeShort": "trening {{time}}",
+      "showcaseNoFilteredMatches": "Brak próbek pasujących do wybranego etapu.",
+      "showcaseExpandToggle": "Rozwiń listę",
+      "showcaseCollapseToggle": "Zwiń listę"
     }
   },
   "common": {

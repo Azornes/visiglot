@@ -24,7 +24,41 @@ pub struct VoiceShowcaseSampleEntry {
     #[serde(default)]
     pub wer_pct: Option<f32>,
     #[serde(default)]
+    pub cer_pct: Option<f32>,
+    #[serde(default)]
     pub spk_sim_pct: Option<f32>,
+    #[serde(default)]
+    pub voice_group: Option<String>,
+    #[serde(default)]
+    pub voice_name: Option<String>,
+    #[serde(default)]
+    pub sentence_id: Option<String>,
+    #[serde(default)]
+    pub sentence_label: Option<String>,
+    #[serde(default)]
+    pub stage: Option<String>,
+    #[serde(default)]
+    pub dataset_label: Option<String>,
+    #[serde(default)]
+    pub dataset_hours: Option<f32>,
+    #[serde(default)]
+    pub train_clips: Option<u32>,
+    #[serde(default)]
+    pub train_steps: Option<u32>,
+    #[serde(default)]
+    pub epochs: Option<u32>,
+    #[serde(default)]
+    pub train_sec: Option<f32>,
+    #[serde(default)]
+    pub lora_rank: Option<u32>,
+    #[serde(default)]
+    pub lora_alpha: Option<u32>,
+    #[serde(default)]
+    pub lora_scale: Option<f32>,
+    #[serde(default)]
+    pub learning_rate: Option<f64>,
+    #[serde(default)]
+    pub sample_rate: Option<u32>,
     #[serde(default)]
     pub note: Option<String>,
 }
@@ -56,7 +90,24 @@ pub struct ResolvedVoiceShowcaseSample {
     pub language: Option<String>,
     pub duration_sec: Option<f32>,
     pub wer_pct: Option<f32>,
+    pub cer_pct: Option<f32>,
     pub spk_sim_pct: Option<f32>,
+    pub voice_group: Option<String>,
+    pub voice_name: Option<String>,
+    pub sentence_id: Option<String>,
+    pub sentence_label: Option<String>,
+    pub stage: Option<String>,
+    pub dataset_label: Option<String>,
+    pub dataset_hours: Option<f32>,
+    pub train_clips: Option<u32>,
+    pub train_steps: Option<u32>,
+    pub epochs: Option<u32>,
+    pub train_sec: Option<f32>,
+    pub lora_rank: Option<u32>,
+    pub lora_alpha: Option<u32>,
+    pub lora_scale: Option<f32>,
+    pub learning_rate: Option<f64>,
+    pub sample_rate: Option<u32>,
     pub note: Option<String>,
 }
 
@@ -139,7 +190,24 @@ pub fn load_voice_showcase_manifest(dir: &str) -> Result<VoiceShowcaseManifest, 
             language: entry.language,
             duration_sec: entry.duration_sec,
             wer_pct: entry.wer_pct,
+            cer_pct: entry.cer_pct,
             spk_sim_pct: entry.spk_sim_pct,
+            voice_group: entry.voice_group,
+            voice_name: entry.voice_name,
+            sentence_id: entry.sentence_id,
+            sentence_label: entry.sentence_label,
+            stage: entry.stage,
+            dataset_label: entry.dataset_label,
+            dataset_hours: entry.dataset_hours,
+            train_clips: entry.train_clips,
+            train_steps: entry.train_steps,
+            epochs: entry.epochs,
+            train_sec: entry.train_sec,
+            lora_rank: entry.lora_rank,
+            lora_alpha: entry.lora_alpha,
+            lora_scale: entry.lora_scale,
+            learning_rate: entry.learning_rate,
+            sample_rate: entry.sample_rate,
             note: entry.note,
         });
     }
@@ -176,7 +244,19 @@ mod tests {
                     "text": "Test",
                     "durationSec": 2.4,
                     "werPct": 12.5,
-                    "spkSimPct": 77.2
+                    "cerPct": 3.1,
+                    "spkSimPct": 77.2,
+                    "stage": "full",
+                    "voiceGroup": "lektor-pl",
+                    "voiceName": "Lektor PL",
+                    "sentenceId": "pl-s1",
+                    "datasetHours": 1.21,
+                    "trainClips": 533,
+                    "trainSteps": 1066,
+                    "epochs": 2,
+                    "trainSec": 185.4,
+                    "loraRank": 32,
+                    "sampleRate": 24000
                 },
                 {
                     "id": "missing",
@@ -194,6 +274,9 @@ mod tests {
         assert_eq!(loaded.samples.len(), 1);
         assert_eq!(loaded.missing_count, 1);
         assert_eq!(loaded.samples[0].model_key, "openbmb/VoxCPM2");
+        assert_eq!(loaded.samples[0].train_steps, Some(1066));
+        assert_eq!(loaded.samples[0].voice_group.as_deref(), Some("lektor-pl"));
+        assert_eq!(loaded.samples[0].sample_rate, Some(24000));
         assert!(Path::new(&loaded.samples[0].audio_path).is_file());
     }
 

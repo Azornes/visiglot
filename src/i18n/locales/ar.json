@@ -3832,7 +3832,26 @@
       "plScalingHelpsHigh": "المزيد من البيانات والتدريب يفيد كثيرًا",
       "plScalingHelpsModerate": "قوي بالفعل؛ LoRA يحسّن نبرة الصوت",
       "plScalingHelpsLimited": "تحسن محدود على قاعدة PL",
-      "plScalingHelpsNone": "غير مناسب للبولندية (محلل غير لاتيني)"
+      "plScalingHelpsNone": "غير مناسب للبولندية (محلل غير لاتيني)",
+      "showcaseCountFiltered": "{{shown}} / {{total}} مقطع",
+      "showcaseGroupByLabel": "تجميع حسب:",
+      "showcaseGroupModel": "النموذج",
+      "showcaseGroupVoice": "الصوت",
+      "showcaseGroupSentence": "الجملة",
+      "showcaseStageAll": "الكل",
+      "showcaseStageNative": "أصلي",
+      "showcaseStageZeroShot": "صفري",
+      "showcaseStageSmoke": "سريع",
+      "showcaseStagePilot": "تجريبي",
+      "showcaseStageFull": "كامل",
+      "showcaseVoiceNativeFallback": "صوت النموذج الأصلي",
+      "showcaseVoiceClonedFallback": "صوت مستنسخ",
+      "showcaseStepsShort": "{{steps}} خطوة",
+      "showcaseEpochsShort": "{{epochs}} حقب",
+      "showcaseTrainTimeShort": "تدريب {{time}}",
+      "showcaseNoFilteredMatches": "لا توجد مقاطع تطابق مرحلة التدريب المحددة.",
+      "showcaseExpandToggle": "توسيع القائمة",
+      "showcaseCollapseToggle": "طي القائمة"
     }
   },
   "common": {

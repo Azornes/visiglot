@@ -2238,7 +2238,24 @@ export interface VoiceShowcaseSample {
   language?: string | null;
   durationSec?: number | null;
   werPct?: number | null;
+  cerPct?: number | null;
   spkSimPct?: number | null;
+  voiceGroup?: string | null;
+  voiceName?: string | null;
+  sentenceId?: string | null;
+  sentenceLabel?: string | null;
+  stage?: 'native' | 'zero-shot' | 'smoke' | 'pilot' | 'full' | string | null;
+  datasetLabel?: string | null;
+  datasetHours?: number | null;
+  trainClips?: number | null;
+  trainSteps?: number | null;
+  epochs?: number | null;
+  trainSec?: number | null;
+  loraRank?: number | null;
+  loraAlpha?: number | null;
+  loraScale?: number | null;
+  learningRate?: number | null;
+  sampleRate?: number | null;
   note?: string | null;
 }
 

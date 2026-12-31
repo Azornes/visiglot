@@ -3832,7 +3832,26 @@
       "plScalingHelpsHigh": "Longer / more data helps a lot",
       "plScalingHelpsModerate": "Already strong; LoRA refines timbre",
       "plScalingHelpsLimited": "Limited gain on PL base",
-      "plScalingHelpsNone": "Not suitable for PL (non-Latin base)"
+      "plScalingHelpsNone": "Not suitable for PL (non-Latin base)",
+      "showcaseCountFiltered": "{{shown}} / {{total}} clips",
+      "showcaseGroupByLabel": "Group by:",
+      "showcaseGroupModel": "Model",
+      "showcaseGroupVoice": "Voice",
+      "showcaseGroupSentence": "Sentence",
+      "showcaseStageAll": "All",
+      "showcaseStageNative": "Native",
+      "showcaseStageZeroShot": "Zero-shot",
+      "showcaseStageSmoke": "Smoke",
+      "showcaseStagePilot": "Pilot",
+      "showcaseStageFull": "Full",
+      "showcaseVoiceNativeFallback": "Native model voice",
+      "showcaseVoiceClonedFallback": "Cloned voice",
+      "showcaseStepsShort": "{{steps}} steps",
+      "showcaseEpochsShort": "{{epochs}} ep",
+      "showcaseTrainTimeShort": "train {{time}}",
+      "showcaseNoFilteredMatches": "No clips match the selected stage filter.",
+      "showcaseExpandToggle": "Expand list",
+      "showcaseCollapseToggle": "Collapse list"
     }
   },
   "common": {

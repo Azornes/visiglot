@@ -52,6 +52,20 @@ import {
   type PolishReadinessAssessment,
   type PolishReadinessTier,
 } from '../../services/voicePolishAdvisor';
+import {
+  filterShowcaseSamples,
+  formatCompactLearningRate,
+  formatDatasetSummary,
+  formatSampleRateKhz,
+  formatTrainDuration,
+  getAvailableShowcaseStages,
+  groupShowcaseSamples,
+  resolveShowcaseStage,
+  resolveShowcaseVoiceLabel,
+  sortShowcaseSamples,
+  type ShowcaseGroupBy,
+  type ShowcaseStage,
+} from '../../services/voiceShowcaseGrouping';
 import { downloadTextFile, EmptyState, HelpTip, Switch } from '../../shared-ui';
 import type {
   AppSettings,
@@ -121,6 +135,27 @@ function shortLicense(license: string): string {
   return `${trimmed.slice(0, 23)}...`;
 }
 
+function showcaseStageBadgeClass(stage: ShowcaseStage): string {
+  switch (stage) {
+    case 'full':
+      return 'border-[var(--c-new)]/45 bg-[var(--c-new)]/12 text-[var(--c-new)]';
+    case 'pilot':
+      return 'border-[var(--accent)]/45 bg-[var(--accent)]/12 text-[var(--accent)]';
+    case 'smoke':
+      return 'border-[var(--c-awaiting_permission)]/45 bg-[var(--c-awaiting_permission)]/10 text-[var(--c-awaiting_permission)]';
+    case 'zero-shot':
+      return 'border-[var(--c-working)]/45 bg-[var(--c-working)]/10 text-[var(--c-working)]';
+    default:
+      return 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)]';
+  }
+}
+
+function showcaseWerToneClass(wer: number): string {
+  if (wer <= 15) return 'text-[var(--c-new)]';
+  if (wer <= 60) return 'text-[var(--c-awaiting_permission)]';
+  return 'text-[var(--c-errored)]';
+}
+
 export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.memo(
   ({ settings, onUpdateSettings, onShowToast }) => {
     const { t } = useTranslation();
@@ -185,6 +220,9 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
     const [activeShowcaseSample, setActiveShowcaseSample] = useState<VoiceShowcaseSample | null>(
       null
     );
+    const [showcaseGroupBy, setShowcaseGroupBy] = useState<ShowcaseGroupBy>('model');
+    const [showcaseStageFilter, setShowcaseStageFilter] = useState<ShowcaseStage | null>(null);
+    const [showcaseExpanded, setShowcaseExpanded] = useState(true);
 
     // Playback, A/B pin & Blind audition
     const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -276,8 +314,61 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
         list.push(s);
         map.set(s.modelKey, list);
       }
+      for (const [k, list] of map.entries()) {
+        map.set(k, sortShowcaseSamples(list));
+      }
       return map;
     }, [showcaseManifest]);
+
+    const availableShowcaseStages = useMemo(
+      () => getAvailableShowcaseStages(showcaseManifest?.samples ?? []),
+      [showcaseManifest]
+    );
+
+    const filteredShowcaseSamples = useMemo(
+      () =>
+        filterShowcaseSamples(showcaseManifest?.samples ?? [], {
+          stage: showcaseStageFilter,
+        }),
+      [showcaseManifest, showcaseStageFilter]
+    );
+
+    const showcaseGroups = useMemo(() => {
+      const modelLabelMap = new Map<string, string>();
+      for (const m of buildVoiceArenaModels(trainingEngines, catalogModels, installedModels)) {
+        modelLabelMap.set(m.key, m.label);
+      }
+      return groupShowcaseSamples(filteredShowcaseSamples, showcaseGroupBy, {
+        getModelLabel: (k) => modelLabelMap.get(k) ?? k,
+        fallbackNativeVoice: t('benchmarks.voiceArena.showcaseVoiceNativeFallback'),
+        fallbackClonedVoice: t('benchmarks.voiceArena.showcaseVoiceClonedFallback'),
+      });
+    }, [
+      filteredShowcaseSamples,
+      showcaseGroupBy,
+      trainingEngines,
+      catalogModels,
+      installedModels,
+      t,
+    ]);
+
+    const showcaseStageLabel = useCallback(
+      (stage: ShowcaseStage): string => {
+        switch (stage) {
+          case 'native':
+            return t('benchmarks.voiceArena.showcaseStageNative');
+          case 'zero-shot':
+            return t('benchmarks.voiceArena.showcaseStageZeroShot');
+          case 'smoke':
+            return t('benchmarks.voiceArena.showcaseStageSmoke');
+          case 'pilot':
+            return t('benchmarks.voiceArena.showcaseStagePilot');
+          case 'full':
+            return t('benchmarks.voiceArena.showcaseStageFull');
+        }
+      },
+      [t]
+    );
 
     const handlePickShowcaseDir = useCallback(async () => {
       try {
@@ -1124,21 +1215,46 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                     {rowSamples.map((sample) => {
                       const id = `showcase-${sample.id}`;
                       const isPlayingThis = playingId === id;
+                      const stage = resolveShowcaseStage(sample);
+                      const durShort =
+                        typeof sample.durationSec === 'number'
+                          ? `${sample.durationSec.toFixed(1)}s`
+                          : null;
+                      const werShort =
+                        typeof sample.werPct === 'number'
+                          ? `WER ${sample.werPct.toFixed(0)}%`
+                          : null;
+                      const tooltipParts = [
+                        sample.text || sample.label,
+                        formatDatasetSummary(sample),
+                        typeof sample.trainSteps === 'number'
+                          ? t('benchmarks.voiceArena.showcaseStepsShort', {
+                              steps: sample.trainSteps,
+                            })
+                          : null,
+                        sample.note,
+                      ].filter(Boolean);
                       return (
                         <button
                           key={sample.id}
                           type="button"
                           data-testid={`voice-arena-showcase-play-${sample.id}`}
                           onClick={() => void handlePlayShowcaseSample(sample)}
-                          title={sample.text || sample.note || sample.label}
+                          title={tooltipParts.join(' · ')}
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer transition-colors ${
                             isPlayingThis
                               ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                              : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] hover:border-[var(--accent)]/60'
+                              : `${showcaseStageBadgeClass(stage)} hover:border-[var(--accent)]/60`
                           }`}
                         >
                           {isPlayingThis ? <Square size={9} /> : <Volume2 size={10} />}
                           <span>{sample.label}</span>
+                          {durShort && (
+                            <span className="opacity-75 font-mono text-[9.5px]">{durShort}</span>
+                          )}
+                          {werShort && (
+                            <span className="opacity-85 font-mono text-[9.5px]">{werShort}</span>
+                          )}
                         </button>
                       );
                     })}
@@ -1312,14 +1428,33 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
               </span>
               {showcaseManifest && (
                 <span className="text-[10.5px] text-[var(--fg-dim)] tabular-nums">
-                  {t('benchmarks.voiceArena.showcaseCount', {
-                    count: showcaseManifest.samples.length,
-                    defaultValue: '{{count}} clips ready',
-                  })}
+                  {showcaseStageFilter
+                    ? t('benchmarks.voiceArena.showcaseCountFiltered', {
+                        shown: filteredShowcaseSamples.length,
+                        total: showcaseManifest.samples.length,
+                      })
+                    : t('benchmarks.voiceArena.showcaseCount', {
+                        count: showcaseManifest.samples.length,
+                        defaultValue: '{{count}} clips ready',
+                      })}
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {showcaseManifest && showcaseManifest.samples.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowcaseExpanded((prev) => !prev)}
+                  className="btn-secondary !py-1 !px-2 text-[10.5px] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {showcaseExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                  <span>
+                    {showcaseExpanded
+                      ? t('benchmarks.voiceArena.showcaseCollapseToggle')
+                      : t('benchmarks.voiceArena.showcaseExpandToggle')}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 data-testid="voice-arena-showcase-pick-btn"
@@ -1365,81 +1500,302 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
             </p>
           )}
 
-          {showcaseManifest && showcaseManifest.samples.length > 0 && (
-            <div className="space-y-2">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                {Array.from(showcaseByModelKey.entries()).map(([modelKey, items]) => {
-                  const modelLabel =
-                    allModels.find((m) => m.key === modelKey)?.label ?? modelKey;
-                  return (
-                    <div
-                      key={modelKey}
-                      className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/45 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2"
+          {showcaseManifest && showcaseManifest.samples.length > 0 && showcaseExpanded && (
+            <div className="space-y-2.5">
+              {/* Grouping & Stage Filter Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[10.5px] text-[var(--fg-dim)] me-1">
+                    {t('benchmarks.voiceArena.showcaseGroupByLabel')}
+                  </span>
+                  {(['model', 'voice', 'sentence'] as const).map((gb) => {
+                    const active = showcaseGroupBy === gb;
+                    const labelKey =
+                      gb === 'model'
+                        ? 'benchmarks.voiceArena.showcaseGroupModel'
+                        : gb === 'voice'
+                          ? 'benchmarks.voiceArena.showcaseGroupVoice'
+                          : 'benchmarks.voiceArena.showcaseGroupSentence';
+                    return (
+                      <button
+                        key={gb}
+                        type="button"
+                        data-testid={`voice-arena-showcase-group-${gb}`}
+                        onClick={() => setShowcaseGroupBy(gb)}
+                        className={`px-2 py-0.5 rounded-md border text-[10.5px] font-medium cursor-pointer transition-colors ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+                            : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                        }`}
+                      >
+                        {t(labelKey)}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {availableShowcaseStages.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowcaseStageFilter(null)}
+                      className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer ${
+                        showcaseStageFilter === null
+                          ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                          : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                      }`}
                     >
-                      <span className="text-[11.5px] font-semibold text-[var(--fg-heading)]">
-                        {modelLabel}
-                      </span>
-                      <div className="flex flex-wrap items-center gap-1">
-                        {items.map((sample) => {
+                      {t('benchmarks.voiceArena.showcaseStageAll')}
+                    </button>
+                    {availableShowcaseStages.map((stage) => {
+                      const active = showcaseStageFilter === stage;
+                      return (
+                        <button
+                          key={stage}
+                          type="button"
+                          data-testid={`voice-arena-showcase-stage-${stage}`}
+                          onClick={() => setShowcaseStageFilter(active ? null : stage)}
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer transition-colors ${
+                            active
+                              ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                              : showcaseStageBadgeClass(stage)
+                          }`}
+                        >
+                          {showcaseStageLabel(stage)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {showcaseGroups.length === 0 ? (
+                <p className="text-[11px] text-[var(--fg-dim)] py-2">
+                  {t('benchmarks.voiceArena.showcaseNoFilteredMatches')}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-2 max-h-[460px] overflow-y-auto pe-1">
+                  {showcaseGroups.map((group) => (
+                    <div
+                      key={group.key}
+                      data-testid={`voice-arena-showcase-group-card-${group.key}`}
+                      className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/45 p-2.5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 pb-1 border-b border-[var(--border)]/50">
+                        <span className="text-[11.5px] font-semibold text-[var(--fg-heading)] truncate">
+                          {group.label}
+                        </span>
+                        <span className="text-[9.5px] font-mono text-[var(--fg-dim)] tabular-nums shrink-0">
+                          {group.samples.length}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        {group.samples.map((sample) => {
                           const id = `showcase-${sample.id}`;
                           const isPlayingThis = playingId === id;
+                          const stage = resolveShowcaseStage(sample);
+                          const modelLabel =
+                            allModels.find((m) => m.key === sample.modelKey)?.label ??
+                            sample.modelKey;
+                          const datasetSummary = formatDatasetSummary(sample);
+                          const metaItems: string[] = [];
+                          if (typeof sample.durationSec === 'number') {
+                            metaItems.push(`${sample.durationSec.toFixed(2)}s`);
+                          }
+                          if (typeof sample.sampleRate === 'number') {
+                            metaItems.push(formatSampleRateKhz(sample.sampleRate));
+                          }
+                          if (datasetSummary) {
+                            metaItems.push(datasetSummary);
+                          }
+                          if (typeof sample.trainSteps === 'number') {
+                            metaItems.push(
+                              t('benchmarks.voiceArena.showcaseStepsShort', {
+                                steps: sample.trainSteps,
+                              })
+                            );
+                          }
+                          if (typeof sample.epochs === 'number') {
+                            metaItems.push(
+                              t('benchmarks.voiceArena.showcaseEpochsShort', {
+                                epochs: sample.epochs,
+                              })
+                            );
+                          }
+                          if (typeof sample.trainSec === 'number') {
+                            metaItems.push(
+                              t('benchmarks.voiceArena.showcaseTrainTimeShort', {
+                                time: formatTrainDuration(sample.trainSec),
+                              })
+                            );
+                          }
+                          if (typeof sample.loraRank === 'number') {
+                            metaItems.push(`r=${sample.loraRank}`);
+                          }
+                          if (typeof sample.learningRate === 'number') {
+                            metaItems.push(`lr ${formatCompactLearningRate(sample.learningRate)}`);
+                          }
+                          if (typeof sample.loraScale === 'number') {
+                            metaItems.push(`×${sample.loraScale}`);
+                          }
+
+                          const voiceTag =
+                            showcaseGroupBy === 'sentence' && stage !== 'native'
+                              ? resolveShowcaseVoiceLabel(
+                                  sample,
+                                  t('benchmarks.voiceArena.showcaseVoiceNativeFallback'),
+                                  t('benchmarks.voiceArena.showcaseVoiceClonedFallback')
+                                )
+                              : null;
+
                           return (
                             <button
                               key={sample.id}
                               type="button"
                               onClick={() => void handlePlayShowcaseSample(sample)}
-                              title={sample.text || sample.note || sample.label}
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer transition-colors ${
+                              title={sample.note || sample.text || sample.label}
+                              className={`w-full text-start rounded-md border px-2 py-1.5 cursor-pointer transition-colors ${
                                 isPlayingThis
-                                  ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                                  : 'border-[var(--border)] bg-[var(--panel)] text-[var(--fg)] hover:border-[var(--accent)]/60'
+                                  ? 'border-[var(--accent)] bg-[var(--accent)]/12'
+                                  : 'border-[var(--border)]/65 bg-[var(--panel)]/80 hover:border-[var(--accent)]/55'
                               }`}
                             >
-                              {isPlayingThis ? <Square size={9} /> : <Volume2 size={10} />}
-                              <span>{sample.label}</span>
+                              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                  <span
+                                    className={`inline-flex items-center justify-center w-4 h-4 rounded-full shrink-0 ${
+                                      isPlayingThis
+                                        ? 'bg-[var(--accent)] text-white'
+                                        : 'bg-[var(--control-bg)] text-[var(--fg)]'
+                                    }`}
+                                  >
+                                    {isPlayingThis ? <Square size={8} /> : <Play size={8} />}
+                                  </span>
+                                  <span className="text-[11px] font-medium text-[var(--fg-heading)]">
+                                    {showcaseGroupBy === 'model'
+                                      ? sample.label
+                                      : `${modelLabel} · ${sample.label}`}
+                                  </span>
+                                  <span
+                                    className={`px-1.5 py-0 rounded-full border text-[9px] font-semibold ${showcaseStageBadgeClass(stage)}`}
+                                  >
+                                    {showcaseStageLabel(stage)}
+                                  </span>
+                                  {showcaseGroupBy !== 'sentence' && sample.sentenceLabel && (
+                                    <span className="text-[9.5px] text-[var(--fg-dim)]">
+                                      {sample.sentenceLabel}
+                                    </span>
+                                  )}
+                                  {voiceTag && (
+                                    <span className="text-[9.5px] text-[var(--fg-dim)] truncate max-w-[160px]">
+                                      {voiceTag}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-2 font-mono text-[9.5px] tabular-nums shrink-0">
+                                  {typeof sample.werPct === 'number' && (
+                                    <span className={showcaseWerToneClass(sample.werPct)}>
+                                      WER {sample.werPct.toFixed(1)}%
+                                    </span>
+                                  )}
+                                  {typeof sample.cerPct === 'number' && (
+                                    <span className="text-[var(--fg-dim)]">
+                                      CER {sample.cerPct.toFixed(1)}%
+                                    </span>
+                                  )}
+                                  {typeof sample.spkSimPct === 'number' && (
+                                    <span className="text-[var(--fg)]">
+                                      SIM {sample.spkSimPct.toFixed(1)}%
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {metaItems.length > 0 && (
+                                <div className="mt-0.5 ps-5.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 font-mono text-[9.5px] text-[var(--fg-dim)] tabular-nums">
+                                  {metaItems.map((m, idx) => (
+                                    <React.Fragment key={`${sample.id}-m-${idx}`}>
+                                      {idx > 0 && <span className="opacity-40">·</span>}
+                                      <span>{m}</span>
+                                    </React.Fragment>
+                                  ))}
+                                </div>
+                              )}
                             </button>
                           );
                         })}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                  ))}
+                </div>
+              )}
 
               {activeShowcaseSample && (
-                <div className="rounded-lg border border-[var(--accent)]/35 bg-[var(--accent)]/6 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className="font-semibold text-[var(--fg-heading)]">
-                      {allModels.find((m) => m.key === activeShowcaseSample.modelKey)?.label ??
-                        activeShowcaseSample.modelKey}{' '}
-                      · {activeShowcaseSample.label}
-                    </span>
-                    {activeShowcaseSample.text && (
-                      <span className="text-[var(--fg-dim)] truncate max-w-xl">
-                        &ldquo;{activeShowcaseSample.text}&rdquo;
+                <div className="rounded-lg border border-[var(--accent)]/35 bg-[var(--accent)]/6 px-3 py-2 space-y-1 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="font-semibold text-[var(--fg-heading)]">
+                        {allModels.find((m) => m.key === activeShowcaseSample.modelKey)?.label ??
+                          activeShowcaseSample.modelKey}{' '}
+                        · {activeShowcaseSample.label}
                       </span>
-                    )}
+                      <span className="text-[10px] text-[var(--fg-dim)]">
+                        {resolveShowcaseVoiceLabel(
+                          activeShowcaseSample,
+                          t('benchmarks.voiceArena.showcaseVoiceNativeFallback'),
+                          t('benchmarks.voiceArena.showcaseVoiceClonedFallback')
+                        )}
+                      </span>
+                      {activeShowcaseSample.sentenceLabel && (
+                        <span className="text-[10px] text-[var(--accent)]">
+                          {activeShowcaseSample.sentenceLabel}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 font-mono text-[10px] tabular-nums shrink-0">
+                      {typeof activeShowcaseSample.durationSec === 'number' && (
+                        <span className="text-[var(--fg)]">
+                          {activeShowcaseSample.durationSec.toFixed(2)}s
+                        </span>
+                      )}
+                      {typeof activeShowcaseSample.werPct === 'number' && (
+                        <span className={showcaseWerToneClass(activeShowcaseSample.werPct)}>
+                          WER {activeShowcaseSample.werPct.toFixed(1)}%
+                        </span>
+                      )}
+                      {typeof activeShowcaseSample.cerPct === 'number' && (
+                        <span className="text-[var(--fg-dim)]">
+                          CER {activeShowcaseSample.cerPct.toFixed(1)}%
+                        </span>
+                      )}
+                      {typeof activeShowcaseSample.spkSimPct === 'number' && (
+                        <span className="text-[var(--c-new)]">
+                          SIM {activeShowcaseSample.spkSimPct.toFixed(1)}%
+                        </span>
+                      )}
+                      {playingId === `showcase-${activeShowcaseSample.id}` && (
+                        <button
+                          type="button"
+                          onClick={stopPlayback}
+                          className="btn-secondary !py-0.5 !px-1.5 text-[10px] cursor-pointer"
+                        >
+                          <Square size={9} />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 font-mono text-[10px] text-[var(--c-new)] tabular-nums shrink-0">
-                    {typeof activeShowcaseSample.durationSec === 'number' && (
-                      <span>{activeShowcaseSample.durationSec.toFixed(1)}s</span>
-                    )}
-                    {typeof activeShowcaseSample.werPct === 'number' && (
-                      <span>WER {activeShowcaseSample.werPct.toFixed(1)}%</span>
-                    )}
-                    {typeof activeShowcaseSample.spkSimPct === 'number' && (
-                      <span>SIM {activeShowcaseSample.spkSimPct.toFixed(1)}%</span>
-                    )}
-                    {playingId === `showcase-${activeShowcaseSample.id}` && (
-                      <button
-                        type="button"
-                        onClick={stopPlayback}
-                        className="btn-secondary !py-0.5 !px-1.5 text-[10px] cursor-pointer"
-                      >
-                        <Square size={9} />
-                      </button>
-                    )}
-                  </div>
+                  {activeShowcaseSample.text && (
+                    <p className="text-[10.5px] text-[var(--fg-dim)]">
+                      &ldquo;{activeShowcaseSample.text}&rdquo;
+                    </p>
+                  )}
+                  {activeShowcaseSample.note && (
+                    <p className="text-[10px] font-mono text-[var(--fg-dim)]">
+                      {activeShowcaseSample.note}
+                    </p>
+                  )}
                 </div>
               )}
             </div>

@@ -3832,7 +3832,26 @@
       "plScalingHelpsHigh": "Längeres Training / mehr Daten helfen stark",
       "plScalingHelpsModerate": "Bereits stark; LoRA verfeinert die Klangfarbe",
       "plScalingHelpsLimited": "Begrenzter Gewinn bei PL-Basis",
-      "plScalingHelpsNone": "Nicht für PL geeignet (fremder Tokenizer)"
+      "plScalingHelpsNone": "Nicht für PL geeignet (fremder Tokenizer)",
+      "showcaseCountFiltered": "{{shown}} / {{total}} Clips",
+      "showcaseGroupByLabel": "Gruppieren:",
+      "showcaseGroupModel": "Modell",
+      "showcaseGroupVoice": "Stimme",
+      "showcaseGroupSentence": "Satz",
+      "showcaseStageAll": "Alle",
+      "showcaseStageNative": "Nativ",
+      "showcaseStageZeroShot": "Zero-Shot",
+      "showcaseStageSmoke": "Smoke",
+      "showcaseStagePilot": "Pilot",
+      "showcaseStageFull": "Voll",
+      "showcaseVoiceNativeFallback": "Native Modellstimme",
+      "showcaseVoiceClonedFallback": "Geklonte Stimme",
+      "showcaseStepsShort": "{{steps}} Schr.",
+      "showcaseEpochsShort": "{{epochs}} Ep.",
+      "showcaseTrainTimeShort": "Training {{time}}",
+      "showcaseNoFilteredMatches": "Keine Clips für diesen Stufenfilter.",
+      "showcaseExpandToggle": "Liste öffnen",
+      "showcaseCollapseToggle": "Liste einklappen"
     }
   },
   "common": {
