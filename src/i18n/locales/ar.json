@@ -3851,7 +3851,19 @@
       "showcaseTrainTimeShort": "تدريب {{time}}",
       "showcaseNoFilteredMatches": "لا توجد مقاطع تطابق مرحلة التدريب المحددة.",
       "showcaseExpandToggle": "توسيع القائمة",
-      "showcaseCollapseToggle": "طي القائمة"
+      "showcaseCollapseToggle": "طي القائمة",
+      "showcaseGroupLanguage": "اللغة",
+      "showcaseFilterVoiceLabel": "الصوت:",
+      "showcaseFilterLangLabel": "اللغة:",
+      "showcaseFilterLoraLabel": "الوضع/LoRA:",
+      "showcaseTrackNative": "صوت أصلي (بدون LoRA)",
+      "showcaseTrackClone": "استنساخ صفري (بدون LoRA)",
+      "showcaseTrackLoraSmoke": "LoRA · سريع",
+      "showcaseTrackLoraPilot": "LoRA · تجريبي",
+      "showcaseTrackLoraFull": "LoRA · كامل",
+      "showcaseTrackNativeShort": "أصلي",
+      "showcaseTrackCloneShort": "استنساخ",
+      "showcaseTrackLoraShort": "LoRA"
     }
   },
   "common": {

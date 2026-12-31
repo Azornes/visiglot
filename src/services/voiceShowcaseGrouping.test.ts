@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { VoiceShowcaseSample } from '../types/index.ts';
 import {
+  buildNestedShowcaseSections,
   filterShowcaseSamples,
   formatCompactLearningRate,
   formatDatasetSummary,
   formatSampleRateKhz,
   formatTrainDuration,
+  getAvailableShowcaseLanguages,
   getAvailableShowcaseStages,
+  getAvailableShowcaseVoices,
   groupShowcaseSamples,
   resolveShowcaseStage,
 } from './voiceShowcaseGrouping.ts';
@@ -134,4 +137,62 @@ test('formats learning rate, sample rate, dataset, and train duration cleanly', 
   assert.equal(formatDatasetSummary(SAMPLES[0]), '1.21 h · 533');
   assert.equal(formatTrainDuration(65.1), '65 s');
   assert.equal(formatTrainDuration(185.4), '3m 05s');
+});
+
+test('builds nested voice + language + LoRA track hierarchy and filters by language', () => {
+  const mixed: VoiceShowcaseSample[] = [
+    ...SAMPLES,
+    {
+      id: 'cv3-en-clone',
+      modelKey: 'cosyvoice3',
+      mode: 'clone',
+      stage: 'zero-shot',
+      label: 'Klon EN',
+      audioPath: '/a/cv3_en_clone.wav',
+      text: 'In the evening...',
+      language: 'en',
+      voiceGroup: 'lektor-pl',
+      voiceName: 'Lektor PL',
+    },
+  ];
+
+  assert.deepEqual(getAvailableShowcaseLanguages(mixed), ['PL', 'EN']);
+  const voices = getAvailableShowcaseVoices(mixed, 'Natywny', 'Klon');
+  assert.deepEqual(
+    voices.map((v) => v.key),
+    ['lektor-pl', 'cloned', 'native']
+  );
+
+  const enOnly = filterShowcaseSamples(mixed, { language: 'en' });
+  assert.deepEqual(
+    enOnly.map((s) => s.id),
+    ['cv3-en-clone']
+  );
+
+  const nestedByModel = buildNestedShowcaseSections(mixed, 'model', {
+    getModelLabel: (k) => k,
+    fallbackNativeVoice: 'Natywny',
+    fallbackClonedVoice: 'Klon',
+  });
+  const cv3 = nestedByModel.find((g) => g.key === 'cosyvoice3');
+  assert.ok(cv3);
+  assert.deepEqual(
+    cv3.subgroups.map((sg) => `${sg.voiceKey}:${sg.language}`),
+    ['lektor-pl:PL', 'lektor-pl:EN', 'cloned:PL', 'native:PL']
+  );
+  const lektorPl = cv3.subgroups[0];
+  assert.deepEqual(
+    lektorPl.buckets.map((b) => b.track),
+    ['lora-full']
+  );
+
+  const nestedByLang = buildNestedShowcaseSections(mixed, 'language', {
+    getModelLabel: (k) => k,
+    fallbackNativeVoice: 'Natywny',
+    fallbackClonedVoice: 'Klon',
+  });
+  assert.deepEqual(
+    nestedByLang.map((g) => g.key),
+    ['PL', 'EN']
+  );
 });

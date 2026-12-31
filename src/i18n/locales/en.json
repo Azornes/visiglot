@@ -3851,7 +3851,19 @@
       "showcaseTrainTimeShort": "train {{time}}",
       "showcaseNoFilteredMatches": "No clips match the selected stage filter.",
       "showcaseExpandToggle": "Expand list",
-      "showcaseCollapseToggle": "Collapse list"
+      "showcaseCollapseToggle": "Collapse list",
+      "showcaseGroupLanguage": "Language",
+      "showcaseFilterVoiceLabel": "Voice:",
+      "showcaseFilterLangLabel": "Lang:",
+      "showcaseFilterLoraLabel": "Track:",
+      "showcaseTrackNative": "Native voice (no LoRA)",
+      "showcaseTrackClone": "Zero-shot clone (no LoRA)",
+      "showcaseTrackLoraSmoke": "LoRA · Smoke",
+      "showcaseTrackLoraPilot": "LoRA · Pilot",
+      "showcaseTrackLoraFull": "LoRA · Full",
+      "showcaseTrackNativeShort": "Native",
+      "showcaseTrackCloneShort": "Clone",
+      "showcaseTrackLoraShort": "LoRA"
     }
   },
   "common": {

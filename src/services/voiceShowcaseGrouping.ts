@@ -5,9 +5,11 @@
 
 import type { VoiceShowcaseSample } from '../types/index.ts';
 
-export type ShowcaseGroupBy = 'model' | 'voice' | 'sentence';
+export type ShowcaseGroupBy = 'model' | 'voice' | 'language' | 'sentence';
 
 export type ShowcaseStage = 'native' | 'zero-shot' | 'smoke' | 'pilot' | 'full';
+
+export type ShowcaseLoraTrack = 'native' | 'clone' | 'lora-smoke' | 'lora-pilot' | 'lora-full';
 
 export const SHOWCASE_STAGE_ORDER: readonly ShowcaseStage[] = [
   'native',
@@ -17,10 +19,46 @@ export const SHOWCASE_STAGE_ORDER: readonly ShowcaseStage[] = [
   'full',
 ];
 
+export const SHOWCASE_TRACK_ORDER: readonly ShowcaseLoraTrack[] = [
+  'native',
+  'clone',
+  'lora-smoke',
+  'lora-pilot',
+  'lora-full',
+];
+
+const LANGUAGE_ORDER = ['PL', 'EN', 'JA', 'DE', 'FR', 'ES', 'ZH', 'AR'];
+
 export interface ShowcaseGroup {
   key: string;
   label: string;
   samples: VoiceShowcaseSample[];
+}
+
+export interface ShowcaseLoraBucket {
+  track: ShowcaseLoraTrack;
+  samples: VoiceShowcaseSample[];
+}
+
+export interface ShowcaseNestedSubgroup {
+  key: string;
+  voiceKey: string;
+  voiceLabel: string;
+  language: string;
+  sampleCount: number;
+  buckets: ShowcaseLoraBucket[];
+}
+
+export interface ShowcaseNestedGroup {
+  key: string;
+  label: string;
+  sampleCount: number;
+  subgroups: ShowcaseNestedSubgroup[];
+}
+
+export interface ShowcaseVoiceOption {
+  key: string;
+  label: string;
 }
 
 export function resolveShowcaseStage(sample: VoiceShowcaseSample): ShowcaseStage {
@@ -81,6 +119,65 @@ export function resolveShowcaseSentenceLabel(sample: VoiceShowcaseSample): strin
   return lang || sample.label;
 }
 
+export function resolveShowcaseLanguage(sample: VoiceShowcaseSample): string {
+  const raw = (sample.language ?? '').trim().toUpperCase();
+  if (!raw) return 'OTHER';
+  return raw.split(/[-_]/)[0] || 'OTHER';
+}
+
+export function resolveShowcaseTrack(sample: VoiceShowcaseSample): ShowcaseLoraTrack {
+  const stage = resolveShowcaseStage(sample);
+  if (stage === 'native') return 'native';
+  if (stage === 'zero-shot') return 'clone';
+  if (stage === 'full') return 'lora-full';
+  if (stage === 'pilot') return 'lora-pilot';
+  return 'lora-smoke';
+}
+
+function compareLanguages(a: string, b: string): number {
+  const ia = LANGUAGE_ORDER.indexOf(a);
+  const ib = LANGUAGE_ORDER.indexOf(b);
+  if (ia !== -1 || ib !== -1) {
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  }
+  return a.localeCompare(b);
+}
+
+function compareVoiceKeys(a: string, b: string): number {
+  if (a === 'lektor-pl' && b !== 'lektor-pl') return -1;
+  if (b === 'lektor-pl' && a !== 'lektor-pl') return 1;
+  if (a === 'native' && b !== 'native') return 1;
+  if (b === 'native' && a !== 'native') return -1;
+  return a.localeCompare(b);
+}
+
+export function getAvailableShowcaseLanguages(
+  samples: readonly VoiceShowcaseSample[]
+): string[] {
+  const present = new Set<string>();
+  for (const s of samples) {
+    present.add(resolveShowcaseLanguage(s));
+  }
+  return Array.from(present).sort(compareLanguages);
+}
+
+export function getAvailableShowcaseVoices(
+  samples: readonly VoiceShowcaseSample[],
+  fallbackNative = 'Native model voice',
+  fallbackCloned = 'Cloned voice'
+): ShowcaseVoiceOption[] {
+  const map = new Map<string, string>();
+  for (const s of samples) {
+    const key = resolveShowcaseVoiceKey(s);
+    if (!map.has(key)) {
+      map.set(key, resolveShowcaseVoiceLabel(s, fallbackNative, fallbackCloned));
+    }
+  }
+  return Array.from(map.entries())
+    .map(([key, label]) => ({ key, label }))
+    .sort((a, b) => compareVoiceKeys(a.key, b.key));
+}
+
 export function getAvailableShowcaseStages(
   samples: readonly VoiceShowcaseSample[]
 ): ShowcaseStage[] {
@@ -93,11 +190,13 @@ export function getAvailableShowcaseStages(
 
 export function filterShowcaseSamples(
   samples: readonly VoiceShowcaseSample[],
-  opts: { stage?: ShowcaseStage | null; voiceGroup?: string | null }
+  opts: { stage?: ShowcaseStage | null; voiceGroup?: string | null; language?: string | null }
 ): VoiceShowcaseSample[] {
+  const targetLang = opts.language ? opts.language.trim().toUpperCase() : null;
   return samples.filter((s) => {
     if (opts.stage && resolveShowcaseStage(s) !== opts.stage) return false;
     if (opts.voiceGroup && resolveShowcaseVoiceKey(s) !== opts.voiceGroup) return false;
+    if (targetLang && resolveShowcaseLanguage(s) !== targetLang) return false;
     return true;
   });
 }
@@ -143,6 +242,9 @@ export function groupShowcaseSamples(
     if (groupBy === 'voice') {
       key = resolveShowcaseVoiceKey(sample);
       label = resolveShowcaseVoiceLabel(sample, fallbackNative, fallbackCloned);
+    } else if (groupBy === 'language') {
+      key = resolveShowcaseLanguage(sample);
+      label = key;
     } else if (groupBy === 'sentence') {
       key = resolveShowcaseSentenceKey(sample);
       label = resolveShowcaseSentenceLabel(sample);
@@ -164,13 +266,9 @@ export function groupShowcaseSamples(
   }));
 
   if (groupBy === 'voice') {
-    groups.sort((a, b) => {
-      if (a.key === 'lektor-pl') return -1;
-      if (b.key === 'lektor-pl') return 1;
-      if (a.key === 'native') return 1;
-      if (b.key === 'native') return -1;
-      return a.label.localeCompare(b.label);
-    });
+    groups.sort((a, b) => compareVoiceKeys(a.key, b.key));
+  } else if (groupBy === 'language') {
+    groups.sort((a, b) => compareLanguages(a.key, b.key));
   } else if (groupBy === 'sentence') {
     const order = ['pl-s1', 'pl-s2', 'en-s1', 'ja-s1'];
     groups.sort((a, b) => {
@@ -183,6 +281,90 @@ export function groupShowcaseSamples(
     });
   }
   return groups;
+}
+
+/**
+ * Builds a 3-level hierarchy for effortless comparison:
+ *   Top group (Model / Voice / Language / Sentence)
+ *     -> Subgroup (Voice + Language pair)
+ *       -> LoRA track bucket (Native / Clone / LoRA Smoke / LoRA Pilot / LoRA Full)
+ */
+export function buildNestedShowcaseSections(
+  samples: readonly VoiceShowcaseSample[],
+  groupBy: ShowcaseGroupBy,
+  opts: {
+    getModelLabel?: (modelKey: string) => string;
+    fallbackNativeVoice?: string;
+    fallbackClonedVoice?: string;
+  } = {}
+): ShowcaseNestedGroup[] {
+  const fallbackNative = opts.fallbackNativeVoice ?? 'Native model voice';
+  const fallbackCloned = opts.fallbackClonedVoice ?? 'Cloned voice';
+  const topGroups = groupShowcaseSamples(samples, groupBy, opts);
+
+  return topGroups.map((tg) => {
+    const subMap = new Map<
+      string,
+      {
+        voiceKey: string;
+        voiceLabel: string;
+        language: string;
+        buckets: Map<ShowcaseLoraTrack, VoiceShowcaseSample[]>;
+      }
+    >();
+
+    for (const sample of tg.samples) {
+      const voiceKey = resolveShowcaseVoiceKey(sample);
+      const voiceLabel = resolveShowcaseVoiceLabel(sample, fallbackNative, fallbackCloned);
+      const language = resolveShowcaseLanguage(sample);
+      const subKey = `${voiceKey}::${language}`;
+      let sub = subMap.get(subKey);
+      if (!sub) {
+        sub = {
+          voiceKey,
+          voiceLabel,
+          language,
+          buckets: new Map<ShowcaseLoraTrack, VoiceShowcaseSample[]>(),
+        };
+        subMap.set(subKey, sub);
+      }
+      const track = resolveShowcaseTrack(sample);
+      const list = sub.buckets.get(track) ?? [];
+      list.push(sample);
+      sub.buckets.set(track, list);
+    }
+
+    const subgroups: ShowcaseNestedSubgroup[] = Array.from(subMap.entries())
+      .map(([key, sub]) => {
+        const buckets: ShowcaseLoraBucket[] = SHOWCASE_TRACK_ORDER.filter((t) =>
+          sub.buckets.has(t)
+        ).map((track) => ({
+          track,
+          samples: sortShowcaseSamples(sub.buckets.get(track) ?? []),
+        }));
+        const sampleCount = buckets.reduce((acc, b) => acc + b.samples.length, 0);
+        return {
+          key,
+          voiceKey: sub.voiceKey,
+          voiceLabel: sub.voiceLabel,
+          language: sub.language,
+          sampleCount,
+          buckets,
+        };
+      })
+      .sort((a, b) => {
+        const vcmp = compareVoiceKeys(a.voiceKey, b.voiceKey);
+        if (vcmp !== 0) return vcmp;
+        return compareLanguages(a.language, b.language);
+      });
+
+    return {
+      key: tg.key,
+      label: tg.label,
+      sampleCount: tg.samples.length,
+      subgroups,
+    };
+  });
 }
 
 /** Compact scientific formatting for tiny learning rates (e.g. 0.000002 -> "2e-6"). */

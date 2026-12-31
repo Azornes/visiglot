@@ -3851,7 +3851,19 @@
       "showcaseTrainTimeShort": "trening {{time}}",
       "showcaseNoFilteredMatches": "Brak próbek pasujących do wybranego etapu.",
       "showcaseExpandToggle": "Rozwiń listę",
-      "showcaseCollapseToggle": "Zwiń listę"
+      "showcaseCollapseToggle": "Zwiń listę",
+      "showcaseGroupLanguage": "Język",
+      "showcaseFilterVoiceLabel": "Głos:",
+      "showcaseFilterLangLabel": "Język:",
+      "showcaseFilterLoraLabel": "Tryb/LoRA:",
+      "showcaseTrackNative": "Głos natywny (bez LoRA)",
+      "showcaseTrackClone": "Klon zero-shot (bez LoRA)",
+      "showcaseTrackLoraSmoke": "LoRA · Smoke",
+      "showcaseTrackLoraPilot": "LoRA · Pilot",
+      "showcaseTrackLoraFull": "LoRA · Pełna",
+      "showcaseTrackNativeShort": "Natywny",
+      "showcaseTrackCloneShort": "Klon",
+      "showcaseTrackLoraShort": "LoRA"
     }
   },
   "common": {

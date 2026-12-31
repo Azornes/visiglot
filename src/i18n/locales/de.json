@@ -3851,7 +3851,19 @@
       "showcaseTrainTimeShort": "Training {{time}}",
       "showcaseNoFilteredMatches": "Keine Clips für diesen Stufenfilter.",
       "showcaseExpandToggle": "Liste öffnen",
-      "showcaseCollapseToggle": "Liste einklappen"
+      "showcaseCollapseToggle": "Liste einklappen",
+      "showcaseGroupLanguage": "Sprache",
+      "showcaseFilterVoiceLabel": "Stimme:",
+      "showcaseFilterLangLabel": "Sprache:",
+      "showcaseFilterLoraLabel": "Track/LoRA:",
+      "showcaseTrackNative": "Native Stimme (ohne LoRA)",
+      "showcaseTrackClone": "Zero-Shot-Klon (ohne LoRA)",
+      "showcaseTrackLoraSmoke": "LoRA · Smoke",
+      "showcaseTrackLoraPilot": "LoRA · Pilot",
+      "showcaseTrackLoraFull": "LoRA · Voll",
+      "showcaseTrackNativeShort": "Nativ",
+      "showcaseTrackCloneShort": "Klon",
+      "showcaseTrackLoraShort": "LoRA"
     }
   },
   "common": {
