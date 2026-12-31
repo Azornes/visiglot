@@ -21,8 +21,10 @@ import {
   isCommercialSafeLicense,
   isRedundantCatalogEntry,
   isSecondaryModelVariant,
+  parseModelRowTitle,
   recommendQuantForHardware,
   resolveActiveTtsLicenseInfo,
+  sortInventoryItems,
   summarizeModelInventory,
 } from './modelCenter.ts';
 import type { RuntimeModelCatalogItem, RuntimeModelInventoryItem } from '../types/index.ts';
@@ -153,6 +155,30 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
   assert.equal(crisperGroup.secondaryItems.length, 4);
 
   assert.equal(formatModelRowTitle('Qwen3-ASR 0.6B — download from Hugging Face'), 'Qwen3-ASR 0.6B');
+  assert.equal(formatModelRowTitle('large-v3 — highest quality (Q8_0 GGUF)'), 'large-v3 — highest quality');
+  assert.deepEqual(parseModelRowTitle('large-v3 — highest quality (Q8_0 GGUF)'), {
+    name: 'large-v3',
+    tagline: 'Highest quality',
+  });
+  assert.deepEqual(parseModelRowTitle('large-v2 (Q8_0 GGUF)'), {
+    name: 'large-v2',
+    tagline: null,
+  });
+  assert.deepEqual(parseModelRowTitle('MOSS Transcribe-Diarize 0.9B — reference weights (BF16 GGUF)'), {
+    name: 'MOSS Transcribe-Diarize 0.9B',
+    tagline: 'Reference weights',
+  });
+
+  // Compatibility aliases stay hidden even when reported as downloaded (unless actively loaded)
+  const turboItem = inventory.find((i) => i.backend === 'whisper' && i.configuredReference === 'turbo')!;
+  assert.equal(isRedundantCatalogEntry({ ...turboItem, downloaded: true }), true);
+  assert.equal(isRedundantCatalogEntry({ ...turboItem, downloaded: true, loaded: true }), false);
+
+  // Specialized Whisper models (Breeze-ASR-25) collapse to secondary unless zh is preferred
+  const breezeItem = inventory.find((i) => i.backend === 'whisper' && i.configuredReference === 'Breeze-ASR-25')!;
+  const breezeMeta = catalogByRef.get('whisper::Breeze-ASR-25');
+  assert.equal(isSecondaryModelVariant(breezeItem, breezeMeta, ['en', 'pl']), true);
+  assert.equal(isSecondaryModelVariant(breezeItem, breezeMeta, ['zh', 'en']), false);
   assert.equal(getModelBackendMeta('fish-speech').displayName, 'Fish Speech');
   assert.equal(getBackendRuntimeRequirement('audiocpp'), 'audiocpp');
   assert.equal(getBackendRuntimeRequirement('qwen3-asr'), 'audiocpp');
@@ -321,4 +347,50 @@ test('modelCenter — classifyModelLicense and commercial-safe filtering work ac
   );
   const cloneFiltered = filterInventoryItems(inv, 'clone', '', { catalogByRef: byRef });
   assert.equal(cloneFiltered.length, 4);
+});
+
+test('modelCenter — sortInventoryItems orders metrics and keeps nulls last', () => {
+  const catalog = buildCatalogFallbackItems();
+  const byRef = new Map(catalog.map((c) => [`${c.backend}::${c.value}`, c]));
+  const refs = ['tiny', 'base', 'large-v3', 'large-v1'];
+  const items: RuntimeModelInventoryItem[] = refs.map((ref) => {
+    const meta = byRef.get(`whisper::${ref}`)!;
+    return {
+      backend: meta.backend,
+      displayName: meta.label,
+      package: meta.package,
+      capabilities: meta.capabilities,
+      runtimeAvailable: true,
+      cuda: true,
+      estimatedSizeBytes: meta.estimatedSizeBytes ?? null,
+      estimatedVramGb: meta.estimatedVramGb ?? null,
+      cudaRecommended: meta.cudaRecommended,
+      configuredReference: meta.value,
+      resolvedReference: null,
+      downloaded: false,
+      sizeBytes: null,
+      loaded: false,
+      loadedCount: 0,
+      canDownload: true,
+      canDelete: false,
+      status: 'not-downloaded',
+    };
+  });
+  const ctx = {
+    catalogByRef: byRef,
+    preferredLanguages: ['en', 'pl'],
+    hardwareTier: 'gpu-high' as const,
+    selectedQuants: {},
+  };
+
+  const byQualityAsc = sortInventoryItems(items, 'quality', 'asc', ctx).map((i) => i.configuredReference);
+  assert.equal(byQualityAsc[0], 'large-v3');
+  assert.equal(byQualityAsc[byQualityAsc.length - 1], 'large-v1');
+
+  const bySpeedDesc = sortInventoryItems(items, 'speed', 'desc', ctx).map((i) => i.configuredReference);
+  assert.equal(bySpeedDesc[0], 'tiny');
+  assert.equal(bySpeedDesc[bySpeedDesc.length - 1], 'large-v1');
+
+  const bySizeAsc = sortInventoryItems(items, 'size', 'asc', ctx).map((i) => i.configuredReference);
+  assert.equal(bySizeAsc[0], 'tiny');
 });

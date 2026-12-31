@@ -1,17 +1,25 @@
-import React from 'react';
-import { Download, Loader2, Play, Square, Star, Trash2, X } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  ChevronRight,
+  Download,
+  Loader2,
+  Play,
+  Square,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { ProgressBar } from '../../../../shared-ui';
 import {
   computeDownloadFraction,
   computeModelGrade,
   computeModelSpeedLevel,
-  estimateVramGbFromSize,
   formatDownloadEta,
   formatModelBytes,
-  formatModelRowTitle,
   getBackendRuntimeRequirement,
-  recommendQuantForHardware,
+  getDisplayMetricsForItem,
+  parseModelRowTitle,
   resolveModelLicenseTier,
   type HardwareTier,
 } from '../../../../utils/modelCenter';
@@ -40,6 +48,10 @@ export interface ModelCenterInventoryRowProps {
   onStartModelDownload: (item: RuntimeModelInventoryItem, quant?: string) => void;
   onLoadOrUnloadModel: (item: RuntimeModelInventoryItem) => void;
   onRequestDelete: (item: RuntimeModelInventoryItem) => void;
+  gridTemplate?: string;
+  showQualityCol?: boolean;
+  showSpeedCol?: boolean;
+  showQuantCol?: boolean;
 }
 
 export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = ({
@@ -60,415 +72,588 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
   onStartModelDownload,
   onLoadOrUnloadModel,
   onRequestDelete,
+  gridTemplate,
+  showQualityCol = false,
+  showSpeedCol = false,
+  showQuantCol = false,
 }) => {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
   const itemKey = `${item.backend}::${item.configuredReference}`;
   const prog = activeJob?.job?.progressPayload;
   const fraction = prog ? computeDownloadFraction(prog) : null;
-  const rowTitle = formatModelRowTitle(item.displayName);
+  const parsedTitle = parseModelRowTitle(item.displayName);
   const isDramaRow = item.backend === 'audiocpp';
   const missingRuntimeHint = t('modelCenter.runtimeMissingHintNamed', {
     runtime: getRequiredRuntimeShortName(getBackendRuntimeRequirement(item.backend)),
   });
-  const rowQuants = item.availableQuants?.length
-    ? item.availableQuants
-    : (catalogMeta?.quants ?? []);
-  const recQuant = recommendQuantForHardware(rowQuants, hardwareTier, catalogMeta?.defaultQuant);
-  const chosenQuant = selectedQuant || item.installedQuant || recQuant || '';
-  const chosenQuantObj = rowQuants.find(
-    (q) => q.quant.toUpperCase() === chosenQuant.toUpperCase()
+  const {
+    rowQuants,
+    recQuant,
+    chosenQuant,
+    chosenQuantObj,
+    displayDiskBytes,
+    displayVramGb,
+    displaySpeed,
+  } = getDisplayMetricsForItem(item, catalogMeta, hardwareTier, selectedQuant);
+
+  const grade = computeModelGrade(catalogMeta, preferredLanguages);
+  const speedLevel = computeModelSpeedLevel(displaySpeed);
+  const pick = catalogPicks.get(itemKey);
+  const licenseTier = catalogMeta?.license ? resolveModelLicenseTier(catalogMeta) : 'unknown';
+
+  const subtitle = isDramaRow && !item.downloaded
+    ? t('modelCenter.dramaDownloadNote')
+    : parsedTitle.tagline || catalogMeta?.description || null;
+
+  const gradeColor = grade
+    ? grade.letter === 'A' || grade.letter === 'B'
+      ? 'var(--c-working)'
+      : grade.letter === 'C'
+        ? 'var(--c-processing)'
+        : 'var(--c-errored)'
+    : null;
+
+  const pickColor =
+    pick === 'accurate'
+      ? 'var(--c-working)'
+      : pick === 'fastest'
+        ? 'var(--c-new)'
+        : 'var(--accent)';
+
+  const licenseStyle =
+    licenseTier === 'commercial-safe'
+      ? {
+          backgroundColor: 'color-mix(in srgb, var(--c-working) 14%, transparent)',
+          color: 'var(--c-working)',
+        }
+      : licenseTier === 'non-commercial'
+        ? {
+            backgroundColor: 'color-mix(in srgb, var(--c-errored) 15%, transparent)',
+            color: 'var(--c-errored)',
+          }
+        : licenseTier === 'conditional'
+          ? {
+              backgroundColor: 'color-mix(in srgb, var(--c-new) 15%, transparent)',
+              color: 'var(--c-new)',
+            }
+          : undefined;
+
+  const licenseTitle =
+    licenseTier === 'commercial-safe'
+      ? t('modelCenter.licenseSafe', { defaultValue: 'Commercial-safe license' })
+      : licenseTier === 'non-commercial'
+        ? t('modelCenter.licenseNonCommercial', {
+            defaultValue: 'Non-commercial / research weights only',
+          })
+        : licenseTier === 'conditional'
+          ? t('modelCenter.licenseConditional', {
+              defaultValue: 'Conditional / review license terms',
+            })
+          : undefined;
+
+  const renderGradeBadge = () =>
+    grade && gradeColor ? (
+      <span
+        className="inline-flex items-center justify-center text-[10px] px-1.5 py-0.5 rounded font-semibold tabular-nums whitespace-nowrap"
+        style={{
+          backgroundColor: `color-mix(in srgb, ${gradeColor} 15%, transparent)`,
+          color: gradeColor,
+        }}
+        title={`WER/CER: ${grade.error.toFixed(1)}% (${preferredLanguages.join(', ')})`}
+      >
+        {grade.letter} · {grade.error.toFixed(1)}%
+      </span>
+    ) : (
+      <span className="text-[11px] text-[var(--fg-dim)]/50">—</span>
+    );
+
+  const renderSpeedMeter = () =>
+    speedLevel && displaySpeed ? (
+      <span
+        className="inline-flex items-center justify-center gap-0.5 text-[10px] text-[var(--fg-dim)] tabular-nums whitespace-nowrap"
+        title={`${displaySpeed.toFixed(1)}× RT (${hardwareTier === 'cpu' ? 'CPU' : 'GPU'})`}
+      >
+        {Array.from({ length: 4 }).map((_, barIdx) => (
+          <span
+            key={barIdx}
+            className="w-[2px] rounded-full"
+            style={{
+              height: `${5 + barIdx * 2}px`,
+              backgroundColor:
+                barIdx < speedLevel ? 'var(--accent)' : 'var(--border-strong)',
+            }}
+          />
+        ))}
+        <span className="ms-0.5 text-[var(--fg)]">{Math.round(displaySpeed)}×</span>
+      </span>
+    ) : (
+      <span className="text-[11px] text-[var(--fg-dim)]/50">—</span>
+    );
+
+  const renderQuantCell = () => {
+    if (!item.downloaded && rowQuants.length > 1) {
+      const selectedTitle = chosenQuantObj
+        ? `${chosenQuantObj.quant} · ${formatModelBytes(chosenQuantObj.sizeBytes)}${
+            chosenQuantObj.quant === recQuant ? ' ★' : ''
+          }`
+        : t('modelCenter.quantSelectLabel');
+      return (
+        <select
+          value={chosenQuant}
+          onChange={(e) => onSelectQuant(itemKey, e.target.value)}
+          aria-label={t('modelCenter.quantSelectLabel')}
+          title={selectedTitle}
+          data-testid="model-center-quant-select"
+          className="form-input text-[10px] font-mono !py-0.5 !px-1.5 h-[26px] w-full max-w-[92px] cursor-pointer"
+        >
+          {rowQuants.map((q) => (
+            <option key={q.quant} value={q.quant}>
+              {q.quant}
+              {q.quant === recQuant ? ' ★' : ''}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    const staticQuant = item.installedQuant || (rowQuants.length === 1 ? rowQuants[0].quant : '');
+    if (staticQuant) {
+      return (
+        <span
+          className={`inline-flex items-center justify-center text-[10px] px-1.5 py-0.5 rounded font-mono whitespace-nowrap ${
+            item.installedQuant
+              ? 'bg-[var(--accent)]/12 text-[var(--accent)]'
+              : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+          }`}
+        >
+          {staticQuant}
+        </span>
+      );
+    }
+    return <span className="text-[11px] text-[var(--fg-dim)]/50">—</span>;
+  };
+
+  const renderActions = () => (
+    <div className="flex items-center justify-end @[720px]:justify-center gap-1 shrink-0">
+      {activeJob ? (
+        <button
+          type="button"
+          onClick={() => onCancelDownload(itemKey, activeJob.jobId)}
+          title={t('modelCenter.cancel')}
+          aria-label={t('modelCenter.cancel')}
+          className="btn-secondary inline-flex items-center justify-center w-7 h-7 !p-0 text-[var(--c-errored)]"
+        >
+          <X size={14} className="shrink-0" />
+        </button>
+      ) : isDramaRow ? (
+        !item.downloaded && (
+          <button
+            type="button"
+            onClick={onDownloadDrama3}
+            disabled={isDownloadingDrama}
+            title={
+              !item.runtimeAvailable
+                ? `${t('modelCenter.downloadDrama3')} — ${missingRuntimeHint}`
+                : t('modelCenter.downloadDrama3')
+            }
+            aria-label={t('modelCenter.downloadDrama3')}
+            className={`${
+              item.runtimeAvailable ? 'btn-primary' : 'btn-secondary'
+            } inline-flex items-center justify-center w-7 h-7 !p-0`}
+          >
+            {isDownloadingDrama ? (
+              <Loader2 size={14} className="shrink-0 animate-spin" />
+            ) : (
+              <Download size={14} className="shrink-0" />
+            )}
+          </button>
+        )
+      ) : (
+        <>
+          {!item.downloaded && item.canDownload && (
+            <button
+              type="button"
+              onClick={() => onStartModelDownload(item, chosenQuant || undefined)}
+              disabled={actionBusyKey === `dl-${itemKey}`}
+              title={
+                !item.runtimeAvailable
+                  ? `${t('modelCenter.downloadAction')} — ${missingRuntimeHint}`
+                  : t('modelCenter.downloadAction')
+              }
+              aria-label={t('modelCenter.downloadAction')}
+              className={`${
+                item.runtimeAvailable ? 'btn-primary' : 'btn-secondary'
+              } inline-flex items-center justify-center w-7 h-7 !p-0`}
+            >
+              {actionBusyKey === `dl-${itemKey}` ? (
+                <Loader2 size={14} className="shrink-0 animate-spin" />
+              ) : (
+                <Download size={14} className="shrink-0" />
+              )}
+            </button>
+          )}
+          {item.runtimeAvailable && (item.downloaded || item.loaded) && (
+            <button
+              type="button"
+              onClick={() => onLoadOrUnloadModel(item)}
+              disabled={actionBusyKey === `vram-${itemKey}`}
+              title={
+                item.loaded ? t('modelCenter.unloadAction') : t('modelCenter.loadAction')
+              }
+              aria-label={
+                item.loaded ? t('modelCenter.unloadAction') : t('modelCenter.loadAction')
+              }
+              className="btn-secondary inline-flex items-center justify-center w-7 h-7 !p-0"
+            >
+              {actionBusyKey === `vram-${itemKey}` ? (
+                <Loader2 size={14} className="shrink-0 animate-spin" />
+              ) : item.loaded ? (
+                <Square size={12} className="shrink-0" />
+              ) : (
+                <Play size={14} className="shrink-0" />
+              )}
+            </button>
+          )}
+          {item.canDelete && (
+            <button
+              type="button"
+              onClick={() => onRequestDelete(item)}
+              disabled={actionBusyKey === `del-${itemKey}`}
+              title={t('modelCenter.deleteAction')}
+              aria-label={t('modelCenter.deleteAction')}
+              className="btn-secondary inline-flex items-center justify-center w-7 h-7 !p-0 text-[var(--c-errored)]"
+            >
+              <Trash2 size={14} className="shrink-0" />
+            </button>
+          )}
+        </>
+      )}
+    </div>
   );
-  const displayDiskBytes = item.downloaded
-    ? (item.sizeBytes ?? item.estimatedSizeBytes)
-    : (chosenQuantObj?.sizeBytes ?? item.sizeBytes ?? item.estimatedSizeBytes);
-  const displayVramGb = item.downloaded
-    ? item.estimatedVramGb
-    : estimateVramGbFromSize(chosenQuantObj?.sizeBytes, item.estimatedVramGb);
-  const displaySpeed =
-    hardwareTier === 'cpu'
-      ? (catalogMeta?.perfCpu ?? catalogMeta?.perfAccel)
-      : catalogMeta?.perfAccel;
+
+  const normalizedPrefs = new Set(
+    preferredLanguages.map((l) => l.trim().toLowerCase().split(/[-_]/)[0]).filter(Boolean)
+  );
+  const accuracyEntries = catalogMeta?.accuracy
+    ? Object.entries(catalogMeta.accuracy)
+        .filter(([, val]) => typeof val === 'number' && Number.isFinite(val))
+        .sort(([langA, errA], [langB, errB]) => {
+          const prefA = normalizedPrefs.has(langA.toLowerCase()) ? 0 : 1;
+          const prefB = normalizedPrefs.has(langB.toLowerCase()) ? 0 : 1;
+          if (prefA !== prefB) return prefA - prefB;
+          return errA - errB;
+        })
+    : [];
 
   return (
     <div
-      className={`px-3.5 py-2.5 transition-colors hover:bg-[var(--panel-hover)]/45 ${
+      className={`px-3.5 py-2 border-s-2 transition-colors hover:bg-[var(--panel-hover)]/45 ${
         item.loaded
-          ? 'bg-[var(--c-working)]/5'
+          ? 'border-s-[var(--c-working)] bg-[var(--c-working)]/6'
           : item.downloaded
-            ? 'bg-[var(--accent)]/5'
-            : ''
+            ? 'border-s-[var(--accent)] bg-[var(--accent)]/5'
+            : 'border-s-transparent'
       }`}
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-semibold text-[var(--fg-heading)]">
-              {rowTitle}
-            </span>
-            {catalogMeta?.recommended && (
-              <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-medium">
-                <Star size={10} />
-                {t('modelCenter.recommended')}
-              </span>
-            )}
-            {(() => {
-              const pick = catalogPicks.get(itemKey);
-              if (!pick) return null;
-              const pickColor =
-                pick === 'accurate'
-                  ? 'var(--c-working)'
-                  : pick === 'fastest'
-                    ? 'var(--c-new)'
-                    : 'var(--accent)';
-              return (
-                <span
-                  className="text-[10px] px-1.5 py-0.5 rounded font-medium"
-                  style={{
-                    backgroundColor: `color-mix(in srgb, ${pickColor} 16%, transparent)`,
-                    color: pickColor,
-                  }}
-                >
-                  {pick === 'accurate'
-                    ? t('modelCenter.pickAccurate')
-                    : pick === 'fastest'
-                      ? t('modelCenter.pickFastest')
-                      : t('modelCenter.pickBestFit')}
-                </span>
-              );
-            })()}
-            {catalogMeta?.streaming && (
-              <span
-                className="text-[10px] px-1.5 py-0.5 rounded font-medium"
-                style={{
-                  backgroundColor: 'color-mix(in srgb, var(--c-processing) 15%, transparent)',
-                  color: 'var(--c-processing)',
-                }}
+      <div
+        className="flex flex-col gap-1.5 @[720px]:grid @[720px]:items-center @[720px]:gap-x-3 @[720px]:gap-y-0"
+        style={gridTemplate ? { gridTemplateColumns: gridTemplate } : undefined}
+      >
+        {/* MODEL column */}
+        <div className="min-w-0 flex flex-col gap-0.5">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => setDetailsOpen((prev) => !prev)}
+                aria-expanded={detailsOpen}
+                aria-label={
+                  detailsOpen ? t('modelCenter.detailsHide') : t('modelCenter.detailsShow')
+                }
+                title={
+                  detailsOpen ? t('modelCenter.detailsHide') : t('modelCenter.detailsShow')
+                }
+                className="flex items-center gap-1 min-w-0 text-start cursor-pointer group/title"
               >
-                {t('modelCenter.streamingBadge')}
-              </span>
-            )}
-            {(() => {
-              const grade = computeModelGrade(catalogMeta, preferredLanguages);
-              if (!grade) return null;
-              const gradeColor =
-                grade.letter === 'A' || grade.letter === 'B'
-                  ? 'var(--c-working)'
-                  : grade.letter === 'C'
-                    ? 'var(--c-processing)'
-                    : 'var(--c-errored)';
-              return (
-                <span
-                  className="text-[10px] px-1.5 py-0.5 rounded font-semibold tabular-nums"
-                  style={{
-                    backgroundColor: `color-mix(in srgb, ${gradeColor} 16%, transparent)`,
-                    color: gradeColor,
-                  }}
-                  title={`WER/CER: ${grade.error.toFixed(1)}% (${preferredLanguages.join(', ')})`}
-                >
-                  {grade.letter} · {grade.error.toFixed(1)}%
+                <ChevronRight
+                  size={13}
+                  className={`shrink-0 text-[var(--fg-dim)] group-hover/title:text-[var(--fg)] transition-transform duration-150 ${
+                    detailsOpen ? 'rotate-90 text-[var(--accent)]' : 'rtl:rotate-180'
+                  }`}
+                />
+                <span className="text-xs font-semibold text-[var(--fg-heading)] truncate group-hover/title:text-[var(--accent)] transition-colors">
+                  {parsedTitle.name}
                 </span>
-              );
-            })()}
-            {(() => {
-              const lvl = computeModelSpeedLevel(displaySpeed);
-              if (!lvl || !displaySpeed) return null;
-              return (
-                <span
-                  className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] tabular-nums"
-                  title={`${displaySpeed.toFixed(1)}× RT (${hardwareTier === 'cpu' ? 'CPU' : 'GPU'})`}
-                >
-                  {Array.from({ length: 4 }).map((_, barIdx) => (
-                    <span
-                      key={barIdx}
-                      className="w-[2px] rounded-full"
-                      style={{
-                        height: `${5 + barIdx * 2}px`,
-                        backgroundColor:
-                          barIdx < lvl ? 'var(--accent)' : 'var(--border-strong)',
-                      }}
-                    />
-                  ))}
-                  <span className="ms-0.5">{Math.round(displaySpeed)}×</span>
-                </span>
-              );
-            })()}
-            {item.installedQuant && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/12 text-[var(--accent)] font-mono">
-                {item.installedQuant}
-              </span>
-            )}
-            {catalogMeta?.modelCapabilities && (() => {
-              const caps = catalogMeta.modelCapabilities;
-              return (
-                <>
-                  {caps.voiceCloning && (
-                    <span
-                      className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-medium"
-                      title={caps.notes || undefined}
-                    >
-                      {t('modelCenter.capBadge.clone')}
-                    </span>
-                  )}
-                  {caps.voiceDesign && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-medium">
-                      {t('modelCenter.capBadge.voiceDesign')}
-                    </span>
-                  )}
-                  {caps.presetOnly && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-medium">
-                      {t('modelCenter.capBadge.presetOnly')}
-                    </span>
-                  )}
-                  {(caps.loraRuntime === 'session' || caps.loraRuntime === 'per_request') && (
-                    <span
-                      className="text-[10px] px-1.5 py-0.5 rounded font-medium"
-                      style={{
-                        backgroundColor: 'color-mix(in srgb, var(--accent) 14%, transparent)',
-                        color: 'var(--accent)',
-                      }}
-                      title={
-                        caps.loraRuntime === 'per_request'
-                          ? t('modelCenter.capBadge.loraPerRequestTitle')
-                          : t('modelCenter.capBadge.loraSessionTitle')
-                      }
-                    >
-                      {caps.loraRuntime === 'per_request'
-                        ? t('modelCenter.capBadge.loraLive')
-                        : t('modelCenter.capBadge.lora')}
-                    </span>
-                  )}
-                  {caps.loraTraining === 'supported' && (
-                    <span
-                      className="text-[10px] px-1.5 py-0.5 rounded font-medium"
-                      style={{
-                        backgroundColor: 'color-mix(in srgb, var(--c-working) 14%, transparent)',
-                        color: 'var(--c-working)',
-                      }}
-                      title={
-                        caps.trainingVramGb
-                          ? t('modelCenter.capBadge.trainableVramTitle', { vram: caps.trainingVramGb })
-                          : t('modelCenter.capBadge.trainableTitle')
-                      }
-                    >
-                      {t('modelCenter.capBadge.trainable')}
-                    </span>
-                  )}
-                  {caps.polishNative && (
-                    <span
-                      className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)] font-semibold"
-                      title={t('modelCenter.capBadge.polishNativeTitle')}
-                    >
-                      PL
-                    </span>
-                  )}
-                </>
-              );
-            })()}
-            {catalogMeta?.license &&
-              (() => {
-                const tier = resolveModelLicenseTier(catalogMeta);
-                const tierStyle =
-                  tier === 'commercial-safe'
-                    ? {
-                        backgroundColor:
-                          'color-mix(in srgb, var(--c-working) 14%, transparent)',
-                        color: 'var(--c-working)',
-                      }
-                    : tier === 'non-commercial'
-                      ? {
-                          backgroundColor:
-                            'color-mix(in srgb, var(--c-errored) 15%, transparent)',
-                          color: 'var(--c-errored)',
-                        }
-                      : tier === 'conditional'
-                        ? {
-                            backgroundColor:
-                              'color-mix(in srgb, var(--c-new) 15%, transparent)',
-                            color: 'var(--c-new)',
-                          }
-                        : undefined;
-                const tierTitle =
-                  tier === 'commercial-safe'
-                    ? t('modelCenter.licenseSafe', {
-                        defaultValue: 'Commercial-safe license',
-                      })
-                    : tier === 'non-commercial'
-                      ? t('modelCenter.licenseNonCommercial', {
-                          defaultValue: 'Non-commercial / research weights only',
-                        })
-                      : tier === 'conditional'
-                        ? t('modelCenter.licenseConditional', {
-                            defaultValue: 'Conditional / review license terms',
-                          })
-                        : undefined;
-                return (
+              </button>
+
+              <div className="flex items-center gap-1 min-w-0 shrink-0 flex-wrap">
+                {catalogMeta?.recommended && (
                   <span
-                    className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-medium"
-                    style={tierStyle}
-                    title={tierTitle}
+                    className="inline-flex items-center text-[var(--accent)]"
+                    title={t('modelCenter.recommended')}
+                    aria-label={t('modelCenter.recommended')}
                   >
-                    {catalogMeta.license}
+                    <Star size={11} className="fill-current" />
                   </span>
-                );
-              })()}
+                )}
+                {(item.loaded || item.downloaded) && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium whitespace-nowrap leading-none ${
+                      item.loaded
+                        ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                        : 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                    }`}
+                  >
+                    {item.loaded
+                      ? t('modelCenter.statusLoaded')
+                      : t('modelCenter.statusDownloaded')}
+                  </span>
+                )}
+                {pick && (
+                  <span
+                    className="text-[10px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap leading-none"
+                    style={{
+                      backgroundColor: `color-mix(in srgb, ${pickColor} 16%, transparent)`,
+                      color: pickColor,
+                    }}
+                  >
+                    {pick === 'accurate'
+                      ? t('modelCenter.pickAccurate')
+                      : pick === 'fastest'
+                        ? t('modelCenter.pickFastest')
+                        : t('modelCenter.pickBestFit')}
+                  </span>
+                )}
+                {catalogMeta?.streaming && (
+                  <span
+                    className="text-[10px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap leading-none"
+                    style={{
+                      backgroundColor: 'color-mix(in srgb, var(--c-processing) 15%, transparent)',
+                      color: 'var(--c-processing)',
+                    }}
+                  >
+                    {t('modelCenter.streamingBadge')}
+                  </span>
+                )}
+                {catalogMeta?.modelCapabilities && (() => {
+                  const caps = catalogMeta.modelCapabilities;
+                  return (
+                    <>
+                      {caps.voiceCloning && (
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-medium whitespace-nowrap leading-none"
+                          title={caps.notes || undefined}
+                        >
+                          {t('modelCenter.capBadge.clone')}
+                        </span>
+                      )}
+                      {caps.voiceDesign && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-medium whitespace-nowrap leading-none">
+                          {t('modelCenter.capBadge.voiceDesign')}
+                        </span>
+                      )}
+                      {caps.presetOnly && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-medium whitespace-nowrap leading-none">
+                          {t('modelCenter.capBadge.presetOnly')}
+                        </span>
+                      )}
+                      {(caps.loraRuntime === 'session' || caps.loraRuntime === 'per_request') && (
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap leading-none"
+                          style={{
+                            backgroundColor: 'color-mix(in srgb, var(--accent) 14%, transparent)',
+                            color: 'var(--accent)',
+                          }}
+                          title={
+                            caps.loraRuntime === 'per_request'
+                              ? t('modelCenter.capBadge.loraPerRequestTitle')
+                              : t('modelCenter.capBadge.loraSessionTitle')
+                          }
+                        >
+                          {caps.loraRuntime === 'per_request'
+                            ? t('modelCenter.capBadge.loraLive')
+                            : t('modelCenter.capBadge.lora')}
+                        </span>
+                      )}
+                      {caps.loraTraining === 'supported' && (
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap leading-none"
+                          style={{
+                            backgroundColor: 'color-mix(in srgb, var(--c-working) 14%, transparent)',
+                            color: 'var(--c-working)',
+                          }}
+                          title={
+                            caps.trainingVramGb
+                              ? t('modelCenter.capBadge.trainableVramTitle', {
+                                  vram: caps.trainingVramGb,
+                                })
+                              : t('modelCenter.capBadge.trainableTitle')
+                          }
+                        >
+                          {t('modelCenter.capBadge.trainable')}
+                        </span>
+                      )}
+                      {caps.polishNative && (
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)] font-semibold whitespace-nowrap leading-none"
+                          title={t('modelCenter.capBadge.polishNativeTitle')}
+                        >
+                          PL
+                        </span>
+                      )}
+                    </>
+                  );
+                })()}
+                {catalogMeta?.license &&
+                  (licenseTier === 'non-commercial' || licenseTier === 'conditional') && (
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap leading-none"
+                      style={licenseStyle}
+                      title={licenseTitle}
+                    >
+                      {catalogMeta.license}
+                    </span>
+                  )}
+              </div>
+            </div>
+
+            {/* Compact actions on narrow containers */}
+            <div className="@[720px]:hidden">{renderActions()}</div>
           </div>
-          {catalogMeta?.description && (
+
+          {subtitle && (
             <p
-              className="text-[11px] text-[var(--fg-dim)] truncate"
-              title={catalogMeta.description}
+              className="text-[11px] text-[var(--fg-dim)] truncate ps-[17px] leading-snug"
+              title={catalogMeta?.description || subtitle}
             >
-              {catalogMeta.description}
-            </p>
-          )}
-          {isDramaRow && !item.downloaded && (
-            <p className="text-[11px] text-[var(--fg-dim)]">
-              {t('modelCenter.dramaDownloadNote')}
+              {subtitle}
             </p>
           )}
         </div>
 
-        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0">
-          {!item.downloaded && rowQuants.length > 1 && (
-            <select
-              value={chosenQuant}
-              onChange={(e) => onSelectQuant(itemKey, e.target.value)}
-              aria-label={t('modelCenter.quantSelectLabel')}
-              data-testid="model-center-quant-select"
-              className="form-input text-[10px] font-mono !py-0.5 !px-1.5 h-[26px] cursor-pointer shrink-0"
-            >
-              {rowQuants.map((q) => (
-                <option key={q.quant} value={q.quant}>
-                  {q.quant} · {formatModelBytes(q.sizeBytes)}
-                  {q.quant === recQuant ? ' ★' : ''}
-                </option>
-              ))}
-            </select>
-          )}
-          <div className="flex items-center gap-3 sm:gap-4 text-[11px] text-[var(--fg-dim)] tabular-nums">
-            <span className="sm:w-16 sm:text-center" title={t('modelCenter.sizeLabel')}>
-              <span className="sm:hidden">{t('modelCenter.colDisk')}: </span>
+        {/* Wide container aligned columns */}
+        {showQualityCol && (
+          <div className="hidden @[720px]:flex justify-center">{renderGradeBadge()}</div>
+        )}
+        {showSpeedCol && (
+          <div className="hidden @[720px]:flex justify-center">{renderSpeedMeter()}</div>
+        )}
+        {showQuantCol && (
+          <div className="hidden @[720px]:flex justify-center min-w-0">
+            {renderQuantCell()}
+          </div>
+        )}
+        <div
+          className="hidden @[720px]:flex flex-col items-end leading-tight tabular-nums"
+          title={`${t('modelCenter.colDisk')}: ${formatModelBytes(displayDiskBytes)} · VRAM: ${
+            displayVramGb != null ? `~${displayVramGb} GB` : '—'
+          }`}
+        >
+          <span className="text-[11px] font-medium text-[var(--fg)]">
+            {formatModelBytes(displayDiskBytes)}
+          </span>
+          <span className="text-[10px] text-[var(--fg-dim)]">
+            {displayVramGb != null ? `~${displayVramGb} GB` : '—'}
+          </span>
+        </div>
+        <div className="hidden @[720px]:flex justify-center">{renderActions()}</div>
+
+        {/* Narrow container compact metadata strip */}
+        <div className="flex @[720px]:hidden flex-wrap items-center justify-between gap-2 ps-[17px]">
+          <div className="flex flex-wrap items-center gap-2">
+            {showQualityCol && grade && renderGradeBadge()}
+            {showSpeedCol && speedLevel && renderSpeedMeter()}
+            {showQuantCol && <div className="w-[88px]">{renderQuantCell()}</div>}
+          </div>
+          <div className="flex items-center gap-2 text-[11px] text-[var(--fg-dim)] tabular-nums">
+            <span className="font-medium text-[var(--fg)]">
               {formatModelBytes(displayDiskBytes)}
             </span>
-            <span className="sm:w-16 sm:text-center" title="VRAM">
-              <span className="sm:hidden">VRAM: </span>
-              {displayVramGb != null ? `~${displayVramGb} GB` : '—'}
-            </span>
-          </div>
-
-          <div className="sm:w-28 flex sm:justify-center shrink-0">
-            <span
-              className={`text-[10px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${
-                item.loaded
-                  ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
-                  : item.downloaded
-                    ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                    : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
-              }`}
-            >
-              {item.loaded
-                ? t('modelCenter.statusLoaded')
-                : item.downloaded
-                  ? t('modelCenter.statusDownloaded')
-                  : t('modelCenter.statusNotDownloaded')}
-            </span>
-          </div>
-
-          <div className="sm:w-16 flex items-center justify-end sm:justify-center gap-1.5 shrink-0">
-            {activeJob ? (
-              <button
-                type="button"
-                onClick={() => onCancelDownload(itemKey, activeJob.jobId)}
-                title={t('modelCenter.cancel')}
-                aria-label={t('modelCenter.cancel')}
-                className="btn-secondary inline-flex items-center justify-center w-7 h-7 !p-0 text-[var(--c-errored)]"
-              >
-                <X size={14} className="shrink-0" />
-              </button>
-            ) : isDramaRow ? (
-              !item.downloaded && (
-                <button
-                  type="button"
-                  onClick={onDownloadDrama3}
-                  disabled={isDownloadingDrama}
-                  title={
-                    !item.runtimeAvailable
-                      ? `${t('modelCenter.downloadDrama3')} — ${missingRuntimeHint}`
-                      : t('modelCenter.downloadDrama3')
-                  }
-                  aria-label={t('modelCenter.downloadDrama3')}
-                  className={`${
-                    item.runtimeAvailable ? 'btn-primary' : 'btn-secondary'
-                  } inline-flex items-center justify-center w-7 h-7 !p-0`}
-                >
-                  {isDownloadingDrama ? (
-                    <Loader2 size={14} className="shrink-0 animate-spin" />
-                  ) : (
-                    <Download size={14} className="shrink-0" />
-                  )}
-                </button>
-              )
-            ) : (
-              <>
-                {!item.downloaded && item.canDownload && (
-                  <button
-                    type="button"
-                    onClick={() => onStartModelDownload(item, chosenQuant || undefined)}
-                    disabled={actionBusyKey === `dl-${itemKey}`}
-                    title={
-                      !item.runtimeAvailable
-                        ? `${t('modelCenter.downloadAction')} — ${missingRuntimeHint}`
-                        : t('modelCenter.downloadAction')
-                    }
-                    aria-label={t('modelCenter.downloadAction')}
-                    className={`${
-                      item.runtimeAvailable ? 'btn-primary' : 'btn-secondary'
-                    } inline-flex items-center justify-center w-7 h-7 !p-0`}
-                  >
-                    {actionBusyKey === `dl-${itemKey}` ? (
-                      <Loader2 size={14} className="shrink-0 animate-spin" />
-                    ) : (
-                      <Download size={14} className="shrink-0" />
-                    )}
-                  </button>
-                )}
-                {item.runtimeAvailable && (item.downloaded || item.loaded) && (
-                  <button
-                    type="button"
-                    onClick={() => onLoadOrUnloadModel(item)}
-                    disabled={actionBusyKey === `vram-${itemKey}`}
-                    title={
-                      item.loaded ? t('modelCenter.unloadAction') : t('modelCenter.loadAction')
-                    }
-                    aria-label={
-                      item.loaded ? t('modelCenter.unloadAction') : t('modelCenter.loadAction')
-                    }
-                    className="btn-secondary inline-flex items-center justify-center w-7 h-7 !p-0"
-                  >
-                    {actionBusyKey === `vram-${itemKey}` ? (
-                      <Loader2 size={14} className="shrink-0 animate-spin" />
-                    ) : item.loaded ? (
-                      <Square size={12} className="shrink-0" />
-                    ) : (
-                      <Play size={14} className="shrink-0" />
-                    )}
-                  </button>
-                )}
-                {item.canDelete && (
-                  <button
-                    type="button"
-                    onClick={() => onRequestDelete(item)}
-                    disabled={actionBusyKey === `del-${itemKey}`}
-                    title={t('modelCenter.deleteAction')}
-                    aria-label={t('modelCenter.deleteAction')}
-                    className="btn-secondary inline-flex items-center justify-center w-7 h-7 !p-0 text-[var(--c-errored)]"
-                  >
-                    <Trash2 size={14} className="shrink-0" />
-                  </button>
-                )}
-              </>
-            )}
+            {displayVramGb != null && <span>~{displayVramGb} GB VRAM</span>}
           </div>
         </div>
       </div>
+
+      {/* Expandable details drawer */}
+      {detailsOpen && (
+        <div className="mt-2 ms-[17px] p-2.5 rounded-md border border-[var(--border)]/70 bg-[var(--panel)]/65 text-[11px] space-y-2">
+          {catalogMeta?.description && (
+            <p className="text-[var(--fg)] leading-relaxed">{catalogMeta.description}</p>
+          )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[var(--fg-dim)]">
+            <span className="inline-flex items-center gap-1.5">
+              <span>{t('modelCenter.referenceLabel')}:</span>
+              <code className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)]">
+                {item.configuredReference}
+              </code>
+            </span>
+            {catalogMeta?.license && (
+              <span className="inline-flex items-center gap-1.5">
+                <span>{t('modelCenter.licenseLabel')}:</span>
+                <span
+                  className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-medium"
+                  style={licenseStyle}
+                  title={licenseTitle}
+                >
+                  {catalogMeta.license}
+                </span>
+              </span>
+            )}
+            {chosenQuantObj?.filename && (
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <span>{t('modelCenter.colQuant')}:</span>
+                <code className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)] truncate max-w-[260px]">
+                  {chosenQuantObj.filename} ({formatModelBytes(chosenQuantObj.sizeBytes)})
+                </code>
+              </span>
+            )}
+            {catalogMeta?.languages && catalogMeta.languages.length > 0 && (
+              <span
+                className="inline-flex items-center gap-1.5"
+                title={catalogMeta.languages.join(', ')}
+              >
+                <span>{t('modelCenter.languagesLabel')}:</span>
+                <span className="text-[var(--fg)] tabular-nums">
+                  {catalogMeta.languages.length > 10
+                    ? `${catalogMeta.languages.slice(0, 10).join(', ')} +${
+                        catalogMeta.languages.length - 10
+                      }`
+                    : catalogMeta.languages.join(', ')}
+                </span>
+              </span>
+            )}
+          </div>
+          {accuracyEntries.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[var(--fg-dim)] me-1">
+                {t('modelCenter.werBreakdownLabel')}:
+              </span>
+              {accuracyEntries.slice(0, 10).map(([lang, err]) => (
+                <span
+                  key={lang}
+                  className={`text-[10px] px-1.5 py-0.5 rounded tabular-nums ${
+                    normalizedPrefs.has(lang.toLowerCase())
+                      ? 'bg-[var(--accent)]/15 text-[var(--accent)] font-semibold'
+                      : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                  }`}
+                >
+                  {lang.toUpperCase()}: {err.toFixed(1)}%
+                </span>
+              ))}
+              {accuracyEntries.length > 10 && (
+                <span className="text-[10px] text-[var(--fg-dim)]">
+                  +{accuracyEntries.length - 10}
+                </span>
+              )}
+            </div>
+          )}
+          {catalogMeta?.modelCapabilities?.notes && (
+            <p className="text-[var(--fg-dim)] italic">
+              {catalogMeta.modelCapabilities.notes}
+            </p>
+          )}
+        </div>
+      )}
 
       {isDramaRow && isDownloadingDrama && dramaProgress && (
         <div className="mt-2 space-y-1">

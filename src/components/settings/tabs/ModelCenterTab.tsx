@@ -410,8 +410,9 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     () =>
       groupInventoryByBackend(filteredInventory, catalogByRef, {
         activeDownloadKeys: activeDownloadKeySet,
+        preferredLanguages,
       }),
-    [filteredInventory, catalogByRef, activeDownloadKeySet]
+    [filteredInventory, catalogByRef, activeDownloadKeySet, preferredLanguages]
   );
 
   const handleStartAudiocppSetup = async (force = false) => {

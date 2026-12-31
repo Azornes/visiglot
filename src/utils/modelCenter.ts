@@ -449,19 +449,51 @@ export function getModelBackendMeta(backend: string): ModelBackendMeta {
   };
 }
 
-export function formatModelRowTitle(displayName: string): string {
+export interface ParsedModelRowTitle {
+  name: string;
+  tagline: string | null;
+}
+
+const TRAILING_QUANT_GGUF_RE = /\s*\((?:Q\d(?:_[A-Z0-9]+)*|F16|BF16|F32)\s+GGUF\)\s*$/i;
+
+function normalizeModelLabelRaw(displayName: string): string {
   return displayName
     .replace(/\s+—\s+download from Hugging Face$/i, '')
     .replace(/\s+—\s+local project model$/i, ' (local)')
+    .replace(TRAILING_QUANT_GGUF_RE, '')
     .trim();
+}
+
+export function formatModelRowTitle(displayName: string): string {
+  return normalizeModelLabelRaw(displayName);
+}
+
+export function parseModelRowTitle(displayName: string): ParsedModelRowTitle {
+  const cleaned = normalizeModelLabelRaw(displayName);
+  const sepIdx = cleaned.indexOf(' — ');
+  if (sepIdx === -1) {
+    return { name: cleaned, tagline: null };
+  }
+  const name = cleaned.slice(0, sepIdx).trim();
+  const rawTagline = cleaned.slice(sepIdx + 3).trim();
+  if (!rawTagline) {
+    return { name, tagline: null };
+  }
+  const tagline = rawTagline.charAt(0).toUpperCase() + rawTagline.slice(1);
+  return { name: name || cleaned, tagline };
 }
 
 export function isRedundantCatalogEntry(
   item: RuntimeModelInventoryItem,
   catalogMeta?: RuntimeModelCatalogItem
 ): boolean {
-  if (item.downloaded || item.loaded) return false;
+  if (item.loaded) return false;
   const ref = item.configuredReference;
+  // Compatibility aliases share weights with canonical checkpoints (large -> large-v3, turbo -> large-v3-turbo)
+  if (item.backend === 'whisper' && (ref === 'large' || ref === 'turbo')) {
+    return true;
+  }
+  if (item.downloaded) return false;
   if (
     catalogMeta?.group === 'Local project models' ||
     ref.startsWith('models\\') ||
@@ -469,19 +501,26 @@ export function isRedundantCatalogEntry(
   ) {
     return true;
   }
-  if (item.backend === 'whisper' && (ref === 'large' || ref === 'turbo')) {
-    return true;
-  }
   return false;
 }
 
 export function isSecondaryModelVariant(
   item: RuntimeModelInventoryItem,
-  catalogMeta?: RuntimeModelCatalogItem
+  catalogMeta?: RuntimeModelCatalogItem,
+  preferredLanguages?: readonly string[]
 ): boolean {
   if (item.downloaded || item.loaded) return false;
   if (item.backend === 'whisper') {
-    return catalogMeta?.group === 'English and distilled' || item.configuredReference === 'large-v1';
+    if (catalogMeta?.group === 'English and distilled' || item.configuredReference === 'large-v1') {
+      return true;
+    }
+    if (catalogMeta?.group === 'Specialized Whisper') {
+      const normalizedPrefs = (preferredLanguages ?? []).map((l) =>
+        l.trim().toLowerCase().split(/[-_]/)[0]
+      );
+      const wantsZh = normalizedPrefs.some((l) => l === 'zh' || l === 'yue' || l === 'cmn');
+      if (!wantsZh) return true;
+    }
   }
   if (item.backend === 'crisperwhisper') {
     return catalogMeta?.group === 'Pro models' || item.configuredReference.endsWith('_pro');
@@ -493,6 +532,93 @@ export function isSecondaryModelVariant(
     return true;
   }
   return false;
+}
+
+export type ModelSortKey = 'default' | 'quality' | 'speed' | 'size';
+export type ModelSortDir = 'asc' | 'desc';
+
+export interface SortInventoryContext {
+  catalogByRef: ReadonlyMap<string, RuntimeModelCatalogItem>;
+  preferredLanguages: readonly string[];
+  hardwareTier: HardwareTier;
+  selectedQuants: Readonly<Record<string, string>>;
+}
+
+export function getDisplayMetricsForItem(
+  item: RuntimeModelInventoryItem,
+  catalogMeta: RuntimeModelCatalogItem | undefined,
+  hardwareTier: HardwareTier,
+  selectedQuant?: string
+): {
+  rowQuants: ModelQuantOption[];
+  recQuant: string | null;
+  chosenQuant: string;
+  chosenQuantObj: ModelQuantOption | undefined;
+  displayDiskBytes: number | null;
+  displayVramGb: number | null;
+  displaySpeed: number | null;
+} {
+  const rowQuants = item.availableQuants?.length
+    ? item.availableQuants
+    : (catalogMeta?.quants ?? []);
+  const recQuant = recommendQuantForHardware(rowQuants, hardwareTier, catalogMeta?.defaultQuant);
+  const chosenQuant = selectedQuant || item.installedQuant || recQuant || '';
+  const chosenQuantObj = rowQuants.find(
+    (q) => q.quant.toUpperCase() === chosenQuant.toUpperCase()
+  );
+  const displayDiskBytes = item.downloaded
+    ? (item.sizeBytes ?? item.estimatedSizeBytes ?? null)
+    : (chosenQuantObj?.sizeBytes ?? item.sizeBytes ?? item.estimatedSizeBytes ?? null);
+  const displayVramGb = item.downloaded
+    ? (item.estimatedVramGb ?? null)
+    : estimateVramGbFromSize(chosenQuantObj?.sizeBytes, item.estimatedVramGb);
+  const displaySpeed =
+    hardwareTier === 'cpu'
+      ? (catalogMeta?.perfCpu ?? catalogMeta?.perfAccel ?? null)
+      : (catalogMeta?.perfAccel ?? null);
+  return {
+    rowQuants,
+    recQuant,
+    chosenQuant,
+    chosenQuantObj,
+    displayDiskBytes,
+    displayVramGb,
+    displaySpeed,
+  };
+}
+
+export function sortInventoryItems(
+  items: readonly RuntimeModelInventoryItem[],
+  sortKey: ModelSortKey,
+  sortDir: ModelSortDir,
+  ctx: SortInventoryContext
+): RuntimeModelInventoryItem[] {
+  if (sortKey === 'default') return [...items];
+  const factor = sortDir === 'asc' ? 1 : -1;
+  const getVal = (item: RuntimeModelInventoryItem): number | null => {
+    const key = `${item.backend}::${item.configuredReference}`;
+    const meta = ctx.catalogByRef.get(key);
+    if (sortKey === 'quality') {
+      const grade = computeModelGrade(meta, ctx.preferredLanguages);
+      return grade ? grade.error : null;
+    }
+    const metrics = getDisplayMetricsForItem(
+      item,
+      meta,
+      ctx.hardwareTier,
+      ctx.selectedQuants[key]
+    );
+    if (sortKey === 'speed') return metrics.displaySpeed;
+    return metrics.displayDiskBytes;
+  };
+  return [...items].sort((a, b) => {
+    const valA = getVal(a);
+    const valB = getVal(b);
+    if (valA === null && valB === null) return 0;
+    if (valA === null) return 1;
+    if (valB === null) return -1;
+    return (valA - valB) * factor;
+  });
 }
 
 const BACKEND_DISPLAY_ORDER = [
@@ -650,10 +776,12 @@ export function groupInventoryByBackend(
   options?: {
     includeRedundant?: boolean;
     activeDownloadKeys?: ReadonlySet<string>;
+    preferredLanguages?: readonly string[];
   }
 ): ModelInventoryGroup[] {
   const includeRedundant = options?.includeRedundant ?? false;
   const activeDownloadKeys = options?.activeDownloadKeys;
+  const preferredLanguages = options?.preferredLanguages;
   const grouped = new Map<string, ModelInventoryGroup>();
 
   for (const item of items) {
@@ -690,7 +818,7 @@ export function groupInventoryByBackend(
     if (item.loaded) group.loadedCount += 1;
     group.allItems.push(item);
 
-    if (!isActiveDownload && isSecondaryModelVariant(item, catalogMeta)) {
+    if (!isActiveDownload && isSecondaryModelVariant(item, catalogMeta, preferredLanguages)) {
       group.secondaryItems.push(item);
     } else {
       group.primaryItems.push(item);

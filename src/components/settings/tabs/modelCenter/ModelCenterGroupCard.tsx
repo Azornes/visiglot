@@ -1,10 +1,15 @@
-import React from 'react';
-import { ChevronDown } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown } from 'lucide-react';
 import type { TFunction } from 'i18next';
-import type {
-  HardwareTier,
-  ModelInventoryGroup,
-  ModelRuntimeRequirement,
+import {
+  computeModelGrade,
+  getDisplayMetricsForItem,
+  sortInventoryItems,
+  type HardwareTier,
+  type ModelInventoryGroup,
+  type ModelRuntimeRequirement,
+  type ModelSortDir,
+  type ModelSortKey,
 } from '../../../../utils/modelCenter';
 import type {
   AudioCppDownloadProgress,
@@ -43,6 +48,44 @@ export interface ModelCenterGroupCardProps {
   onRequestDelete: (item: RuntimeModelInventoryItem) => void;
 }
 
+const SortHeaderButton: React.FC<{
+  label: string;
+  sortKey: Exclude<ModelSortKey, 'default'>;
+  activeKey: ModelSortKey;
+  activeDir: ModelSortDir;
+  align?: 'center' | 'end';
+  title: string;
+  onClick: (key: Exclude<ModelSortKey, 'default'>) => void;
+}> = ({ label, sortKey, activeKey, activeDir, align = 'center', title, onClick }) => {
+  const isActive = activeKey === sortKey;
+  return (
+    <button
+      type="button"
+      onClick={() => onClick(sortKey)}
+      title={title}
+      aria-label={title}
+      className={`inline-flex items-center gap-0.5 w-full uppercase tracking-wider text-[10px] font-medium transition-colors cursor-pointer ${
+        align === 'end' ? 'justify-end' : 'justify-center'
+      } ${
+        isActive
+          ? 'text-[var(--accent)]'
+          : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+      }`}
+    >
+      <span className="truncate">{label}</span>
+      {isActive ? (
+        activeDir === 'asc' ? (
+          <ArrowUp size={11} className="shrink-0" />
+        ) : (
+          <ArrowDown size={11} className="shrink-0" />
+        )
+      ) : (
+        <ArrowUpDown size={10} className="shrink-0 opacity-50" />
+      )}
+    </button>
+  );
+};
+
 export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
   t,
   group,
@@ -67,11 +110,88 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
   onLoadOrUnloadModel,
   onRequestDelete,
 }) => {
+  const [sortState, setSortState] = useState<{ key: ModelSortKey; dir: ModelSortDir }>({
+    key: 'default',
+    dir: 'asc',
+  });
+
+  const handleToggleSort = (nextKey: Exclude<ModelSortKey, 'default'>) => {
+    const defaultDir: ModelSortDir = nextKey === 'speed' ? 'desc' : 'asc';
+    const oppositeDir: ModelSortDir = defaultDir === 'asc' ? 'desc' : 'asc';
+    setSortState((prev) => {
+      if (prev.key !== nextKey) return { key: nextKey, dir: defaultDir };
+      if (prev.dir === defaultDir) return { key: nextKey, dir: oppositeDir };
+      return { key: 'default', dir: 'asc' };
+    });
+  };
+
   const showSecondary =
     hasSearchQuery || group.primaryItems.length === 0 || expandedVariants;
-  const visibleItems = showSecondary
-    ? [...group.primaryItems, ...group.secondaryItems]
-    : group.primaryItems;
+
+  const { showQuality, showSpeed, showQuant } = useMemo(() => {
+    let hasQuality = false;
+    let hasSpeed = false;
+    let hasQuant = false;
+    for (const item of group.allItems) {
+      const key = `${item.backend}::${item.configuredReference}`;
+      const meta = catalogByRef.get(key);
+      if (!hasQuality && computeModelGrade(meta, preferredLanguages) !== null) {
+        hasQuality = true;
+      }
+      const metrics = getDisplayMetricsForItem(
+        item,
+        meta,
+        hardwareTier,
+        selectedQuants[key]
+      );
+      if (!hasSpeed && metrics.displaySpeed !== null) {
+        hasSpeed = true;
+      }
+      if (!hasQuant && (Boolean(item.installedQuant) || metrics.rowQuants.length > 0)) {
+        hasQuant = true;
+      }
+      if (hasQuality && hasSpeed && hasQuant) break;
+    }
+    return { showQuality: hasQuality, showSpeed: hasSpeed, showQuant: hasQuant };
+  }, [group.allItems, catalogByRef, preferredLanguages, hardwareTier, selectedQuants]);
+
+  const gridTemplate = useMemo(() => {
+    const cols = ['minmax(0,1fr)'];
+    if (showQuality) cols.push('82px');
+    if (showSpeed) cols.push('66px');
+    if (showQuant) cols.push('92px');
+    cols.push('88px'); // Disk / VRAM
+    cols.push('92px'); // Actions
+    return cols.join(' ');
+  }, [showQuality, showSpeed, showQuant]);
+
+  const visibleItems = useMemo(() => {
+    const sortCtx = { catalogByRef, preferredLanguages, hardwareTier, selectedQuants };
+    const sortedPrimary = sortInventoryItems(
+      group.primaryItems,
+      sortState.key,
+      sortState.dir,
+      sortCtx
+    );
+    if (!showSecondary) return sortedPrimary;
+    const sortedSecondary = sortInventoryItems(
+      group.secondaryItems,
+      sortState.key,
+      sortState.dir,
+      sortCtx
+    );
+    return [...sortedPrimary, ...sortedSecondary];
+  }, [
+    group.primaryItems,
+    group.secondaryItems,
+    showSecondary,
+    sortState,
+    catalogByRef,
+    preferredLanguages,
+    hardwareTier,
+    selectedQuants,
+  ]);
+
   const normalizedPkg = group.package.trim().toLowerCase();
   const showDistinctPackageBadge =
     Boolean(normalizedPkg) &&
@@ -171,14 +291,50 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
       </div>
       {!collapsed && (
         <div className="settings-card-body !p-0 !gap-0">
-          <div className="hidden sm:flex items-center justify-between gap-3 px-3.5 py-1.5 border-b border-[var(--border)]/60 bg-[var(--panel)]/60 text-[10px] uppercase tracking-wider text-[var(--fg-dim)] font-medium">
-            <span className="flex-1 min-w-0">{t('modelCenter.colModel')}</span>
-            <div className="flex items-center gap-4 shrink-0">
-              <span className="w-16 text-center">{t('modelCenter.colDisk')}</span>
-              <span className="w-16 text-center">{t('modelCenter.colVram')}</span>
-              <span className="w-28 text-center">{t('modelCenter.colStatus')}</span>
-              <span className="w-16 text-center">{t('modelCenter.colActions')}</span>
-            </div>
+          <div
+            className="hidden @[720px]:grid items-center gap-x-3 px-3.5 py-1.5 border-b border-[var(--border)]/60 border-s-2 border-s-transparent bg-[var(--panel)]/60 text-[10px] uppercase tracking-wider text-[var(--fg-dim)] font-medium"
+            style={{ gridTemplateColumns: gridTemplate }}
+          >
+            <span className="min-w-0 ps-5 truncate">{t('modelCenter.colModel')}</span>
+            {showQuality && (
+              <SortHeaderButton
+                label={t('modelCenter.colQuality')}
+                sortKey="quality"
+                activeKey={sortState.key}
+                activeDir={sortState.dir}
+                title={t('modelCenter.sortByTooltip', {
+                  column: t('modelCenter.colQuality'),
+                })}
+                onClick={handleToggleSort}
+              />
+            )}
+            {showSpeed && (
+              <SortHeaderButton
+                label={t('modelCenter.colSpeed')}
+                sortKey="speed"
+                activeKey={sortState.key}
+                activeDir={sortState.dir}
+                title={t('modelCenter.sortByTooltip', {
+                  column: t('modelCenter.colSpeed'),
+                })}
+                onClick={handleToggleSort}
+              />
+            )}
+            {showQuant && (
+              <span className="text-center truncate">{t('modelCenter.colQuant')}</span>
+            )}
+            <SortHeaderButton
+              label={t('modelCenter.colSize')}
+              sortKey="size"
+              activeKey={sortState.key}
+              activeDir={sortState.dir}
+              align="end"
+              title={t('modelCenter.sortByTooltip', {
+                column: t('modelCenter.colSize'),
+              })}
+              onClick={handleToggleSort}
+            />
+            <span className="text-center truncate">{t('modelCenter.colActions')}</span>
           </div>
 
           <div className="divide-y divide-[var(--border)]/60">
@@ -204,6 +360,10 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
                   onStartModelDownload={onStartModelDownload}
                   onLoadOrUnloadModel={onLoadOrUnloadModel}
                   onRequestDelete={onRequestDelete}
+                  gridTemplate={gridTemplate}
+                  showQualityCol={showQuality}
+                  showSpeedCol={showSpeed}
+                  showQuantCol={showQuant}
                 />
               );
             })}
