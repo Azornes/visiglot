@@ -74,6 +74,7 @@ fn cache_key(
     backend: &str,
     segment: &AudiobookSegment,
     options: Option<&crate::subtitles::models::DubbingTtsOptions>,
+    vc_post_command: Option<&str>,
 ) -> String {
     let mut hasher = Sha256::new();
     hasher.update(prompt.as_bytes());
@@ -111,6 +112,12 @@ fn cache_key(
         && let Ok(json) = serde_json::to_vec(opts)
     {
         hasher.update(&json);
+    }
+    // Only extend the hash when isolated VC post-processing is active so
+    // existing non-VC cache keys remain byte-for-byte compatible.
+    if let Some(cmd) = vc_post_command.map(str::trim).filter(|s| !s.is_empty()) {
+        hasher.update(b"\x1fvc:");
+        hasher.update(cmd.as_bytes());
     }
     hasher
         .finalize()
@@ -479,8 +486,21 @@ pub(crate) async fn generate_segment_audio(
         },
     );
 
+    let vc_post_active = tts_cfg.vc_post_enabled
+        && !tts_cfg.vc_post_command.trim().is_empty()
+        && (!app_settings.ui.commercial_safe_mode || tts_cfg.vc_post_license_ack);
+    let vc_cache_cmd = vc_post_active.then_some(tts_cfg.vc_post_command.as_str());
+
     let out_dir = audiobooks_audio_dir(settings_manager, &request.project_id)?;
-    let key = cache_key(&prompt, &voice, &model, &backend, &segment, Some(&opts));
+    let key = cache_key(
+        &prompt,
+        &voice,
+        &model,
+        &backend,
+        &segment,
+        Some(&opts),
+        vc_cache_cmd,
+    );
     let output_path = out_dir.join(format!("seg_{key}_{}.mp3", clean_voice_slug(&voice)));
 
     if reusable_cached_audio(&output_path, request.force_regenerate) {
@@ -604,6 +624,7 @@ pub(crate) async fn generate_segment_audio(
         .or_else(|| matched_profile.and_then(|p| p.lora_scale))
         .or(opts.lora_scale);
 
+    let vc_ref_audio_path = effective_ref_audio.clone();
     let synthesis_opts = TtsSynthesisOptions {
         language: target_language.clone(),
         reference_audio_path: effective_ref_audio,
@@ -798,6 +819,29 @@ pub(crate) async fn generate_segment_audio(
         log::warn!("[Audiobooks][trim:skipped] seg={} error={err}", segment.id);
     }
 
+    if app_settings.tts.vc_post_enabled && !app_settings.tts.vc_post_command.trim().is_empty() {
+        let ref_path = vc_ref_audio_path
+            .as_deref()
+            .or_else(|| {
+                matched_profile
+                    .map(|p| p.reference_audio_path.as_str())
+                    .filter(|s| !s.trim().is_empty())
+            })
+            .map(Path::new);
+        if let Err(err) = crate::tts::postprocess::run_isolated_vc_postprocess(
+            &app_settings.tts.vc_post_command,
+            &output_path,
+            ref_path,
+            app_settings.ui.commercial_safe_mode,
+            app_settings.tts.vc_post_license_ack,
+        ) {
+            log::warn!(
+                "[Audiobooks][vc_post:skipped] seg={} error={err}",
+                segment.id
+            );
+        }
+    }
+
     segment.voice_name = Some(voice.clone());
     segment.audio_file = Some(output_path.to_string_lossy().to_string());
     segment.generation_fingerprint = Some(key);
@@ -895,5 +939,58 @@ mod tests {
         assert!(out_samples[4_799].abs() < 200);
         // Middle samples untouched.
         assert_eq!(out_samples[1_000], 20_000);
+    }
+
+    #[test]
+    fn cache_key_includes_vc_post_only_when_enabled() {
+        let seg = AudiobookSegment {
+            id: "seg-1".to_string(),
+            index: 0,
+            text: "Test line".to_string(),
+            spoken_text_override: None,
+            speaker: None,
+            voice_profile_id: None,
+            voice_name: None,
+            reference_audio_path: None,
+            reference_text: None,
+            style_prompt: None,
+            lora_path: None,
+            lora_scale: None,
+            pause_after_ms: 350,
+            audio_file: None,
+            audio_duration: None,
+            audio_quality: None,
+            audio_quality_issues: Vec::new(),
+            audio_peak_db: None,
+            audio_mean_db: None,
+            audio_silence_ratio: None,
+            audio_lufs: None,
+            audio_true_peak_db: None,
+            audio_snr_db: None,
+            audio_crest_db: None,
+            audio_clipping_ratio: None,
+            audio_hf_rolloff_ratio: None,
+            audio_acoustic_score: None,
+            asr_verification_score: None,
+            speaker_similarity: None,
+            asr_transcribed_text: None,
+            status: "pending".to_string(),
+            error: None,
+            generation_fingerprint: None,
+            takes: Vec::new(),
+        };
+        let k_none = cache_key("Hello", "Kore", "voxcpm2", "audiocpp", &seg, None, None);
+        let k_empty = cache_key("Hello", "Kore", "voxcpm2", "audiocpp", &seg, None, Some("  "));
+        let k_vc = cache_key(
+            "Hello",
+            "Kore",
+            "voxcpm2",
+            "audiocpp",
+            &seg,
+            None,
+            Some("rvc-cli --in {input} --out {output}"),
+        );
+        assert_eq!(k_none, k_empty);
+        assert_ne!(k_none, k_vc);
     }
 }

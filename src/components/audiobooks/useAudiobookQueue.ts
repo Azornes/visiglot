@@ -17,20 +17,24 @@ import {
   buildAudiobookSpeakerSettings,
   buildAudiobookTtsOptions,
   computeAudiobookQaSummary,
+  computeAudiobookTakeScore,
   computeNextRetrySeed,
   computeRetryDelayMs,
   getAudiobookValidationIssues,
   isRateLimitError,
   isSegmentReady,
+  mergeAudiobookTakes,
   parseSegmentRangeSpec,
   resolveAudiobookAsrBackend,
   resolveAudiobookVoice,
+  shouldRetryAudiobookAcoustic,
   shouldRetryAudiobookAsr,
   type AudiobookQueueTarget,
   groupAudiobookTargetsByEngine,
 } from '../../services/audiobookHelpers';
 import type {
   AppSettings,
+  AudiobookAudioTake,
   AudiobookChapter,
   AudiobookGenerationPhaseEvent,
   AudiobookProject,
@@ -507,10 +511,8 @@ export function useAudiobookQueue({
           try {
             let bestSeg: AudiobookSegment | null = null;
             let bestScore = -1;
-            const maxSeedTries =
-              (autoVerifyAsr || autoVerifySpeaker) && autoRepairAsr
-                ? AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS
-                : 1;
+            const candidateTakes: AudiobookAudioTake[] = [];
+            const maxSeedTries = autoRepairAsr ? AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS : 1;
 
             for (let seedTry = 0; seedTry < maxSeedTries && !cancelRef.current; seedTry++) {
               const attemptForce = forceRegenerate || seedTry > 0;
@@ -546,6 +548,8 @@ export function useAudiobookQueue({
 
               updatedSeg = await attachAsrMetrics(updatedSeg);
               updatedSeg = await attachSpeakerSimilarity(updatedSeg);
+              candidateTakes.push(...updatedSeg.takes);
+
               const asrScore =
                 typeof updatedSeg.asrVerificationScore === 'number'
                   ? updatedSeg.asrVerificationScore
@@ -554,13 +558,11 @@ export function useAudiobookQueue({
                 typeof updatedSeg.speakerSimilarity === 'number'
                   ? updatedSeg.speakerSimilarity
                   : null;
-              const metricValues = [asrScore, spkScore].filter(
-                (v): v is number => v !== null
-              );
-              const score =
-                metricValues.length > 0
-                  ? metricValues.reduce((sum, v) => sum + v, 0) / metricValues.length
-                  : -1;
+              const dspScore =
+                typeof updatedSeg.audioAcousticScore === 'number'
+                  ? updatedSeg.audioAcousticScore
+                  : null;
+              const score = computeAudiobookTakeScore(updatedSeg) ?? -1;
               if (!bestSeg || score >= bestScore) {
                 bestSeg = updatedSeg;
                 bestScore = score;
@@ -576,23 +578,33 @@ export function useAudiobookQueue({
                 seedTry + 1 < maxSeedTries &&
                 spkScore !== null &&
                 spkScore < speakerThreshold;
-              if (!retryForAsr && !retryForSpeaker) {
+              const retryForAcoustic = shouldRetryAudiobookAcoustic(
+                updatedSeg,
+                seedTry,
+                autoRepairAsr,
+                maxSeedTries
+              );
+              if (!retryForAsr && !retryForSpeaker && !retryForAcoustic) {
                 break;
               }
               logger.info(
                 'Audiobooks',
-                `QA retry triggered for segment ${seg.id} (asr=${asrScore !== null ? Math.round(asrScore * 100) + '%' : 'n/a'}, spk=${spkScore !== null ? Math.round(spkScore * 100) + '%' : 'n/a'}); retrying with seed ${computeNextRetrySeed(ttsOptions.seed, seedTry + 1)}`
+                `QA retry triggered for segment ${seg.id} (asr=${asrScore !== null ? Math.round(asrScore * 100) + '%' : 'n/a'}, spk=${spkScore !== null ? Math.round(spkScore * 100) + '%' : 'n/a'}, dsp=${dspScore !== null ? dspScore.toFixed(2) : 'n/a'}, q=${updatedSeg.audioQuality ?? 'n/a'}); retrying with seed ${computeNextRetrySeed(ttsOptions.seed, seedTry + 1)}`
               );
             }
 
             if (bestSeg) {
+              const finalizedBest: AudiobookSegment = {
+                ...bestSeg,
+                takes: mergeAudiobookTakes(bestSeg, candidateTakes),
+              };
               commitProject((prev) => ({
                 ...prev,
                 chapters: prev.chapters.map((c) =>
                   c.id === ch.id
                     ? {
                         ...c,
-                        segments: c.segments.map((s) => (s.id === seg.id ? bestSeg! : s)),
+                        segments: c.segments.map((s) => (s.id === seg.id ? finalizedBest : s)),
                       }
                     : c
                 ),

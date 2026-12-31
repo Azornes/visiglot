@@ -286,8 +286,8 @@ version = "0.1.0"
 description = "Isolated on-demand Chatterbox LoRA training sidecar for Visiglot"
 requires-python = ">=3.10,<3.13"
 dependencies = [
-    "torch>=2.5.0",
-    "torchaudio>=2.5.0",
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
     "peft>=0.12.0",
     "safetensors>=0.4.5",
     "transformers>=4.46.0,<4.52.0",
@@ -311,8 +311,8 @@ version = "0.1.0"
 description = "Isolated on-demand ZONOS3-Mini LoRA training sidecar for Visiglot"
 requires-python = ">=3.10,<3.13"
 dependencies = [
-    "torch>=2.5.0",
-    "torchaudio>=2.5.0",
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
     "safetensors>=0.4.5",
     "pyyaml>=6.0.2",
     "accelerate>=1.0.0",
@@ -335,8 +335,8 @@ version = "0.1.0"
 description = "Isolated on-demand VoxCPM 2 LoRA training sidecar for Visiglot"
 requires-python = ">=3.10,<3.13"
 dependencies = [
-    "torch>=2.5.0",
-    "torchaudio>=2.5.0",
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
     "safetensors>=0.4.5",
     "pyyaml>=6.0.2",
     "accelerate>=1.0.0",
@@ -1077,6 +1077,11 @@ mod tests {
         assert!(vox.contains("visiglot-trainer-voxcpm2") && vox.contains("\"voxcpm\""));
         assert!(chat.contains("visiglot-trainer-chatterbox") && chat.contains("\"peft>=0.12.0\""));
         assert!(zonos.contains("visiglot-trainer-zonos3-mini"));
+        // CVE-2026-24747 requires PyTorch >= 2.10.0 across all isolated venvs.
+        for toml in [vox, chat, zonos] {
+            assert!(toml.contains("\"torch>=2.10.0\""));
+            assert!(toml.contains("\"torchaudio>=2.10.0\""));
+        }
     }
 
     #[test]

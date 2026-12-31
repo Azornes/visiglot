@@ -299,6 +299,24 @@ pub(crate) fn run_isolated_vc_postprocess(
         let _ = std::fs::remove_file(&tmp_out);
         return Err("Isolated VC produced no valid output audio.".to_string());
     }
+    let expects_mp3 = audio_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("mp3"));
+    if expects_mp3 {
+        let tmp_mp3 = audio_path.with_extension("vc_tmp.mp3");
+        if let Err(err) = convert_audio_to_mp3(&tmp_out, &tmp_mp3) {
+            let _ = std::fs::remove_file(&tmp_out);
+            let _ = std::fs::remove_file(&tmp_mp3);
+            return Err(format!("Failed encoding isolated VC audio to MP3: {err}"));
+        }
+        let _ = std::fs::remove_file(&tmp_out);
+        if let Err(err) = std::fs::rename(&tmp_mp3, audio_path) {
+            let _ = std::fs::remove_file(&tmp_mp3);
+            return Err(format!("Failed replacing output with VC MP3 audio: {err}"));
+        }
+        return Ok(());
+    }
     std::fs::rename(&tmp_out, audio_path)
         .map_err(|e| format!("Failed replacing output with VC audio: {e}"))?;
     Ok(())

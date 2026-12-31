@@ -1,5 +1,6 @@
 import type {
   AppSettings,
+  AudiobookAudioTake,
   AudiobookChapter,
   AudiobookCharacterEntry,
   AudiobookProject,
@@ -854,6 +855,8 @@ export function buildAudiobookVtt(project: AudiobookProject): string {
 
 export const AUDIOBOOK_ASR_MIN_SIMILARITY = 0.78;
 export const AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS = 3;
+export const AUDIOBOOK_MIN_ACOUSTIC_SCORE = 3.2;
+export const AUDIOBOOK_MAX_CLIPPING_RATIO = 0.005;
 
 export function resolveAudiobookAsrBackend(
   activeSpeechProvider: string | null | undefined
@@ -882,12 +885,24 @@ export function computeNextRetrySeed(
 export function isSegmentFlaggedForQa(
   seg: Pick<
     AudiobookSegment,
-    'status' | 'error' | 'audioQuality' | 'asrVerificationScore' | 'speakerSimilarity'
+    | 'status'
+    | 'error'
+    | 'audioQuality'
+    | 'audioAcousticScore'
+    | 'asrVerificationScore'
+    | 'speakerSimilarity'
   >,
   speakerSimilarityThreshold = 0.55
 ): boolean {
   if (seg.status === 'failed' || Boolean(seg.error?.trim())) return true;
   if (seg.audioQuality === 'warning' || seg.audioQuality === 'critical') return true;
+  if (
+    typeof seg.audioAcousticScore === 'number' &&
+    Number.isFinite(seg.audioAcousticScore) &&
+    seg.audioAcousticScore < AUDIOBOOK_MIN_ACOUSTIC_SCORE
+  ) {
+    return true;
+  }
   if (
     typeof seg.asrVerificationScore === 'number' &&
     Number.isFinite(seg.asrVerificationScore) &&
@@ -974,6 +989,120 @@ export function shouldRetryAudiobookAsr(
   if (seedAttemptIndex + 1 >= maxAttempts) return false;
   if (typeof similarity !== 'number' || !Number.isFinite(similarity)) return false;
   return similarity < minSimilarity;
+}
+
+/**
+ * Returns true when deterministic DSP acoustic metrics (clipping, critical quality,
+ * or low 1..5 acoustic proxy score) warrant retrying synthesis with a different seed.
+ */
+export function shouldRetryAudiobookAcoustic(
+  seg: Pick<
+    AudiobookSegment,
+    'audioQuality' | 'audioAcousticScore' | 'audioClippingRatio'
+  >,
+  seedAttemptIndex: number,
+  autoRepairEnabled: boolean,
+  maxAttempts = AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS,
+  minAcousticScore = AUDIOBOOK_MIN_ACOUSTIC_SCORE,
+  maxClippingRatio = AUDIOBOOK_MAX_CLIPPING_RATIO
+): boolean {
+  if (!autoRepairEnabled) return false;
+  if (seedAttemptIndex + 1 >= maxAttempts) return false;
+  if (seg.audioQuality === 'critical') return true;
+  if (
+    typeof seg.audioClippingRatio === 'number' &&
+    Number.isFinite(seg.audioClippingRatio) &&
+    seg.audioClippingRatio >= maxClippingRatio
+  ) {
+    return true;
+  }
+  if (
+    typeof seg.audioAcousticScore === 'number' &&
+    Number.isFinite(seg.audioAcousticScore) &&
+    seg.audioAcousticScore < minAcousticScore
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Scores a generated take in [0, 1] combining ASR accuracy, speaker timbre similarity,
+ * and normalized deterministic DSP acoustic quality, penalizing clipping or critical flaws.
+ */
+export function computeAudiobookTakeScore(
+  seg: Pick<
+    AudiobookSegment,
+    | 'asrVerificationScore'
+    | 'speakerSimilarity'
+    | 'audioAcousticScore'
+    | 'audioQuality'
+    | 'audioClippingRatio'
+  >
+): number | null {
+  let weightedSum = 0;
+  let totalWeight = 0;
+
+  if (
+    typeof seg.asrVerificationScore === 'number' &&
+    Number.isFinite(seg.asrVerificationScore)
+  ) {
+    weightedSum += Math.max(0, Math.min(1, seg.asrVerificationScore)) * 0.45;
+    totalWeight += 0.45;
+  }
+  if (typeof seg.speakerSimilarity === 'number' && Number.isFinite(seg.speakerSimilarity)) {
+    weightedSum += Math.max(0, Math.min(1, seg.speakerSimilarity)) * 0.3;
+    totalWeight += 0.3;
+  }
+  if (
+    typeof seg.audioAcousticScore === 'number' &&
+    Number.isFinite(seg.audioAcousticScore)
+  ) {
+    const normalized = Math.max(0, Math.min(1, (seg.audioAcousticScore - 1) / 4));
+    weightedSum += normalized * 0.25;
+    totalWeight += 0.25;
+  }
+
+  if (totalWeight <= 0) return null;
+  let score = weightedSum / totalWeight;
+  if (seg.audioQuality === 'critical') score -= 0.2;
+  if (
+    typeof seg.audioClippingRatio === 'number' &&
+    Number.isFinite(seg.audioClippingRatio) &&
+    seg.audioClippingRatio >= AUDIOBOOK_MAX_CLIPPING_RATIO
+  ) {
+    score -= 0.15;
+  }
+  return Math.max(0, Math.min(1, score));
+}
+
+/**
+ * Merges candidate takes from multi-seed QA retries into the winning segment while
+ * deduplicating by audioFile and keeping the winning take first for A/B comparison.
+ */
+export function mergeAudiobookTakes(
+  winner: AudiobookSegment,
+  extraTakes: readonly AudiobookAudioTake[],
+  maxTakes = 10
+): AudiobookAudioTake[] {
+  const seen = new Set<string>();
+  const merged: AudiobookAudioTake[] = [];
+  const all = [...winner.takes, ...extraTakes];
+
+  if (winner.audioFile) {
+    const active = all.find((t) => t.audioFile === winner.audioFile);
+    if (active) {
+      merged.push(active);
+      seen.add(active.audioFile);
+    }
+  }
+  for (const take of all) {
+    if (!take?.audioFile || seen.has(take.audioFile)) continue;
+    merged.push(take);
+    seen.add(take.audioFile);
+    if (merged.length >= maxTakes) break;
+  }
+  return merged.slice(0, maxTakes);
 }
 
 function escapeRegExpLiteral(value: string): string {

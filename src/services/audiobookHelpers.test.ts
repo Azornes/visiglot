@@ -5,10 +5,12 @@ import {
   applyDetectedSpeakersAndVoices,
   applyPronunciationRules,
   AUDIOBOOK_ASR_MIN_SIMILARITY,
+  AUDIOBOOK_MIN_ACOUSTIC_SCORE,
   buildAudiobookSrt,
   buildAudiobookVtt,
   computeAudiobookQaSummary,
   computeAudiobookStats,
+  computeAudiobookTakeScore,
   computeNextRetrySeed,
   computeRetryDelayMs,
   countAudiobookSegmentsByFilter,
@@ -23,12 +25,14 @@ import {
   getAudiobookValidationIssues,
   groupAudiobookTargetsByEngine,
   isRateLimitError,
+  mergeAudiobookTakes,
   mergeSegmentWithNext,
   moveArrayItem,
   parseSegmentRangeSpec,
   replaceTextAcrossChapters,
   resolveAudiobookAsrBackend,
   resolveAudiobookVoice,
+  shouldRetryAudiobookAcoustic,
   shouldRetryAudiobookAsr,
   splitChapterAtSegment,
   splitSegmentAtPosition,
@@ -289,6 +293,76 @@ test('ASR QA retry helpers compute deterministic seeds and retry thresholds', ()
   assert.equal(shouldRetryAudiobookAsr(0.5, 0, false), false);
   assert.equal(suggestAudiobookExportFilename('My Book', 'epub'), 'My_Book.epub');
   assert.equal(suggestAudiobookExportFilename('My Book', 'audacity'), 'My_Book.zip');
+});
+
+test('DSP acoustic QA retry, scoring, and multi-seed take merging work consistently', () => {
+  assert.equal(
+    shouldRetryAudiobookAcoustic({ audioQuality: 'good', audioAcousticScore: 4.5, audioClippingRatio: 0 }, 0, true),
+    false
+  );
+  assert.equal(
+    shouldRetryAudiobookAcoustic({ audioQuality: 'critical', audioAcousticScore: 4.0, audioClippingRatio: 0 }, 0, true),
+    true
+  );
+  assert.equal(
+    shouldRetryAudiobookAcoustic({ audioQuality: 'warning', audioAcousticScore: AUDIOBOOK_MIN_ACOUSTIC_SCORE - 0.5, audioClippingRatio: 0 }, 0, true),
+    true
+  );
+  assert.equal(
+    shouldRetryAudiobookAcoustic({ audioQuality: 'warning', audioAcousticScore: 4.2, audioClippingRatio: 0.01 }, 0, true),
+    true
+  );
+  assert.equal(
+    shouldRetryAudiobookAcoustic({ audioQuality: 'critical', audioAcousticScore: 1.5, audioClippingRatio: 0.02 }, 2, true, 3),
+    false
+  );
+  assert.equal(
+    shouldRetryAudiobookAcoustic({ audioQuality: 'critical', audioAcousticScore: 1.5, audioClippingRatio: 0.02 }, 0, false),
+    false
+  );
+
+  const cleanScore = computeAudiobookTakeScore({
+    asrVerificationScore: 0.92,
+    speakerSimilarity: 0.85,
+    audioAcousticScore: 4.6,
+    audioQuality: 'good',
+    audioClippingRatio: 0,
+  });
+  const clippedScore = computeAudiobookTakeScore({
+    asrVerificationScore: 0.92,
+    speakerSimilarity: 0.85,
+    audioAcousticScore: 2.0,
+    audioQuality: 'critical',
+    audioClippingRatio: 0.02,
+  });
+  assert.ok(cleanScore !== null && clippedScore !== null && cleanScore > clippedScore + 0.35);
+  assert.equal(
+    computeAudiobookTakeScore({
+      asrVerificationScore: null,
+      speakerSimilarity: null,
+      audioAcousticScore: null,
+    }),
+    null
+  );
+
+  const winner = createEmptySegment(350, 'Hi', 0);
+  winner.audioFile = 'take-2.mp3';
+  winner.takes = [
+    { id: 't2', audioFile: 'take-2.mp3', createdAt: '2026-12-31T00:00:02Z' },
+  ];
+  const merged = mergeAudiobookTakes(winner, [
+    { id: 't1', audioFile: 'take-1.mp3', createdAt: '2026-12-31T00:00:01Z' },
+    { id: 't2-dup', audioFile: 'take-2.mp3', createdAt: '2026-12-31T00:00:02Z' },
+    { id: 't3', audioFile: 'take-3.mp3', createdAt: '2026-12-31T00:00:03Z' },
+  ]);
+  assert.deepEqual(
+    merged.map((t) => t.audioFile),
+    ['take-2.mp3', 'take-1.mp3', 'take-3.mp3']
+  );
+
+  const proj = sampleProject();
+  proj.chapters[0].segments[0].audioAcousticScore = 2.4;
+  assert.equal(filterAudiobookSegments(proj.chapters[0].segments, 'flagged', '').length, 2);
 });
 
 test('applyPronunciationRules and parseSegmentRangeSpec handle literal, regex, and ranges', () => {

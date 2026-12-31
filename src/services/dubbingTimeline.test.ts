@@ -9,9 +9,11 @@ import {
   computeTimelineRulerTicks,
   computeZoomWindowAroundAnchor,
   filterBlocksInWindow,
+  filterBoundaryMarkersInWindow,
   formatTimelineClock,
   groupTimelineBySpeaker,
   matchesTimelineFilter,
+  snapTimeToBoundary,
 } from './dubbingTimeline.ts';
 
 function makeEntry(overrides: Partial<SubtitleEntry> = {}): SubtitleEntry {
@@ -128,4 +130,29 @@ test('viewport zoom, window filtering, ruler ticks, and fit window behave consis
   );
   assert.equal(qaRich[0].status, 'warning');
   assert.equal(qaRich[0].qaIssueCount, 1);
+});
+
+test('filterBoundaryMarkersInWindow and snapTimeToBoundary handle silences and scene cuts', () => {
+  const boundaries = {
+    file_path: 'movie.mp4',
+    silences: [
+      { time_sec: 1.5, duration_sec: 1.2, kind: 'silence' as const },
+      { time_sec: 50.0, duration_sec: 2.0, kind: 'silence' as const },
+    ],
+    scenes: [
+      { time_sec: 4.0, kind: 'scene' as const },
+      { time_sec: 75.0, kind: 'scene' as const },
+    ],
+  };
+
+  const visible = filterBoundaryMarkersInWindow(boundaries, 0, 10);
+  assert.equal(visible.silences.length, 1);
+  assert.equal(visible.silences[0].startSec, 1.5);
+  assert.equal(visible.silences[0].endSec, 2.7);
+  assert.deepEqual(visible.scenes, [4.0]);
+
+  assert.equal(snapTimeToBoundary(2.62, boundaries, 0.15), 2.7);
+  assert.equal(snapTimeToBoundary(4.09, boundaries, 0.15), 4.0);
+  assert.equal(snapTimeToBoundary(3.4, boundaries, 0.15), 3.4);
+  assert.equal(snapTimeToBoundary(2.62, null, 0.15), 2.62);
 });

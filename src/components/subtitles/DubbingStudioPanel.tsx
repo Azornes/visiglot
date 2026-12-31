@@ -1124,6 +1124,7 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
               timeline={timeline}
               audioQa={audioQa}
               qaIssuesByRow={qaIssuesByRow}
+              videoPath={project.origin_video_file ?? null}
               selectedIndices={selectedIndices}
               playingRowIndex={playingRowIndex}
               onJumpToRow={onJumpToRow}

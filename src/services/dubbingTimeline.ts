@@ -1,5 +1,9 @@
 import type { SubtitleQaIssue } from './subtitleQa.ts';
-import type { SubtitleEntry } from '../types/index.ts';
+import type {
+  MediaBoundariesResult,
+  MediaBoundaryMarker,
+  SubtitleEntry,
+} from '../types/index.ts';
 import { assessDubbingEntryDiagnostics, type TimelineBlockLayout } from './dubbingQueue.ts';
 import { getActiveDubbingText } from '../utils/dubbingSettings.ts';
 
@@ -325,4 +329,69 @@ export function computeMinimapBuckets(
   }
 
   return buckets;
+}
+
+export interface VisibleBoundaryMarkers {
+  silences: Array<{ startSec: number; endSec: number; durationSec: number }>;
+  scenes: number[];
+}
+
+/**
+ * Projects FFmpeg silence intervals and scene cuts into the active timeline viewport.
+ */
+export function filterBoundaryMarkersInWindow(
+  boundaries: Pick<MediaBoundariesResult, 'silences' | 'scenes'> | null | undefined,
+  viewStartSec: number,
+  viewEndSec: number
+): VisibleBoundaryMarkers {
+  if (!boundaries) return { silences: [], scenes: [] };
+  const silences: Array<{ startSec: number; endSec: number; durationSec: number }> = [];
+  for (const s of boundaries.silences ?? []) {
+    const startSec = Number(s.time_sec);
+    const dur = Number(s.duration_sec ?? 0);
+    if (!Number.isFinite(startSec) || !Number.isFinite(dur) || dur <= 0) continue;
+    const endSec = startSec + dur;
+    if (endSec < viewStartSec || startSec > viewEndSec) continue;
+    silences.push({ startSec, endSec, durationSec: dur });
+  }
+  const scenes: number[] = [];
+  for (const sc of boundaries.scenes ?? []) {
+    const t = Number(sc.time_sec);
+    if (!Number.isFinite(t) || t < viewStartSec || t > viewEndSec) continue;
+    scenes.push(t);
+  }
+  return { silences, scenes };
+}
+
+/**
+ * Snaps a candidate timestamp to the nearest silence start/end or scene cut within `thresholdSec`.
+ */
+export function snapTimeToBoundary(
+  timeSec: number,
+  boundaries: Pick<MediaBoundariesResult, 'silences' | 'scenes'> | null | undefined,
+  thresholdSec: number
+): number {
+  if (!boundaries || !Number.isFinite(timeSec) || !Number.isFinite(thresholdSec) || thresholdSec <= 0) {
+    return timeSec;
+  }
+  let best = timeSec;
+  let bestDist = thresholdSec;
+  const consider = (marker: number) => {
+    if (!Number.isFinite(marker) || marker < 0) return;
+    const dist = Math.abs(marker - timeSec);
+    if (dist <= bestDist) {
+      bestDist = dist;
+      best = marker;
+    }
+  };
+  for (const s of (boundaries.silences ?? []) as readonly MediaBoundaryMarker[]) {
+    consider(s.time_sec);
+    if (typeof s.duration_sec === 'number' && s.duration_sec > 0) {
+      consider(s.time_sec + s.duration_sec);
+    }
+  }
+  for (const sc of (boundaries.scenes ?? []) as readonly MediaBoundaryMarker[]) {
+    consider(sc.time_sec);
+  }
+  return Number(best.toFixed(3));
 }

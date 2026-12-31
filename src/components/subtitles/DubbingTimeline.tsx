@@ -3,9 +3,12 @@ import {
   Crosshair,
   Gauge,
   Layers,
+  Loader2,
   LocateFixed,
+  Magnet,
   Play,
   RotateCcw,
+  Scissors,
   SkipForward,
   Square,
   ZoomIn,
@@ -13,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
-import type { SubtitleEntry } from '../../types';
+import type { MediaBoundariesResult, SubtitleEntry } from '../../types';
 import type { DubbingAudioQaSummary, TimelineTrackSummary } from '../../services/dubbingQueue';
 import type { SubtitleQaIssue } from '../../services/subtitleQa';
 import { formatSubtitleTimestampMs } from '../../services/dubbingQualityReview';
@@ -24,9 +27,11 @@ import {
   computeTimelineRulerTicks,
   computeZoomWindowAroundAnchor,
   filterBlocksInWindow,
+  filterBoundaryMarkersInWindow,
   formatTimelineClock,
   groupTimelineBySpeaker,
   matchesTimelineFilter,
+  snapTimeToBoundary,
   type TimelineFilterMode,
   type TimelineRichBlock,
   type TimelineStatusKind,
@@ -37,6 +42,7 @@ export interface DubbingTimelineProps {
   timeline: TimelineTrackSummary;
   audioQa: DubbingAudioQaSummary;
   qaIssuesByRow?: ReadonlyMap<number, SubtitleQaIssue[]>;
+  videoPath?: string | null;
   selectedIndices: number[];
   playingRowIndex: number | null;
   onJumpToRow: (index: number) => void;
@@ -80,6 +86,7 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
   timeline,
   audioQa,
   qaIssuesByRow,
+  videoPath = null,
   selectedIndices,
   playingRowIndex,
   onJumpToRow,
@@ -168,6 +175,45 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
       : viewModeOverride ?? (speakerLanes.length <= 8 ? 'lanes' : 'compact');
   const [autoFollow, setAutoFollow] = useState(true);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [boundariesState, setBoundariesState] = useState<{
+    videoPath: string;
+    data: MediaBoundariesResult;
+  } | null>(null);
+  const [showBoundaries, setShowBoundaries] = useState(false);
+  const [snapToBoundaries, setSnapToBoundaries] = useState(true);
+  const [loadingBoundaries, setLoadingBoundaries] = useState(false);
+  const [boundariesError, setBoundariesError] = useState<string | null>(null);
+
+  const boundaries =
+    videoPath && boundariesState?.videoPath === videoPath ? boundariesState.data : null;
+
+  const handleToggleBoundaries = useCallback(async () => {
+    if (!videoPath) return;
+    if (boundaries) {
+      setShowBoundaries((prev) => !prev);
+      return;
+    }
+    setLoadingBoundaries(true);
+    setBoundariesError(null);
+    try {
+      const res = await api.detectMediaBoundaries(videoPath, {
+        noiseDb: -35,
+        minSilenceSec: 0.6,
+        sceneThreshold: 0.35,
+      });
+      setBoundariesState({ videoPath, data: res });
+      setShowBoundaries(true);
+    } catch (err) {
+      setBoundariesError(
+        t('subtitles.dubbingTimelineBoundariesError', {
+          error: String(err),
+          defaultValue: 'Boundary detection failed: {{error}}',
+        })
+      );
+    } finally {
+      setLoadingBoundaries(false);
+    }
+  }, [boundaries, t, videoPath]);
 
   // Viewport [viewStartSec, viewSpanSec] — defaults to full duration when null/unzoomed
   const [viewport, setViewport] = useState<{ startSec: number; spanSec: number } | null>(null);
@@ -281,8 +327,28 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
     const cMissing = resolveVar('--border-strong', '#52504a');
     const cAccent = resolveVar('--accent', '#d97757');
     const cPlaying = resolveVar('--c-new', '#3ecf8e');
+    const cProcessing = resolveVar('--c-processing', '#7c6cf0');
+    const cDim = resolveVar('--fg-dim', '#8c8a84');
 
     ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+    if (showBoundaries && boundaries && totalDurationSec > 0) {
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = cDim;
+      for (const s of boundaries.silences ?? []) {
+        const dur = s.duration_sec ?? 0;
+        if (dur <= 0) continue;
+        const x = (s.time_sec / totalDurationSec) * cssWidth;
+        const w = Math.max(1, (dur / totalDurationSec) * cssWidth);
+        ctx.fillRect(x, 0, w, cssHeight);
+      }
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = cProcessing;
+      for (const sc of boundaries.scenes ?? []) {
+        const x = (sc.time_sec / totalDurationSec) * cssWidth;
+        ctx.fillRect(x, 0, 1, cssHeight);
+      }
+    }
 
     const bucketCount = Math.min(480, Math.max(80, Math.floor(cssWidth / 2)));
     const buckets = computeMinimapBuckets(
@@ -340,15 +406,22 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
       cssHeight - 1.5
     );
   }, [
+    boundaries,
     minimapWidthPx,
     playingRowIndex,
     richBlocks,
     selectedSet,
+    showBoundaries,
     themeTick,
     totalDurationSec,
     viewEndSec,
     viewStartSec,
   ]);
+
+  const visibleBoundaries = useMemo(
+    () => (showBoundaries ? filterBoundaryMarkersInWindow(boundaries, viewStartSec, viewEndSec) : { silences: [], scenes: [] }),
+    [boundaries, showBoundaries, viewEndSec, viewStartSec]
+  );
 
   // Visible blocks inside active viewport
   const visibleBlocks = useMemo(
@@ -542,10 +615,16 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
     const onMove = (moveEvt: PointerEvent) => {
       const dx = moveEvt.clientX - initialX;
       const deltaSec = (dx / widthPx) * viewSpanSec;
+      const snapThresholdSec = Math.min(0.45, Math.max(0.08, (10 / widthPx) * viewSpanSec));
+      const canSnap = showBoundaries && Boolean(boundaries) && snapToBoundaries && !moveEvt.altKey;
       if (edge === 'start') {
-        latestStart = Math.max(0, Math.min(initialEnd - 0.15, Number((initialStart + deltaSec).toFixed(3))));
+        const rawStart = Number((initialStart + deltaSec).toFixed(3));
+        const snapped = canSnap ? snapTimeToBoundary(rawStart, boundaries, snapThresholdSec) : rawStart;
+        latestStart = Math.max(0, Math.min(initialEnd - 0.15, snapped));
       } else {
-        latestEnd = Math.max(initialStart + 0.15, Number((initialEnd + deltaSec).toFixed(3)));
+        const rawEnd = Number((initialEnd + deltaSec).toFixed(3));
+        const snapped = canSnap ? snapTimeToBoundary(rawEnd, boundaries, snapThresholdSec) : rawEnd;
+        latestEnd = Math.max(initialStart + 0.15, snapped);
       }
       setTrimDrag({ index: block.index, edge, startSec: latestStart, endSec: latestEnd });
     };
@@ -829,6 +908,20 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
                 {t('subtitles.dubbingTimelineOverlapsCount', { count: timeline.overlapCount })}
               </span>
             )}
+            {showBoundaries && boundaries && (
+              <span className="text-[var(--c-processing)]">
+                {t('subtitles.dubbingTimelineBoundariesSummary', {
+                  silences: boundaries.silences.length,
+                  scenes: boundaries.scenes.length,
+                  defaultValue: '{{silences}} silences · {{scenes}} scenes',
+                })}
+              </span>
+            )}
+            {boundariesError && (
+              <span className="text-[var(--c-errored)] truncate max-w-[260px]" title={boundariesError}>
+                {boundariesError}
+              </span>
+            )}
           </div>
         </div>
 
@@ -927,6 +1020,44 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
               <Crosshair size={11} />
               <span>{t('subtitles.dubbingTimelineFocus')}</span>
             </button>
+          )}
+
+          {videoPath && (
+            <>
+              <button
+                type="button"
+                aria-pressed={showBoundaries}
+                disabled={loadingBoundaries}
+                onClick={() => void handleToggleBoundaries()}
+                title={t('subtitles.dubbingTimelineBoundariesTooltip', {
+                  defaultValue: 'Detect silence regions and scene cuts from the linked video',
+                })}
+                className={`btn-secondary !py-0.5 !px-1.5 text-[10px] inline-flex items-center gap-1 ${
+                  showBoundaries ? '!border-[var(--c-processing)] text-[var(--c-processing)]' : ''
+                }`}
+              >
+                {loadingBoundaries ? <Loader2 size={11} className="animate-spin" /> : <Scissors size={11} />}
+                <span>
+                  {t('subtitles.dubbingTimelineBoundaries', { defaultValue: 'Boundaries' })}
+                </span>
+              </button>
+              {showBoundaries && boundaries && (
+                <button
+                  type="button"
+                  aria-pressed={snapToBoundaries}
+                  onClick={() => setSnapToBoundaries((prev) => !prev)}
+                  title={t('subtitles.dubbingTimelineSnapTooltip', {
+                    defaultValue: 'Snap trim edges to silence and scene boundaries (hold Alt to disable)',
+                  })}
+                  className={`btn-secondary !py-0.5 !px-1.5 text-[10px] inline-flex items-center gap-1 ${
+                    snapToBoundaries ? '!border-[var(--accent)] text-[var(--accent)]' : ''
+                  }`}
+                >
+                  <Magnet size={11} />
+                  <span>{t('subtitles.dubbingTimelineSnap', { defaultValue: 'Snap' })}</span>
+                </button>
+              )}
+            </>
           )}
 
           <div className="inline-flex items-center rounded border border-[var(--border)] bg-[var(--control-bg)]">
@@ -1063,6 +1194,27 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
                             className="absolute top-0 bottom-0 w-px bg-[var(--border)]/45 pointer-events-none"
                           />
                         ))}
+                      {visibleBoundaries.silences.map((s, idx) => (
+                        <div
+                          key={`sil-${idx}-${s.startSec}`}
+                          aria-hidden="true"
+                          style={{
+                            left: `${((s.startSec - viewStartSec) / viewSpanSec) * 100}%`,
+                            width: `${Math.max(0.15, (s.durationSec / viewSpanSec) * 100)}%`,
+                          }}
+                          className="absolute top-0 bottom-0 bg-[var(--fg-dim)]/12 pointer-events-none"
+                        />
+                      ))}
+                      {visibleBoundaries.scenes.map((sc, idx) => (
+                        <div
+                          key={`scn-${idx}-${sc}`}
+                          aria-hidden="true"
+                          style={{
+                            left: `${((sc - viewStartSec) / viewSpanSec) * 100}%`,
+                          }}
+                          className="absolute top-0 bottom-0 border-l border-dashed border-[var(--c-processing)]/65 pointer-events-none"
+                        />
+                      ))}
                       {renderTrackBlocks(lane.visibleBlocks, false)}
                     </div>
                   </div>
@@ -1082,6 +1234,27 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
                     className="absolute top-0 bottom-0 w-px bg-[var(--border)]/45 pointer-events-none"
                   />
                 ))}
+              {visibleBoundaries.silences.map((s, idx) => (
+                <div
+                  key={`sil-c-${idx}-${s.startSec}`}
+                  aria-hidden="true"
+                  style={{
+                    left: `${((s.startSec - viewStartSec) / viewSpanSec) * 100}%`,
+                    width: `${Math.max(0.15, (s.durationSec / viewSpanSec) * 100)}%`,
+                  }}
+                  className="absolute top-0 bottom-0 bg-[var(--fg-dim)]/12 pointer-events-none"
+                />
+              ))}
+              {visibleBoundaries.scenes.map((sc, idx) => (
+                <div
+                  key={`scn-c-${idx}-${sc}`}
+                  aria-hidden="true"
+                  style={{
+                    left: `${((sc - viewStartSec) / viewSpanSec) * 100}%`,
+                  }}
+                  className="absolute top-0 bottom-0 border-l border-dashed border-[var(--c-processing)]/65 pointer-events-none"
+                />
+              ))}
               {renderTrackBlocks(visibleBlocks, true)}
             </div>
           )}

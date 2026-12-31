@@ -1314,7 +1314,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
           <div className="flex items-center justify-between gap-3">
             <span className="text-[var(--fg)]">
               {t('settings.ttsIsolatedVcEnableLabel', {
-                defaultValue: 'Enable external VC post-conversion for dubbing',
+                defaultValue: 'Enable external VC post-conversion (dubbing & audiobooks)',
               })}
             </span>
             <Switch
