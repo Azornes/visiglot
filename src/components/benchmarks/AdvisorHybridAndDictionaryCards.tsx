@@ -53,45 +53,50 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
       {hybridCombo && (showHybridShowcase || layoutDetectors.length > 0) && (
         <div
           data-testid="hybrid-pipeline-card"
-          className="bg-[var(--panel)] border border-purple-500/35 rounded-xl p-3 flex flex-col gap-2.5"
+          className="bg-[var(--panel)] border border-purple-500/30 rounded-xl p-3.5 flex flex-col gap-2.5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <div className="w-7 h-7 rounded-lg bg-purple-500/15 border border-purple-500/35 flex items-center justify-center text-purple-400 shrink-0">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <div className="w-8 h-8 rounded-lg bg-purple-500/12 border border-purple-500/30 flex items-center justify-center text-purple-400 shrink-0 mt-0.5">
                 <Layers size={15} />
               </div>
-              <div className="flex items-center gap-2 flex-wrap min-w-0">
-                <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400">
-                  {t('benchmarks.advisor.hybridBadge', { defaultValue: '2-STAGE HYBRID' })}
-                </span>
-                <span className="text-[12px] font-bold text-[var(--fg-heading)]">
-                  PP-DocLayout-S + {hybridCombo.recognizerName}
-                </span>
-                <span className="text-[10.5px] font-mono tabular-nums text-[var(--fg-dim)]">
-                  {t('benchmarks.advisor.hybridStats', {
-                    warmMs: hybridCombo.estimatedWarmMs,
-                    sep: hybridCombo.projectedSeparationScore,
-                    iou: hybridCombo.projectedBoundsIoU,
-                    defaultValue: 'Warm ~{{warmMs}} ms • Separation {{sep}}% • IoU ~{{iou}}%',
-                  })}
-                </span>
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300">
+                    {t('benchmarks.advisor.hybridBadge', { defaultValue: '2-STAGE HYBRID' })}
+                  </span>
+                  <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
+                    PP-DocLayout-S + {hybridCombo.recognizerName}
+                  </span>
+                  <span className="text-[10.5px] font-mono tabular-nums text-[var(--fg-dim)]">
+                    {t('benchmarks.advisor.hybridStats', {
+                      warmMs: hybridCombo.estimatedWarmMs,
+                      sep: hybridCombo.projectedSeparationScore,
+                      iou: hybridCombo.projectedBoundsIoU,
+                      defaultValue: 'Warm ~{{warmMs}} ms • Separation {{sep}}% • IoU ~{{iou}}%',
+                    })}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[var(--fg-dim)] truncate">
+                  {hybridCombo.rationale}
+                </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 max-w-full xl:shrink-0 text-[10.5px] font-mono">
+            <div className="flex flex-wrap items-center gap-2 lg:shrink-0 text-[11px] font-medium">
               <button
                 type="button"
                 data-testid="run-hybrid-pipeline-btn"
                 disabled={Boolean(testingEngineId) || isBatchRunning}
                 onClick={() => onRunHybridPipeline(hybridCombo.recognizerId)}
-                className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold cursor-pointer transition-colors"
+                className="px-2.5 py-1 rounded-lg bg-[var(--accent)]/15 hover:bg-[var(--accent)] hover:text-[var(--accent-fg,white)] disabled:opacity-50 border border-[var(--accent)]/40 text-[var(--accent)] font-semibold cursor-pointer transition-colors whitespace-nowrap"
               >
                 {t('benchmarks.advisor.testHybridBtn', { defaultValue: 'Test 2-Stage Hybrid' })}
               </button>
               <button
                 type="button"
                 onClick={onOpenInspectorForDocLayout}
-                className="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-500/40 text-[var(--fg-heading)] font-bold cursor-pointer transition-colors"
+                className="px-2.5 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/35 text-[var(--fg-heading)] font-semibold cursor-pointer transition-colors whitespace-nowrap"
               >
                 {t('benchmarks.advisor.inspectorBtn', { defaultValue: 'Inspector' })}
               </button>
@@ -99,7 +104,7 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
                 type="button"
                 data-testid="toggle-hybrid-details-btn"
                 onClick={() => setIsHybridExpanded((v) => !v)}
-                className="px-2 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] flex items-center gap-1 cursor-pointer transition-colors"
+                className="px-2 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
               >
                 <span>{t('benchmarks.advisor.detailsBtn', { defaultValue: 'Details' })}</span>
                 {isHybridExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
@@ -109,7 +114,7 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
 
           {isHybridExpanded && (
             <div className="pt-2 border-t border-purple-500/20 flex flex-col gap-1.5">
-              <p className="text-[11px] text-[var(--fg-dim)] leading-snug">
+              <p className="text-[11px] text-[var(--fg)] leading-relaxed">
                 {hybridCombo.rationale}
               </p>
               {layoutDetectors.length > 0 && (
@@ -182,7 +187,7 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
           className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-2.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <BookOpen size={15} className="text-purple-400 shrink-0" />
               <h3 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
                 {t('benchmarks.dictionarySectionTitle', {
@@ -191,6 +196,9 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
               </h3>
               <span className="text-[10px] font-mono text-[var(--fg-dim)]">
                 ({dictionaryEngines?.length ?? 0})
+              </span>
+              <span className="text-[9.5px] font-mono font-semibold uppercase px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                {t('benchmarks.advisor.dictionaryBadge', { defaultValue: 'DICTIONARY' })}
               </span>
             </div>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
@@ -201,7 +209,7 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
             {dictionaryEngines?.map((dict) => (
               <div
                 key={dict.id}
@@ -213,14 +221,9 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
                     <EngineIcon id={dict.id} size={15} />
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[12px] font-bold text-[var(--fg-heading)] truncate">
-                        {dict.name}
-                      </span>
-                      <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35">
-                        {t('benchmarks.advisor.dictionaryBadge', { defaultValue: 'DICTIONARY' })}
-                      </span>
-                    </div>
+                    <span className="text-[12px] font-bold text-[var(--fg-heading)] truncate">
+                      {dict.name}
+                    </span>
                     <span className="text-[10.5px] text-[var(--fg-dim)] truncate">
                       {dict.dictionaryScore !== null && dict.dictionaryScore !== undefined
                         ? t('benchmarks.advisor.dictionaryQualityVal', {

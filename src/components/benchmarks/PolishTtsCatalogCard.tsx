@@ -309,21 +309,41 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
       data-testid="polish-tts-catalog-card"
       className="rounded-xl border border-[var(--border)] bg-[var(--panel)] p-4 space-y-3"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Volume2 size={15} className="text-[var(--accent)]" />
-          <h3 className="text-[13px] font-semibold text-[var(--fg-heading)]">
-            {t('benchmarks.polishTts.title', {
-              defaultValue: 'Polish Local TTS Reference (Catalog Specs)',
-            })}
-          </h3>
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <div className="flex items-center gap-2">
+              <Volume2 size={15} className="text-[var(--accent)] shrink-0" />
+              <h3 className="text-[13px] font-semibold text-[var(--fg-heading)]">
+                {t('benchmarks.polishTts.title', {
+                  defaultValue: 'Polish Local TTS Reference (Catalog Specs)',
+                })}
+              </h3>
+            </div>
+            <p className="text-[11px] text-[var(--fg-dim)]">
+              {t('benchmarks.polishTts.subtitle', {
+                defaultValue: 'Verified license, VRAM and disk estimates from catalog.json (no synthetic Elo scores)',
+              })}
+            </p>
+          </div>
+          {onOpenVoicesArena && (
+            <button
+              type="button"
+              data-testid="polish-tts-open-arena-btn"
+              onClick={onOpenVoicesArena}
+              className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <Volume2 size={12} />
+              <span>
+                {t('benchmarks.polishTts.openArenaBtn', {
+                  defaultValue: 'Voices & LoRA Arena',
+                })}
+              </span>
+            </button>
+          )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[10.5px] text-[var(--fg-dim)]">
-            {t('benchmarks.polishTts.subtitle', {
-              defaultValue: 'Verified license, VRAM and disk estimates from catalog.json (no synthetic Elo scores)',
-            })}
-          </span>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]/50">
           <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--fg-dim)] cursor-pointer select-none">
             <input
               type="checkbox"
@@ -339,70 +359,59 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
               })}
             </span>
           </label>
-          <button
-            type="button"
-            data-testid="polish-tts-blind-ab-btn"
-            disabled={running || playableIds.length < 2}
-            onClick={handleStartBlindRound}
-            className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
-          >
-            <EyeOff size={12} />
-            <span>
-              {t('benchmarks.polishTts.blindAbBtn', { defaultValue: 'Blind A/B test' })}
-            </span>
-          </button>
-          <button
-            type="button"
-            data-testid="polish-tts-export-json-btn"
-            disabled={!hasMeasuredResults}
-            onClick={handleExportJson}
-            className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
-          >
-            <Download size={12} />
-            <span>
-              {t('benchmarks.polishTts.exportJsonBtn', { defaultValue: 'Export JSON' })}
-            </span>
-          </button>
-          {onOpenVoicesArena && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              data-testid="polish-tts-open-arena-btn"
-              onClick={onOpenVoicesArena}
-              className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 cursor-pointer"
+              data-testid="polish-tts-blind-ab-btn"
+              disabled={running || playableIds.length < 2}
+              onClick={handleStartBlindRound}
+              className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 disabled:opacity-45 cursor-pointer whitespace-nowrap"
             >
-              <Volume2 size={12} />
+              <EyeOff size={12} />
               <span>
-                {t('benchmarks.polishTts.openArenaBtn', {
-                  defaultValue: 'Voices & LoRA Arena',
-                })}
+                {t('benchmarks.polishTts.blindAbBtn', { defaultValue: 'Blind A/B test' })}
               </span>
             </button>
-          )}
-          <button
-            type="button"
-            data-testid="polish-tts-run-benchmark-btn"
-            disabled={running}
-            onClick={() => void handleRunLocalBenchmark()}
-            className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
-          >
-            {running ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
-            <span>
-              {t('benchmarks.polishTts.runBtn', { defaultValue: 'Run local PL test' })}
-            </span>
-          </button>
+            <button
+              type="button"
+              data-testid="polish-tts-export-json-btn"
+              disabled={!hasMeasuredResults}
+              onClick={handleExportJson}
+              className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 disabled:opacity-45 cursor-pointer whitespace-nowrap"
+            >
+              <Download size={12} />
+              <span>
+                {t('benchmarks.polishTts.exportJsonBtn', { defaultValue: 'Export JSON' })}
+              </span>
+            </button>
+            <button
+              type="button"
+              data-testid="polish-tts-run-benchmark-btn"
+              disabled={running}
+              onClick={() => void handleRunLocalBenchmark()}
+              className="px-2.5 py-1 rounded-lg bg-[var(--accent)]/15 hover:bg-[var(--accent)] hover:text-[var(--accent-fg,white)] disabled:opacity-45 border border-[var(--accent)]/40 text-[var(--accent)] font-semibold text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {running ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
+              <span>
+                {t('benchmarks.polishTts.runBtn', { defaultValue: 'Run local PL test' })}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto rounded-lg border border-[var(--border)]/60">
         <table className="w-full text-[11.5px] border-collapse">
           <thead>
-            <tr className="border-b border-[var(--border)] text-[var(--fg-dim)] text-start">
-              <th className="py-1.5 pe-3 font-medium text-start">{t('benchmarks.polishTts.colModel', { defaultValue: 'Model' })}</th>
-              <th className="py-1.5 px-2 font-medium text-start">{t('benchmarks.polishTts.colLicense', { defaultValue: 'License' })}</th>
-              <th className="py-1.5 px-2 font-medium text-end">{t('benchmarks.polishTts.colVram', { defaultValue: 'Est. VRAM' })}</th>
-              <th className="py-1.5 px-2 font-medium text-end">{t('benchmarks.polishTts.colSize', { defaultValue: 'Disk' })}</th>
-              <th className="py-1.5 px-2 font-medium text-start">{t('benchmarks.polishTts.colMeasured', { defaultValue: 'Measured' })}</th>
-              <th className="py-1.5 ps-3 font-medium text-start">{t('benchmarks.polishTts.colNotes', { defaultValue: 'Notes' })}</th>
+            <tr className="border-b border-[var(--border)] bg-[var(--control-bg)]/45 text-[10px] uppercase tracking-wider text-[var(--fg-dim)] text-start">
+              <th className="py-2 ps-3 pe-3 font-medium text-start w-[160px] whitespace-nowrap">{t('benchmarks.polishTts.colModel', { defaultValue: 'Model' })}</th>
+              <th className="py-2 px-3 font-medium text-start w-[210px] whitespace-nowrap">{t('benchmarks.polishTts.colLicense', { defaultValue: 'License' })}</th>
+              <th className="py-2 px-3 font-medium text-end w-[96px] whitespace-nowrap">{t('benchmarks.polishTts.colVram', { defaultValue: 'Est. VRAM' })}</th>
+              <th className="py-2 px-3 font-medium text-end w-[88px] whitespace-nowrap">{t('benchmarks.polishTts.colSize', { defaultValue: 'Disk' })}</th>
+              {hasMeasuredResults && (
+                <th className="py-2 px-3 font-medium text-start whitespace-nowrap">{t('benchmarks.polishTts.colMeasured', { defaultValue: 'Measured' })}</th>
+              )}
+              <th className="py-2 ps-4 pe-3 font-medium text-start">{t('benchmarks.polishTts.colNotes', { defaultValue: 'Notes' })}</th>
             </tr>
           </thead>
           <tbody>
@@ -413,8 +422,8 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
                   key={row.id}
                   className="border-b border-[var(--border)]/50 last:border-b-0 hover:bg-[var(--panel-hover)]/40"
                 >
-                  <td className="py-2 pe-3 font-medium text-[var(--fg)] whitespace-nowrap">{row.label}</td>
-                  <td className="py-2 px-2 whitespace-nowrap">
+                  <td className="py-2 ps-3 pe-3 font-semibold text-[var(--fg-heading)] whitespace-nowrap">{row.label}</td>
+                  <td className="py-2 px-3 whitespace-nowrap">
                     <span
                       className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium ${
                         row.tier === 'commercial-safe'
@@ -428,35 +437,41 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
                       <span>{row.license}</span>
                     </span>
                   </td>
-                  <td className="py-2 px-2 text-end font-mono tabular-nums text-[var(--fg)] whitespace-nowrap">
+                  <td className="py-2 px-3 text-end font-mono tabular-nums text-[var(--fg)] whitespace-nowrap">
                     {row.vramGb !== null ? `${row.vramGb.toFixed(1)} GB` : '—'}
                   </td>
-                  <td className="py-2 px-2 text-end font-mono tabular-nums text-[var(--fg-dim)] whitespace-nowrap">
+                  <td className="py-2 px-3 text-end font-mono tabular-nums text-[var(--fg-dim)] whitespace-nowrap">
                     {row.sizeGb !== null ? `${row.sizeGb.toFixed(2)} GB` : '—'}
                   </td>
-                  <td className="py-2 px-2 whitespace-nowrap font-mono text-[10.5px]">
-                    {!r ? (
-                      <span className="text-[var(--fg-dim)]">—</span>
-                    ) : r.status === 'ok' ? (
-                      <span className="text-[var(--c-new)] tabular-nums">
-                        {r.wallMs}ms{r.rtf !== undefined ? ` · RTF ${r.rtf}` : ''}
-                        {typeof r.snrDb === 'number' ? ` · SNR ${Math.round(r.snrDb)}dB` : ''}
-                        {typeof r.acousticScore === 'number' ? ` · DSP ${r.acousticScore.toFixed(1)}/5` : ''}
-                        {typeof r.asrSimilarity === 'number'
-                          ? ` · ASR ${Math.round(r.asrSimilarity * 100)}% (WER ${Math.round((1 - r.asrSimilarity) * 100)}%)`
-                          : ''}
-                      </span>
-                    ) : r.status === 'unavailable' ? (
-                      <span className="text-[var(--fg-dim)]" title={r.message}>
-                        {t('benchmarks.polishTts.notInstalled', { defaultValue: 'Not installed' })}
-                      </span>
-                    ) : (
-                      <span className="text-[var(--c-errored)]" title={r.message}>
-                        {t('benchmarks.polishTts.error', { defaultValue: 'Error' })}
-                      </span>
-                    )}
+                  {hasMeasuredResults && (
+                    <td className="py-2 px-3 whitespace-nowrap font-mono text-[10.5px]">
+                      {!r ? (
+                        <span className="text-[var(--fg-dim)]">—</span>
+                      ) : r.status === 'ok' ? (
+                        <span className="text-[var(--c-new)] tabular-nums">
+                          {r.wallMs}ms{r.rtf !== undefined ? ` · RTF ${r.rtf}` : ''}
+                          {typeof r.snrDb === 'number' ? ` · SNR ${Math.round(r.snrDb)}dB` : ''}
+                          {typeof r.acousticScore === 'number' ? ` · DSP ${r.acousticScore.toFixed(1)}/5` : ''}
+                          {typeof r.asrSimilarity === 'number'
+                            ? ` · ASR ${Math.round(r.asrSimilarity * 100)}% (WER ${Math.round((1 - r.asrSimilarity) * 100)}%)`
+                            : ''}
+                        </span>
+                      ) : r.status === 'unavailable' ? (
+                        <span className="text-[var(--fg-dim)]" title={r.message}>
+                          {t('benchmarks.polishTts.notInstalled', { defaultValue: 'Not installed' })}
+                        </span>
+                      ) : (
+                        <span className="text-[var(--c-errored)]" title={r.message}>
+                          {t('benchmarks.polishTts.error', { defaultValue: 'Error' })}
+                        </span>
+                      )}
+                    </td>
+                  )}
+                  <td className="py-2 ps-4 pe-3 text-[11px] text-[var(--fg-dim)] max-w-0 w-full">
+                    <span className="block truncate" title={row.notes}>
+                      {row.notes}
+                    </span>
                   </td>
-                  <td className="py-2 ps-3 text-[11px] text-[var(--fg-dim)] max-w-md">{row.notes}</td>
                 </tr>
               );
             })}
