@@ -411,7 +411,7 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             recommended_lora_scale: Some(1.0),
             recommended_learning_rate: Some(1e-4),
             notes: Some(
-                "Conditional community license (free under $500k/yr revenue, no managed TTS API). audio.cpp supports per-session fish_drama3.lora and per-request lora_root streaming tower adapters. Upstream removed training scripts in v3."
+                "Conditional community license (free under $500k/yr revenue, no managed TTS API). audio.cpp supports per-session fish_drama3.lora and per-request lora_root streaming tower adapters using drama3-tower-qkv-o-v1 (adapter.json + adapter.safetensors, 52 F32 tensors in MLX [in,r]/[r,out] layout, <=128 MB). Verified Option A training (40L CPU-offloaded FP8 bsgemm-moe experts in RAM + 13L GPU Drama3Tower LoRA): ~3.9 GB VRAM + ~30 GB compressed FP8 RAM (~66 GB peak RSS). Upstream removed training scripts in v3."
                     .to_string(),
             ),
         },
@@ -1197,11 +1197,15 @@ lora:
                 "epochs": epochs,
                 "lora": { "r": rank, "alpha": alpha },
                 "postProcess": if is_drama {
-                    "Export tower adapter folder for fish_drama3.lora or lora_root (streaming)."
+                    "Export drama3-tower-qkv-o-v1 folder (adapter.json + F32 MLX [in,r]/[r,out] adapter.safetensors, 52 tensors, <=128 MB; lora_id = SHA-256 of adapter.json bytes) for fish_drama3.lora or lora_root (streaming)."
                 } else {
                     "Run tools/lora/prepare_fish_audio_adapter.py --input <ckpt> --output <adapter.safetensors> --alpha <alpha> before loading in audio.cpp."
                 },
-                "upstreamNote": "fishaudio/fish-speech removed training scripts in v3; use a legacy fork/commit to train."
+                "upstreamNote": if is_drama {
+                    "fishaudio/fish-speech removed training scripts in v3; Option A CPU-offloaded FP8 bsgemm-moe backbone + GPU 13L Drama3Tower LoRA fits in ~3.9 GB VRAM with ~30 GB compressed FP8 experts in host RAM (~66 GB peak RSS)."
+                } else {
+                    "fishaudio/fish-speech removed training scripts in v3; use a legacy fork/commit to train."
+                }
             });
             EngineLaunchSpec {
                 config_filename: format!("{}_lora.json", desc.id.replace('-', "_")),
