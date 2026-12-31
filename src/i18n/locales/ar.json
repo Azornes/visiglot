@@ -2730,6 +2730,22 @@
     "scenePending": "المشهد قيد الانتظار",
     "measuredE2eLabel": "قياس E2E",
     "modeledE2eLabel": "نموذج E2E",
+    "estimatedShort": "تقديري",
+    "prioritiesLabel": "الأولويات:",
+    "deltaNearTieVerdict": "≈ متقاربان جداً — الإعداد الحالي مناسب",
+    "compareEnginesHeading": "3. مقارنة المحركات الفردية",
+    "useCasesShort": {
+      "inplace_game_hud": "ألعاب / HUD",
+      "manga_ja": "مانجا (JP)",
+      "manhua_zh": "مانهوا (CN)",
+      "manhwa_ko": "مانهوا (KR)",
+      "dark_ui_buttons": "واجهة داكنة",
+      "ghosting_3d_shadows": "نص ثلاثي الأبعاد",
+      "subtitles_srt_ass": "ترجمات SRT/ASS",
+      "rpg_items_tech": "RPG وتقنية",
+      "offline_privacy": "أوفلاين 100%",
+      "nordic_arabic_slavic": "سيريلية / RTL"
+    },
     "testE2ePairBtn": "اختبار E2E",
     "dictionarySectionTitle": "القواميس السياقية والكلمات المفردة",
     "verdict": {
@@ -2744,7 +2760,10 @@
       "accuracyLow": "منخفض",
       "ghostingClean": "تغطية نظيفة",
       "ghostingSlight": "أثر خفيف",
-      "ghostingBleed": "النص الأصلي يظهر"
+      "ghostingBleed": "النص الأصلي يظهر",
+      "bgClean": "نظيف",
+      "bgSlight": "أثر خفيف",
+      "bgTrace": "أثر واضح"
     },
     "activeConfigLabel": "النشط في التطبيق:",
     "applyComboBtn": "تفعيل هذا المزيج",

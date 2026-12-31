@@ -344,7 +344,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
       <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border)]/50 text-[11px]">
         <span className="text-[var(--fg-dim)] truncate">{bestFor[0] || ''}</span>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-3 shrink-0">
           {footerExtraActions}
           <button
             type="button"

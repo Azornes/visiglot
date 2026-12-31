@@ -187,6 +187,45 @@ export function formatGhostingVerdict(ghostingBleedPct: number): GhostingVerdict
   };
 }
 
+export interface BgCleanScoreVerdict {
+  tier: 'clean' | 'slight' | 'trace' | 'bleed';
+  labelKey: string;
+  defaultLabel: string;
+}
+
+/**
+ * Calibrated verdict for composite OCR background cleanliness score (0-100),
+ * avoiding false "bleeds through" warnings on top-performing real-world engines (80-89%).
+ */
+export function formatBgCleanScoreVerdict(ghostingFreeScore: number): BgCleanScoreVerdict {
+  if (ghostingFreeScore >= 90) {
+    return {
+      tier: 'clean',
+      labelKey: 'benchmarks.verdict.bgClean',
+      defaultLabel: 'Clean',
+    };
+  }
+  if (ghostingFreeScore >= 80) {
+    return {
+      tier: 'slight',
+      labelKey: 'benchmarks.verdict.bgSlight',
+      defaultLabel: 'Slight trace',
+    };
+  }
+  if (ghostingFreeScore >= 65) {
+    return {
+      tier: 'trace',
+      labelKey: 'benchmarks.verdict.bgTrace',
+      defaultLabel: 'Visible trace',
+    };
+  }
+  return {
+    tier: 'bleed',
+    labelKey: 'benchmarks.verdict.ghostingBleed',
+    defaultLabel: 'Original bleeds through',
+  };
+}
+
 export interface RecommendedDeltaOverride {
   ocrId: string;
   translatorId: string;

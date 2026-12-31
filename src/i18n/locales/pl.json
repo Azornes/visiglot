@@ -2730,6 +2730,22 @@
     "scenePending": "Scena oczekuje",
     "measuredE2eLabel": "Pomiar E2E",
     "modeledE2eLabel": "Modelowany E2E",
+    "estimatedShort": "Szac.",
+    "prioritiesLabel": "Priorytety:",
+    "deltaNearTieVerdict": "≈ Niemal remis — obecny też jest OK",
+    "compareEnginesHeading": "3. Porównanie pojedynczych silników",
+    "useCasesShort": {
+      "inplace_game_hud": "Gry / HUD",
+      "manga_ja": "Manga (JP)",
+      "manhua_zh": "Manhua (CN)",
+      "manhwa_ko": "Manhwa (KR)",
+      "dark_ui_buttons": "Ciemne UI",
+      "ghosting_3d_shadows": "Tekst 3D",
+      "subtitles_srt_ass": "Napisy SRT/ASS",
+      "rpg_items_tech": "RPG i IT",
+      "offline_privacy": "100% Offline",
+      "nordic_arabic_slavic": "Cyrylica / RTL"
+    },
     "testE2ePairBtn": "Testuj E2E pary",
     "dictionarySectionTitle": "Słowniki kontekstowe i hasła (pojedyncze słowa)",
     "verdict": {
@@ -2744,7 +2760,10 @@
       "accuracyLow": "Niski",
       "ghostingClean": "Brak przebijania",
       "ghostingSlight": "Lekki ślad tła",
-      "ghostingBleed": "Przebija oryginał"
+      "ghostingBleed": "Przebija oryginał",
+      "bgClean": "Czysto",
+      "bgSlight": "Lekki ślad",
+      "bgTrace": "Widoczny ślad"
     },
     "activeConfigLabel": "Aktualnie w aplikacji:",
     "applyComboBtn": "Aktywuj ten zestaw",

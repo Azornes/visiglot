@@ -7,6 +7,7 @@ import {
   computeMissingBenchmarksSummary,
   computeRankComparison,
   formatAccuracyVerdict,
+  formatBgCleanScoreVerdict,
   formatDeltaPoints,
   formatGhostingVerdict,
   formatSpeedVerdict,
@@ -189,6 +190,11 @@ test('canonical engine IDs, verdicts, split clamp, and partition helpers behave 
   assert.equal(formatGhostingVerdict(1.2).tier, 'clean');
   assert.equal(formatGhostingVerdict(5.0).tier, 'slight');
   assert.equal(formatGhostingVerdict(12.4).tier, 'bleed');
+
+  assert.equal(formatBgCleanScoreVerdict(93).tier, 'clean');
+  assert.equal(formatBgCleanScoreVerdict(85).tier, 'slight');
+  assert.equal(formatBgCleanScoreVerdict(77).tier, 'trace');
+  assert.equal(formatBgCleanScoreVerdict(58).tier, 'bleed');
 
   assert.equal(clampSplitPercent(-10), 5);
   assert.equal(clampSplitPercent(120), 95);

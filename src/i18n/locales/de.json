@@ -2730,6 +2730,22 @@
     "scenePending": "Szene ausstehend",
     "measuredE2eLabel": "E2E gemessen",
     "modeledE2eLabel": "Modelliert E2E",
+    "estimatedShort": "Gesch.",
+    "prioritiesLabel": "Prioritäten:",
+    "deltaNearTieVerdict": "≈ Fast gleichauf — aktuell reicht aus",
+    "compareEnginesHeading": "3. Einzelne Engines vergleichen",
+    "useCasesShort": {
+      "inplace_game_hud": "Spiele / HUD",
+      "manga_ja": "Manga (JP)",
+      "manhua_zh": "Manhua (CN)",
+      "manhwa_ko": "Manhwa (KR)",
+      "dark_ui_buttons": "Dunkles UI",
+      "ghosting_3d_shadows": "3D-Text",
+      "subtitles_srt_ass": "Untertitel SRT/ASS",
+      "rpg_items_tech": "RPG & IT",
+      "offline_privacy": "100% Offline",
+      "nordic_arabic_slavic": "Kyrillisch / RTL"
+    },
     "testE2ePairBtn": "E2E-Paar testen",
     "dictionarySectionTitle": "Kontextwörterbücher & Stichwörter (Einzelwörter)",
     "verdict": {
@@ -2744,7 +2760,10 @@
       "accuracyLow": "Niedrig",
       "ghostingClean": "Saubere Abdeckung",
       "ghostingSlight": "Leichte Spur",
-      "ghostingBleed": "Original scheint durch"
+      "ghostingBleed": "Original scheint durch",
+      "bgClean": "Sauber",
+      "bgSlight": "Leichte Spur",
+      "bgTrace": "Sichtbare Spur"
     },
     "activeConfigLabel": "Aktiv in der App:",
     "applyComboBtn": "Kombination aktivieren",

@@ -2730,6 +2730,22 @@
     "scenePending": "Scene pending",
     "measuredE2eLabel": "Measured E2E",
     "modeledE2eLabel": "Modeled E2E",
+    "estimatedShort": "Est.",
+    "prioritiesLabel": "Priorities:",
+    "deltaNearTieVerdict": "≈ Virtually tied — keeping current is fine",
+    "compareEnginesHeading": "3. Compare individual engines",
+    "useCasesShort": {
+      "inplace_game_hud": "Games / HUD",
+      "manga_ja": "Manga (JP)",
+      "manhua_zh": "Manhua (CN)",
+      "manhwa_ko": "Manhwa (KR)",
+      "dark_ui_buttons": "Dark UI",
+      "ghosting_3d_shadows": "3D Text",
+      "subtitles_srt_ass": "Subtitles SRT/ASS",
+      "rpg_items_tech": "RPG & Docs",
+      "offline_privacy": "100% Offline",
+      "nordic_arabic_slavic": "Cyrillic / RTL"
+    },
     "testE2ePairBtn": "Test E2E Pair",
     "dictionarySectionTitle": "Contextual Dictionaries & Headwords (single words)",
     "verdict": {
@@ -2744,7 +2760,10 @@
       "accuracyLow": "Low",
       "ghostingClean": "Clean coverage",
       "ghostingSlight": "Faint trace",
-      "ghostingBleed": "Original bleeds through"
+      "ghostingBleed": "Original bleeds through",
+      "bgClean": "Clean",
+      "bgSlight": "Slight trace",
+      "bgTrace": "Visible trace"
     },
     "activeConfigLabel": "Active in app:",
     "applyComboBtn": "Activate this combo",

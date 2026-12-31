@@ -49,8 +49,8 @@ import {
   computeActiveVsRecommendedDelta,
   computeRankComparison,
   formatAccuracyVerdict,
+  formatBgCleanScoreVerdict,
   formatDeltaPoints,
-  formatGhostingVerdict,
   formatSpeedVerdict,
   partitionClonedTranslators,
   resolveCanonicalActiveOcrId,
@@ -516,13 +516,19 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
         <div className="flex flex-wrap gap-1.5">
           {BENCHMARK_USE_CASES.map((uc) => {
             const isSelected = uc.id === selectedUseCaseId;
+            const fullTitle = t(uc.titleKey, { defaultValue: uc.defaultTitle });
+            const shortTitle = t(`benchmarks.useCasesShort.${uc.id}`, {
+              defaultValue: fullTitle,
+            });
             return (
               <button
                 key={uc.id}
                 type="button"
                 data-testid={`usecase-btn-${uc.id}`}
+                title={fullTitle}
+                aria-label={fullTitle}
                 onClick={() => onSelectUseCase(uc.id)}
-                className={`px-2.5 py-1.5 rounded-lg border text-left transition-colors inline-flex items-center gap-1.5 cursor-pointer max-w-full ${
+                className={`px-2.5 py-1.5 rounded-lg border text-left transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
                   isSelected
                     ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--fg-heading)] font-semibold'
                     : 'bg-[var(--control-bg)]/45 border-[var(--border)] text-[var(--fg)] hover:bg-[var(--panel-hover)] font-medium'
@@ -535,8 +541,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 >
                   {getUseCaseIcon(uc.iconName, 13)}
                 </span>
-                <span className="text-[11px] leading-tight truncate">
-                  {t(uc.titleKey, { defaultValue: uc.defaultTitle })}
+                <span className="text-[11px] leading-tight whitespace-nowrap">
+                  {shortTitle}
                 </span>
               </button>
             );
@@ -574,20 +580,24 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 {e2eCombo && (
                   <span
                     data-testid="hero-e2e-badge"
-                    className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border tabular-nums ${
+                    title={
+                      e2eCombo.source === 'measured_e2e'
+                        ? `${t('benchmarks.measuredE2eLabel', { defaultValue: 'Measured E2E' })} (${e2eCombo.measuredE2eScenesCount})`
+                        : t('benchmarks.modeledE2eLabel', { defaultValue: 'Modeled E2E' })
+                    }
+                    className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded border tabular-nums ${
                       e2eCombo.source === 'measured_e2e'
                         ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-                        : 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                        : 'bg-[var(--control-bg)] text-[var(--fg)] border-[var(--border)]'
                     }`}
                   >
-                    Pipeline E2E: {e2eCombo.combinedScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })} • ~{e2eCombo.estimatedWarmLatencyMs} ms (
+                    Pipeline E2E: {e2eCombo.combinedScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })} • ~{e2eCombo.estimatedWarmLatencyMs} ms
                     {e2eCombo.source === 'measured_e2e'
-                      ? `${t('benchmarks.measuredE2eLabel', { defaultValue: 'Measured E2E' })} ${e2eCombo.measuredE2eScenesCount}`
-                      : t('benchmarks.modeledE2eLabel', { defaultValue: 'Modeled E2E' })}
+                      ? ` (${t('benchmarks.measuredE2eLabel', { defaultValue: 'Measured E2E' })})`
+                      : ` (${t('benchmarks.estimatedShort', { defaultValue: 'Est.' })})`}
                     {e2eCombo.ocrCleanerResiliencePct !== null
                       ? ` • Cleaner ${e2eCombo.ocrCleanerResiliencePct}%`
                       : ''}
-                    )
                   </span>
                 )}
                 <span
@@ -625,15 +635,18 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   defaultValue: selectedUseCase.defaultDescription,
                 })}
               </p>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--fg-dim)] pt-0.5">
+              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[var(--fg-dim)] pt-0.5">
+                <span className="font-medium me-0.5">
+                  {t('benchmarks.prioritiesLabel', { defaultValue: 'Priorities:' })}
+                </span>
                 {selectedUseCase.keyMetrics.map((m, idx) => (
-                  <span key={m} className="inline-flex items-center gap-1 text-[var(--fg)]">
-                    <Check size={12} className="text-emerald-400 shrink-0" />
-                    <span>
-                      {t(`benchmarks.useCases.${selectedUseCase.id}.metrics.${idx}`, {
-                        defaultValue: m,
-                      })}
-                    </span>
+                  <span
+                    key={m}
+                    className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--control-bg)]/80 border border-[var(--border)]/70 text-[var(--fg)]"
+                  >
+                    {t(`benchmarks.useCases.${selectedUseCase.id}.metrics.${idx}`, {
+                      defaultValue: m,
+                    })}
                   </span>
                 ))}
               </div>
@@ -808,11 +821,9 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       })}
                     </span>
                     <span className="text-[10px] font-mono text-[var(--fg-dim)]">
-                      [
                       {e2eCombo?.source === 'measured_e2e'
                         ? t('benchmarks.measuredE2eLabel', { defaultValue: 'Measured E2E' })
                         : t('benchmarks.estimatedSumLabel', { defaultValue: 'Sum estimate' })}
-                      ]
                     </span>
                   </div>
                   <div className="flex items-center gap-3 font-mono text-[10.5px] text-[var(--fg-dim)] tabular-nums">
@@ -897,7 +908,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     <span className="text-[var(--fg-dim)] font-sans">
                       {t('benchmarks.recommendedDeltaLabel', { defaultValue: 'Recommended:' })}
                     </span>
-                    <span className={activeDelta.scoreDelta > 0 ? 'text-emerald-400 font-bold' : activeDelta.scoreDelta < 0 ? 'text-amber-400 font-bold' : 'text-[var(--fg-dim)]'}>
+                    <span className={activeDelta.scoreDelta > 1.5 ? 'text-emerald-400 font-bold' : activeDelta.scoreDelta < -1.5 ? 'text-amber-400 font-bold' : 'text-[var(--fg-dim)]'}>
                       {activeDelta.scoreDelta > 0
                         ? t('benchmarks.betterByScore', {
                             defaultValue: `+${formatDeltaPoints(activeDelta.scoreDelta)} pts higher quality`,
@@ -910,7 +921,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     <span aria-hidden="true" className="opacity-40">·</span>
                     <span
                       className={
-                        activeDelta.latencyDeltaMs <= 0 ? 'text-sky-400 font-bold' : 'text-amber-400 font-bold'
+                        activeDelta.latencyDeltaMs <= 0 ? 'text-sky-400 font-bold' : 'text-[var(--fg)] font-semibold'
                       }
                     >
                       {activeDelta.latencyDeltaMs <= 0
@@ -923,6 +934,13 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                             ms: activeDelta.latencyDeltaMs,
                           })}
                     </span>
+                    {Math.abs(activeDelta.scoreDelta) <= 1.5 && (
+                      <span className="font-sans text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
+                        {t('benchmarks.deltaNearTieVerdict', {
+                          defaultValue: '≈ Virtually tied — keeping current is fine',
+                        })}
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <span className="text-[var(--fg-dim)]">
@@ -996,20 +1014,28 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
       )}
 
       {/* 3. Two-Column Simplified Podium (TOP 3 highlighted + Expandable Details) */}
-      {globalFreshness?.mostlyStale && (
-        <div
-          data-testid="global-freshness-banner"
-          className="px-3 py-1.5 rounded-lg bg-[var(--control-bg)]/50 border border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--fg-dim)]"
-        >
-          <span>
-            {t('benchmarks.globalFreshnessBanner', {
-              minDays: globalFreshness.minDays,
-              maxDays: globalFreshness.maxDays,
-              defaultValue: `Shown measurements are ${globalFreshness.minDays}–${globalFreshness.maxDays} days old (>30d) — consider refreshing.`,
-            })}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 pt-1">
+        <h2 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
+          {t('benchmarks.compareEnginesHeading', {
+            defaultValue: '3. Compare individual engines',
+          })}
+        </h2>
+        {globalFreshness?.mostlyStale && (
+          <span
+            data-testid="global-freshness-banner"
+            className="text-[10.5px] text-[var(--fg-dim)] inline-flex items-center gap-1.5"
+          >
+            <AlertTriangle size={12} className="text-amber-400 shrink-0" />
+            <span>
+              {t('benchmarks.globalFreshnessBanner', {
+                minDays: globalFreshness.minDays,
+                maxDays: globalFreshness.maxDays,
+                defaultValue: `Shown measurements are ${globalFreshness.minDays}–${globalFreshness.maxDays} days old (>30d) — consider refreshing.`,
+              })}
+            </span>
           </span>
-        </div>
-      )}
+        )}
+      </div>
       <div
         data-testid="tested-podium-grid"
         className={`grid grid-cols-1 lg:grid-cols-2 gap-4 ${
@@ -1065,9 +1091,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               const warmMs = engine.warmP50Ms || engine.avgLatencyMs;
               const speedVerdict = formatSpeedVerdict(warmMs);
               const accVerdict = formatAccuracyVerdict(engine.scores.textAccuracy);
-              const ghostVerdict = formatGhostingVerdict(
-                Math.max(0, 100 - engine.scores.ghostingFree)
-              );
+              const bgVerdict = formatBgCleanScoreVerdict(engine.scores.ghostingFree);
 
               const ocrMetaItems: PodiumMetaItem[] = [
                 {
@@ -1172,13 +1196,15 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     {
                       label: t('benchmarks.metricBgClean', { defaultValue: 'Background' }),
                       value: `${engine.scores.ghostingFree}%`,
-                      verdict: t(ghostVerdict.labelKey, { defaultValue: ghostVerdict.defaultLabel }),
+                      verdict: t(bgVerdict.labelKey, { defaultValue: bgVerdict.defaultLabel }),
                       verdictTone:
-                        ghostVerdict.tier === 'clean'
+                        bgVerdict.tier === 'clean'
                           ? 'good'
-                          : ghostVerdict.tier === 'bleed'
+                          : bgVerdict.tier === 'trace'
                             ? 'warning'
-                            : 'neutral',
+                            : bgVerdict.tier === 'bleed'
+                              ? 'danger'
+                              : 'neutral',
                     },
                   ]}
                   bestFor={engine.bestFor}
@@ -1204,7 +1230,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                               })
                             : undefined
                         }
-                        className="text-[10.5px] font-semibold text-amber-400 hover:underline cursor-pointer"
+                        className="text-[10.5px] font-medium px-2 py-0.5 rounded-md border border-amber-500/35 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 cursor-pointer transition-colors whitespace-nowrap"
                       >
                         {consistency.warningKind === 'device_mismatch'
                           ? t('benchmarks.refreshDeviceBtn', {
