@@ -3863,7 +3863,9 @@
       "showcaseTrackLoraFull": "LoRA · Voll",
       "showcaseTrackNativeShort": "Nativ",
       "showcaseTrackCloneShort": "Klon",
-      "showcaseTrackLoraShort": "LoRA"
+      "showcaseTrackLoraShort": "LoRA",
+      "arenaViewShowcase": "Fertige Proben",
+      "arenaViewRunner": "Live-Generator & Vergleich"
     }
   },
   "common": {

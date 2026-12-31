@@ -244,7 +244,10 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
     const [showcaseStageFilter, setShowcaseStageFilter] = useState<ShowcaseStage | null>(null);
     const [showcaseLanguageFilter, setShowcaseLanguageFilter] = useState<string | null>(null);
     const [showcaseVoiceFilter, setShowcaseVoiceFilter] = useState<string | null>(null);
-    const [showcaseExpanded, setShowcaseExpanded] = useState(true);
+    const [arenaView, setArenaView] = useState<'showcase' | 'runner'>(() => {
+      const raw = settings.plugin_configs?.visiglot_voice_showcase?.dir;
+      return typeof raw === 'string' && raw.trim() ? 'showcase' : 'runner';
+    });
 
     // Playback, A/B pin & Blind audition
     const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -1523,15 +1526,73 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
           </button>
         </div>
 
-        {/* Instant Pre-Generated Showcase Strip (no model loading needed) */}
+        {/* Top-level view switcher: full-page Ready-made Samples vs Live Generator/Runner */}
+        <div
+          role="tablist"
+          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border border-[var(--border)] bg-[var(--panel)]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={arenaView === 'showcase'}
+            data-testid="voice-arena-view-showcase"
+            onClick={() => setArenaView('showcase')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-semibold cursor-pointer transition-colors ${
+              arenaView === 'showcase'
+                ? 'bg-[var(--accent)] text-white'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+            }`}
+          >
+            <Volume2 size={13} />
+            <span>{t('benchmarks.voiceArena.arenaViewShowcase')}</span>
+            {showcaseManifest && (
+              <span
+                className={`px-1.5 py-0 rounded-full font-mono text-[10px] tabular-nums ${
+                  arenaView === 'showcase'
+                    ? 'bg-black/20 text-white'
+                    : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                }`}
+              >
+                {showcaseManifest.samples.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={arenaView === 'runner'}
+            data-testid="voice-arena-view-runner"
+            onClick={() => setArenaView('runner')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-semibold cursor-pointer transition-colors ${
+              arenaView === 'runner'
+                ? 'bg-[var(--accent)] text-white'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+            }`}
+          >
+            <Mic size={13} />
+            <span>{t('benchmarks.voiceArena.arenaViewRunner')}</span>
+            <span
+              className={`px-1.5 py-0 rounded-full font-mono text-[10px] tabular-nums ${
+                arenaView === 'runner'
+                  ? 'bg-black/20 text-white'
+                  : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+              }`}
+            >
+              {stats.installed}/{stats.tts}
+            </span>
+          </button>
+        </div>
+
+        {/* Instant Pre-Generated Showcase — dedicated full-page tab (no cramped inner scrollbox) */}
+        {arenaView === 'showcase' ? (
         <section
           data-testid="voice-arena-showcase-strip"
-          className="rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 space-y-2.5"
+          className="rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3.5 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <Volume2 size={14} className="text-[var(--accent)] shrink-0" />
-              <span className="text-[12px] font-semibold text-[var(--fg-heading)]">
+              <span className="text-[12.5px] font-semibold text-[var(--fg-heading)]">
                 {t('benchmarks.voiceArena.showcaseTitle', {
                   defaultValue: 'Ready-made voice previews (instant listen)',
                 })}
@@ -1551,20 +1612,6 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
               )}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              {showcaseManifest && showcaseManifest.samples.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowcaseExpanded((prev) => !prev)}
-                  className="btn-secondary !py-1 !px-2 text-[10.5px] inline-flex items-center gap-1 cursor-pointer"
-                >
-                  {showcaseExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                  <span>
-                    {showcaseExpanded
-                      ? t('benchmarks.voiceArena.showcaseCollapseToggle')
-                      : t('benchmarks.voiceArena.showcaseExpandToggle')}
-                  </span>
-                </button>
-              )}
               <button
                 type="button"
                 data-testid="voice-arena-showcase-pick-btn"
@@ -1610,8 +1657,8 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
             </p>
           )}
 
-          {showcaseManifest && showcaseManifest.samples.length > 0 && showcaseExpanded && (
-            <div className="space-y-2.5">
+          {showcaseManifest && showcaseManifest.samples.length > 0 && (
+            <div className="space-y-3">
               {/* Hierarchical Grouping & Faceted Filter Controls (Voice / Language / LoRA) */}
               <div className="space-y-1.5 pt-0.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1767,7 +1814,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   {t('benchmarks.voiceArena.showcaseNoFilteredMatches')}
                 </p>
               ) : (
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5 max-h-[540px] overflow-y-auto pe-1">
+                <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-3 items-start">
                   {showcaseNestedGroups.map((group) => (
                     <div
                       key={group.key}
@@ -1953,7 +2000,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
               )}
 
               {activeShowcaseSample && (
-                <div className="rounded-lg border border-[var(--accent)]/35 bg-[var(--accent)]/6 px-3 py-2 space-y-1 text-[11px]">
+                <div className="sticky bottom-2 z-20 rounded-lg border border-[var(--accent)]/45 bg-[var(--panel)]/95 backdrop-blur-sm px-3 py-2 space-y-1 text-[11px] shadow-lg">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span className="font-semibold text-[var(--fg-heading)]">
@@ -2021,7 +2068,8 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
             </div>
           )}
         </section>
-
+        ) : (
+        <>
         {/* Main 2-column workspace: setup left, scannable models right */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
           {/* LEFT COLUMN — Step 1: Voice source & test line */}
@@ -3017,6 +3065,8 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
               })}
             </div>
           </section>
+        )}
+        </>
         )}
       </div>
     );

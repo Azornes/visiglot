@@ -3863,7 +3863,9 @@
       "showcaseTrackLoraFull": "LoRA · كامل",
       "showcaseTrackNativeShort": "أصلي",
       "showcaseTrackCloneShort": "استنساخ",
-      "showcaseTrackLoraShort": "LoRA"
+      "showcaseTrackLoraShort": "LoRA",
+      "arenaViewShowcase": "عينات جاهزة",
+      "arenaViewRunner": "المولد والمقارنة المباشرة"
     }
   },
   "common": {
