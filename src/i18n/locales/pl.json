@@ -3812,7 +3812,13 @@
       "groupIncompatibleTitle": "Niedostępne w tym trybie / tylko trening ({{count}})",
       "selectedCounter": "Wybrano: {{count}}",
       "capRuntimeLoraShort": "LoRA",
-      "playBtn": "Odtwórz"
+      "playBtn": "Odtwórz",
+      "showcaseTitle": "Gotowe próbki głosów (natychmiastowy odsłuch)",
+      "showcaseCount": "Gotowych próbek: {{count}}",
+      "showcaseLoadBtn": "Wczytaj folder próbek",
+      "showcaseChangeBtn": "Zmień folder",
+      "showcaseHint": "Wybierz folder z manifest.json i gotowymi plikami WAV/MP3, aby od razu odsłuchiwać głosy natywne, klonowanie i wytrenowane LoRy bez ładowania żadnego modelu.",
+      "showcaseLoadedToast": "Wczytano gotowe próbki: {{count}}."
     }
   },
   "common": {

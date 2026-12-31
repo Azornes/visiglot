@@ -3812,7 +3812,13 @@
       "groupIncompatibleTitle": "Für diesen Modus nicht verfügbar / nur Training ({{count}})",
       "selectedCounter": "Ausgewählt: {{count}}",
       "capRuntimeLoraShort": "LoRA",
-      "playBtn": "Abspielen"
+      "playBtn": "Abspielen",
+      "showcaseTitle": "Fertige Stimmproben (sofort anhören)",
+      "showcaseCount": "{{count}} Clips bereit",
+      "showcaseLoadBtn": "Probenordner laden",
+      "showcaseChangeBtn": "Ordner ändern",
+      "showcaseHint": "Wähle einen Ordner mit manifest.json und fertigen WAV/MP3-Clips, um native Stimmen, Kloning und trainierte LoRAs ohne Modell-Laden sofort zu vergleichen.",
+      "showcaseLoadedToast": "{{count}} Stimmproben geladen."
     }
   },
   "common": {

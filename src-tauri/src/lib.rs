@@ -1117,6 +1117,7 @@ pub fn run() {
             commands::voice_training_get_status,
             commands::voice_training_score_qa,
             commands::voice_training_run_qa_sweep,
+            commands::voice_training_load_showcase_manifest,
             commands::voice_training_activate_profile,
             commands::start_interactive_snipping,
             commands::probe_roi_change,

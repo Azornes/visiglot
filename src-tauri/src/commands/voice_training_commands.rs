@@ -16,6 +16,7 @@ use crate::{
             update_dataset_clip_text,
         },
         qa::{run_qa_sweep, score_candidates},
+        showcase::{VoiceShowcaseManifest, load_voice_showcase_manifest},
         trainer::{
             build_engine_launch_spec, build_voxcpm_lora_yaml, export_cloud_bundle,
             export_merged_gguf, get_env_status, install_sidecar_env, list_training_engines,
@@ -224,6 +225,11 @@ pub async fn voice_training_run_qa_sweep(
     tokio::task::spawn_blocking(move || run_qa_sweep(&request, &audiocpp_arc, Some(&sm_arc)))
         .await
         .map_err(|e| format!("QA sweep task error: {e}"))?
+}
+
+#[tauri::command]
+pub fn voice_training_load_showcase_manifest(dir: String) -> Result<VoiceShowcaseManifest, String> {
+    load_voice_showcase_manifest(&dir)
 }
 
 #[tauri::command]

@@ -3812,7 +3812,13 @@
       "groupIncompatibleTitle": "غير متاح لهذا الوضع / تدريب فقط ({{count}})",
       "selectedCounter": "المحدد: {{count}}",
       "capRuntimeLoraShort": "LoRA",
-      "playBtn": "تشغيل"
+      "playBtn": "تشغيل",
+      "showcaseTitle": "عينات أصوات جاهزة (استماع فوري)",
+      "showcaseCount": "{{count}} مقطعًا جاهزًا",
+      "showcaseLoadBtn": "تحميل مجلد العينات",
+      "showcaseChangeBtn": "تغيير المجلد",
+      "showcaseHint": "اختر مجلدًا يحتوي على manifest.json ومقاطع WAV/MP3 جاهزة لمقارنة الأصوات الأصلية والاستنساخ وLoRA فورًا دون تحميل أي نموذج.",
+      "showcaseLoadedToast": "تم تحميل {{count}} عينة صوتية."
     }
   },
   "common": {

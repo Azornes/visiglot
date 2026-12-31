@@ -1,11 +1,13 @@
 pub mod dataset;
 pub mod qa;
 pub mod runtime_profiles;
+pub mod showcase;
 pub mod trainer;
 
 pub use runtime_profiles::{
     HostRuntimeInfo, RuntimeProfileStatus, TorchRuntimeProfileDescriptor,
 };
+pub use showcase::{ResolvedVoiceShowcaseSample, VoiceShowcaseManifest};
 
 use std::sync::{Arc, Mutex};
 

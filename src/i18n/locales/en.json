@@ -3812,7 +3812,13 @@
       "groupIncompatibleTitle": "Unavailable for this mode / training-only ({{count}})",
       "selectedCounter": "Selected: {{count}}",
       "capRuntimeLoraShort": "LoRA",
-      "playBtn": "Play"
+      "playBtn": "Play",
+      "showcaseTitle": "Ready-made voice previews (instant listen)",
+      "showcaseCount": "{{count}} clips ready",
+      "showcaseLoadBtn": "Load samples folder",
+      "showcaseChangeBtn": "Change folder",
+      "showcaseHint": "Select a folder with manifest.json and pre-rendered WAV/MP3 clips to compare native voices, cloning, and trained LoRAs instantly without loading any model.",
+      "showcaseLoadedToast": "Loaded {{count}} preview samples."
     }
   },
   "common": {

@@ -2228,6 +2228,28 @@ export interface VoiceTrainingDatasetReport {
 
 export type VoiceTrainingPreset = 'balanced' | 'expressive' | 'low_vram';
 
+export interface VoiceShowcaseSample {
+  id: string;
+  modelKey: string;
+  mode: 'native' | 'clone' | 'lora' | string;
+  label: string;
+  audioPath: string;
+  text: string;
+  language?: string | null;
+  durationSec?: number | null;
+  werPct?: number | null;
+  spkSimPct?: number | null;
+  note?: string | null;
+}
+
+export interface VoiceShowcaseManifest {
+  dir: string;
+  schemaVersion: number;
+  title?: string | null;
+  samples: VoiceShowcaseSample[];
+  missingCount: number;
+}
+
 export interface VoiceTrainingEngineDescriptor {
   id: string;
   label: string;

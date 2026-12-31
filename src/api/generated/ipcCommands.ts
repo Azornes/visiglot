@@ -94,13 +94,14 @@ import type {
   TtsSynthesisOptions,
   TurnDetectionResult,
   VoiceProfile,
+  VoiceShowcaseManifest,
   WaveformPeaksResult,
   WebSessionStatus,
   WhisperVerifyRequest,
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 219 as const;
+export const IPC_COMMAND_COUNT = 220 as const;
 
 export interface IpcCommandMap {
   voice_training_list_engines: { args: Record<string, never>; return: unknown[] };
@@ -121,6 +122,7 @@ export interface IpcCommandMap {
   voice_training_get_status: { args: Record<string, never>; return: unknown };
   voice_training_score_qa: { args: { candidates: unknown[] }; return: unknown[] };
   voice_training_run_qa_sweep: { args: { request: unknown }; return: unknown[] };
+  voice_training_load_showcase_manifest: { args: { dir: string }; return: VoiceShowcaseManifest };
   voice_training_activate_profile: { args: { request: ActivateLoraProfileRequest }; return: VoiceProfile };
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
   probe_roi_change: { args: { x1: number; y1: number; x2: number; y2: number }; return: RoiWatchEvaluation };
@@ -347,6 +349,7 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'voice_training_get_status',
   'voice_training_score_qa',
   'voice_training_run_qa_sweep',
+  'voice_training_load_showcase_manifest',
   'voice_training_activate_profile',
   'start_interactive_snipping',
   'probe_roi_change',

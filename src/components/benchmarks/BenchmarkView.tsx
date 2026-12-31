@@ -1521,7 +1521,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
             </div>
           }
         >
-          <VoiceCloningArenaTab settings={settings} onShowToast={onShowToast} />
+          <VoiceCloningArenaTab
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            onShowToast={onShowToast}
+          />
         </Suspense>
       )}
 

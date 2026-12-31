@@ -46,10 +46,17 @@ import {
   type VoiceArenaRunResult,
 } from '../../services/voiceArenaCatalog';
 import { downloadTextFile, EmptyState, HelpTip, Switch } from '../../shared-ui';
-import type { AppSettings, VoiceProfile, VoiceTrainingEngineDescriptor } from '../../types';
+import type {
+  AppSettings,
+  VoiceProfile,
+  VoiceShowcaseManifest,
+  VoiceShowcaseSample,
+  VoiceTrainingEngineDescriptor,
+} from '../../types';
 
 export interface VoiceCloningArenaTabProps {
   settings: AppSettings;
+  onUpdateSettings?: (settings: AppSettings) => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -108,7 +115,7 @@ function shortLicense(license: string): string {
 }
 
 export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.memo(
-  ({ settings, onShowToast }) => {
+  ({ settings, onUpdateSettings, onShowToast }) => {
     const { t } = useTranslation();
 
     const [trainingEngines, setTrainingEngines] = useState<VoiceTrainingEngineDescriptor[]>([]);
@@ -158,6 +165,18 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
     const [activeModelKey, setActiveModelKey] = useState<string | null>(null);
     const [results, setResults] = useState<Record<string, VoiceArenaRunResult>>({});
     const cancelRef = useRef(false);
+
+    // Pre-rendered showcase samples (loaded from user-selected folder with manifest.json)
+    const savedShowcaseDir = useMemo(() => {
+      const raw = settings.plugin_configs?.visiglot_voice_showcase?.dir;
+      return typeof raw === 'string' ? raw.trim() : '';
+    }, [settings.plugin_configs?.visiglot_voice_showcase?.dir]);
+    const [showcaseManifest, setShowcaseManifest] = useState<VoiceShowcaseManifest | null>(null);
+    const [showcaseLoading, setShowcaseLoading] = useState(false);
+    const [showcaseError, setShowcaseError] = useState<string | null>(null);
+    const [activeShowcaseSample, setActiveShowcaseSample] = useState<VoiceShowcaseSample | null>(
+      null
+    );
 
     // Playback, A/B pin & Blind audition
     const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -220,6 +239,81 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
         cancelled = true;
       };
     }, []);
+
+    useEffect(() => {
+      if (!savedShowcaseDir) return;
+      let cancelled = false;
+      api
+        .voiceTrainingLoadShowcaseManifest(savedShowcaseDir)
+        .then((manifest) => {
+          if (cancelled) return;
+          setShowcaseManifest(manifest);
+          setShowcaseError(null);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setShowcaseManifest(null);
+          setShowcaseError(String(err).slice(0, 140));
+          logger.debug('VoiceArena', 'Showcase manifest unavailable', String(err));
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [savedShowcaseDir]);
+
+    const showcaseByModelKey = useMemo(() => {
+      const map = new Map<string, VoiceShowcaseSample[]>();
+      for (const s of showcaseManifest?.samples ?? []) {
+        const list = map.get(s.modelKey) ?? [];
+        list.push(s);
+        map.set(s.modelKey, list);
+      }
+      return map;
+    }, [showcaseManifest]);
+
+    const handlePickShowcaseDir = useCallback(async () => {
+      try {
+        const picked = await open({ multiple: false, directory: true });
+        if (typeof picked !== 'string' || !picked.trim()) return;
+        const dir = picked.trim();
+        setShowcaseLoading(true);
+        setShowcaseError(null);
+        const manifest = await api.voiceTrainingLoadShowcaseManifest(dir);
+        setShowcaseManifest(manifest);
+        onUpdateSettings?.({
+          ...settings,
+          plugin_configs: {
+            ...(settings.plugin_configs ?? {}),
+            visiglot_voice_showcase: { dir },
+          },
+        });
+        onShowToast?.(
+          t('benchmarks.voiceArena.showcaseLoadedToast', {
+            count: manifest.samples.length,
+            defaultValue: 'Loaded {{count}} preview samples.',
+          }),
+          'success'
+        );
+      } catch (err) {
+        const msg = String(err).slice(0, 160);
+        setShowcaseError(msg);
+        onShowToast?.(msg, 'error');
+        logger.warn('VoiceArena', 'Failed to load showcase folder', msg);
+      } finally {
+        setShowcaseLoading(false);
+      }
+    }, [settings, onUpdateSettings, onShowToast, t]);
+
+    const handleClearShowcaseDir = useCallback(() => {
+      setShowcaseManifest(null);
+      setShowcaseError(null);
+      setActiveShowcaseSample(null);
+      if (onUpdateSettings) {
+        const nextConfigs = { ...(settings.plugin_configs ?? {}) };
+        delete nextConfigs.visiglot_voice_showcase;
+        onUpdateSettings({ ...settings, plugin_configs: nextConfigs });
+      }
+    }, [settings, onUpdateSettings]);
 
     useEffect(() => {
       return () => {
@@ -359,6 +453,15 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
         }
       },
       [playingId, stopPlayback, onShowToast, t]
+    );
+
+    const handlePlayShowcaseSample = useCallback(
+      async (sample: VoiceShowcaseSample) => {
+        const id = `showcase-${sample.id}`;
+        setActiveShowcaseSample(sample);
+        await playAudioFile(sample.audioPath, id);
+      },
+      [playAudioFile]
     );
 
     const handlePickReferenceAudio = useCallback(async () => {
@@ -919,6 +1022,37 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
             </div>
           </div>
 
+          {/* Instant pre-generated showcase speaker pills when loaded for this model */}
+          {(() => {
+            const rowSamples = showcaseByModelKey.get(row.key);
+            if (!rowSamples || rowSamples.length === 0) return null;
+            return (
+              <div className="mt-2 pt-1.5 border-t border-[var(--border)]/45 flex flex-wrap items-center gap-1.5">
+                {rowSamples.map((sample) => {
+                  const id = `showcase-${sample.id}`;
+                  const isPlayingThis = playingId === id;
+                  return (
+                    <button
+                      key={sample.id}
+                      type="button"
+                      data-testid={`voice-arena-showcase-play-${sample.id}`}
+                      onClick={() => void handlePlayShowcaseSample(sample)}
+                      title={sample.text || sample.note || sample.label}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer transition-colors ${
+                        isPlayingThis
+                          ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                          : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] hover:border-[var(--accent)]/60'
+                      }`}
+                    >
+                      {isPlayingThis ? <Square size={9} /> : <Volume2 size={10} />}
+                      <span>{sample.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
+
           {/* Results appear strictly after running — zero empty placeholder voids */}
           {r && (
             <div className="mt-2 pt-2 border-t border-[var(--border)]/60 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
@@ -1032,6 +1166,155 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
             </span>
           </button>
         </div>
+
+        {/* Instant Pre-Generated Showcase Strip (no model loading needed) */}
+        <section
+          data-testid="voice-arena-showcase-strip"
+          className="rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <Volume2 size={14} className="text-[var(--accent)] shrink-0" />
+              <span className="text-[12px] font-semibold text-[var(--fg-heading)]">
+                {t('benchmarks.voiceArena.showcaseTitle', {
+                  defaultValue: 'Ready-made voice previews (instant listen)',
+                })}
+              </span>
+              {showcaseManifest && (
+                <span className="text-[10.5px] text-[var(--fg-dim)] tabular-nums">
+                  {t('benchmarks.voiceArena.showcaseCount', {
+                    count: showcaseManifest.samples.length,
+                    defaultValue: '{{count}} clips ready',
+                  })}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="voice-arena-showcase-pick-btn"
+                onClick={() => void handlePickShowcaseDir()}
+                disabled={showcaseLoading}
+                className="btn-secondary !py-1 !px-2.5 text-[10.5px] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {showcaseLoading ? (
+                  <Loader2 size={11} className="animate-spin" />
+                ) : (
+                  <FolderOpen size={11} />
+                )}
+                <span>
+                  {showcaseManifest
+                    ? t('benchmarks.voiceArena.showcaseChangeBtn', { defaultValue: 'Change folder' })
+                    : t('benchmarks.voiceArena.showcaseLoadBtn', {
+                        defaultValue: 'Load samples folder',
+                      })}
+                </span>
+              </button>
+              {showcaseManifest && (
+                <button
+                  type="button"
+                  onClick={handleClearShowcaseDir}
+                  className="btn-secondary !py-1 !px-2 text-[10.5px] cursor-pointer"
+                >
+                  {t('benchmarks.voiceArena.clearSelectionBtn', { defaultValue: 'Clear' })}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {showcaseError && (
+            <p className="text-[10.5px] text-[var(--c-errored)]">{showcaseError}</p>
+          )}
+
+          {!showcaseManifest && !showcaseError && (
+            <p className="text-[11px] text-[var(--fg-dim)]">
+              {t('benchmarks.voiceArena.showcaseHint', {
+                defaultValue:
+                  'Select a folder with manifest.json and pre-rendered WAV/MP3 clips to compare native voices, cloning, and trained LoRAs instantly without loading any model.',
+              })}
+            </p>
+          )}
+
+          {showcaseManifest && showcaseManifest.samples.length > 0 && (
+            <div className="space-y-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {Array.from(showcaseByModelKey.entries()).map(([modelKey, items]) => {
+                  const modelLabel =
+                    allModels.find((m) => m.key === modelKey)?.label ?? modelKey;
+                  return (
+                    <div
+                      key={modelKey}
+                      className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/45 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <span className="text-[11.5px] font-semibold text-[var(--fg-heading)]">
+                        {modelLabel}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {items.map((sample) => {
+                          const id = `showcase-${sample.id}`;
+                          const isPlayingThis = playingId === id;
+                          return (
+                            <button
+                              key={sample.id}
+                              type="button"
+                              onClick={() => void handlePlayShowcaseSample(sample)}
+                              title={sample.text || sample.note || sample.label}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer transition-colors ${
+                                isPlayingThis
+                                  ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                  : 'border-[var(--border)] bg-[var(--panel)] text-[var(--fg)] hover:border-[var(--accent)]/60'
+                              }`}
+                            >
+                              {isPlayingThis ? <Square size={9} /> : <Volume2 size={10} />}
+                              <span>{sample.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {activeShowcaseSample && (
+                <div className="rounded-lg border border-[var(--accent)]/35 bg-[var(--accent)]/6 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="font-semibold text-[var(--fg-heading)]">
+                      {allModels.find((m) => m.key === activeShowcaseSample.modelKey)?.label ??
+                        activeShowcaseSample.modelKey}{' '}
+                      · {activeShowcaseSample.label}
+                    </span>
+                    {activeShowcaseSample.text && (
+                      <span className="text-[var(--fg-dim)] truncate max-w-xl">
+                        &ldquo;{activeShowcaseSample.text}&rdquo;
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 font-mono text-[10px] text-[var(--c-new)] tabular-nums shrink-0">
+                    {typeof activeShowcaseSample.durationSec === 'number' && (
+                      <span>{activeShowcaseSample.durationSec.toFixed(1)}s</span>
+                    )}
+                    {typeof activeShowcaseSample.werPct === 'number' && (
+                      <span>WER {activeShowcaseSample.werPct.toFixed(1)}%</span>
+                    )}
+                    {typeof activeShowcaseSample.spkSimPct === 'number' && (
+                      <span>SIM {activeShowcaseSample.spkSimPct.toFixed(1)}%</span>
+                    )}
+                    {playingId === `showcase-${activeShowcaseSample.id}` && (
+                      <button
+                        type="button"
+                        onClick={stopPlayback}
+                        className="btn-secondary !py-0.5 !px-1.5 text-[10px] cursor-pointer"
+                      >
+                        <Square size={9} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
 
         {/* Main 2-column workspace: setup left, scannable models right */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">

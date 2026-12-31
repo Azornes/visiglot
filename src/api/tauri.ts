@@ -21,6 +21,7 @@ import type {
   VoiceTrainingQaSweepCandidateResult,
   VoiceTrainingQaSweepRequest,
   VoiceTrainingStatus,
+  VoiceShowcaseManifest,
   ChunkTranslationResponse,
   DictationHotkeyActionEvent,
   DictationNotice,
@@ -1670,6 +1671,12 @@ export const api = {
     return (await invokeTyped('voice_training_run_qa_sweep', {
       request,
     })) as VoiceTrainingQaSweepCandidateResult[];
+  },
+
+  async voiceTrainingLoadShowcaseManifest(dir: string): Promise<VoiceShowcaseManifest> {
+    return (await invokeTyped('voice_training_load_showcase_manifest', {
+      dir,
+    })) as VoiceShowcaseManifest;
   },
 
   async voiceTrainingActivateProfile(
