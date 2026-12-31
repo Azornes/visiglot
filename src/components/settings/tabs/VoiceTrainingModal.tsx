@@ -51,6 +51,50 @@ interface VoiceTrainingModalProps {
 
 type WizardTab = 'oneclick' | 'dataset' | 'train' | 'activate';
 type PipelineStage = 'idle' | 'dataset' | 'env' | 'train' | 'qa' | 'done' | 'error';
+type EngineCategoryFilter = 'all' | 'tts' | 'asr' | 'music';
+
+const ALL_MERGE_FAMILIES = [
+  'voxcpm2',
+  'voxcpm1',
+  'qwen3_tts',
+  'cosyvoice3',
+  'vibevoice',
+  'f5_tts',
+  'outetts',
+  'fish_audio',
+  'qwen3_asr',
+  'audio_flamingo',
+  'ace_step',
+  'yue2',
+] as const;
+
+function engineToRuntimeModelId(engineId: string): string {
+  switch (engineId) {
+    case 'voxcpm2':
+      return 'voxcpm';
+    case 'fish-s2-pro':
+      return 'fish-speech';
+    case 'fish-drama3':
+      return 'drama-3';
+    default:
+      return engineId;
+  }
+}
+
+function engineToProfileModelId(engineId: string): string {
+  switch (engineId) {
+    case 'voxcpm2':
+      return 'openbmb/VoxCPM2';
+    case 'voxcpm1':
+      return 'openbmb/VoxCPM-0.5B';
+    case 'fish-s2-pro':
+      return 'fish-speech';
+    case 'fish-drama3':
+      return 'drama-3';
+    default:
+      return engineId;
+  }
+}
 
 function parentDirOf(rawPath: string): string {
   const cleaned = rawPath.trim().replace(/[\\/]+$/, '');
@@ -154,10 +198,15 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   // Step 2: Training state
   const [engines, setEngines] = useState<VoiceTrainingEngineDescriptor[]>([]);
   const [selectedEngineId, setSelectedEngineId] = useState('voxcpm2');
+  const [engineCategoryFilter, setEngineCategoryFilter] = useState<EngineCategoryFilter>('all');
+  const [showRestrictedEngines, setShowRestrictedEngines] = useState(!commercialSafeMode);
+  const [customScriptPath, setCustomScriptPath] = useState('');
+  const [baseModelPath, setBaseModelPath] = useState('');
   const [runName, setRunName] = useState('character_voice');
   const [outputDir, setOutputDir] = useState('');
   const [preset, setPreset] = useState<VoiceTrainingPreset>('balanced');
   const [epochs, setEpochs] = useState(2);
+  const [learningRate, setLearningRate] = useState(1e-4);
   const [loraRank, setLoraRank] = useState(32);
   const [loraScale, setLoraScale] = useState(1.0);
   const [voiceRightsConfirmed, setVoiceRightsConfirmed] = useState(false);
@@ -178,6 +227,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   const [mergeConverterBin, setMergeConverterBin] = useState('');
   const [mergeOutputPath, setMergeOutputPath] = useState('');
   const [mergeQuantType, setMergeQuantType] = useState('q8_0');
+  const [mergeFamily, setMergeFamily] = useState('voxcpm2');
   const [showMergeExport, setShowMergeExport] = useState(false);
   const [qaResults, setQaResults] = useState<VoiceTrainingQaSweepCandidateResult[]>([]);
   const [playingQaId, setPlayingQaId] = useState<string | null>(null);
@@ -289,15 +339,45 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   }, [selectedEngineId]);
 
   const activeEngine = engines.find((e) => e.id === selectedEngineId);
+  const filteredEngines = engines.filter((eng) => {
+    const cat = eng.category ?? 'tts';
+    if (engineCategoryFilter !== 'all' && cat !== engineCategoryFilter) return false;
+    if (!eng.commercialSafe && (commercialSafeMode || !showRestrictedEngines)) return false;
+    return true;
+  });
+  const selectableEngines = engines.filter(
+    (eng) => eng.commercialSafe || (!commercialSafeMode && showRestrictedEngines)
+  );
+  const isTtsEngine = (activeEngine?.category ?? 'tts') === 'tts';
+  const canLaunchEngine = Boolean(
+    activeEngine?.status === 'ready' || envStatus?.scriptExists || customScriptPath.trim()
+  );
+
+  const handleSelectEngine = (engineId: string) => {
+    setSelectedEngineId(engineId);
+    const eng = engines.find((e) => e.id === engineId);
+    if (!eng) return;
+    if (eng.recommendedLearningRate != null && eng.recommendedLearningRate > 0) {
+      setLearningRate(eng.recommendedLearningRate);
+    }
+    if (eng.recommendedLoraScale != null && eng.recommendedLoraScale > 0) {
+      setLoraScale(eng.recommendedLoraScale);
+      setActivateScale(eng.recommendedLoraScale);
+    }
+    if (eng.mergeLoraFamily) {
+      setMergeFamily(eng.mergeLoraFamily);
+    }
+  };
 
   const buildTrainingConfig = (): VoiceTrainingConfig => ({
     engineId: selectedEngineId,
     runName: runName.trim() || 'character_voice',
     datasetDir: datasetDir.trim(),
     outputDir: outputDir.trim(),
+    baseModelPath: baseModelPath.trim() || null,
     preset,
     epochs,
-    learningRate: 1e-4,
+    learningRate,
     loraRank: preset === 'expressive' ? 64 : loraRank,
     loraAlpha: preset === 'expressive' ? 64 : loraRank,
     batchSize: preset === 'low_vram' ? 1 : 2,
@@ -306,6 +386,8 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     saveInterval: 250,
     defaultLoraScale: loraScale,
     voiceRightsConfirmed,
+    trainScriptPath: customScriptPath.trim() || null,
+    commercialSafeMode,
   });
 
   const handleLoadClips = async (dir: string) => {
@@ -542,6 +624,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         audiocppGgufBin: mergeConverterBin.trim(),
         outputGgufPath: mergeOutputPath.trim(),
         quantType: mergeQuantType,
+        family: mergeFamily,
       });
       setInfoMsg(t('voiceTraining.mergeExportDone', { path: res.outputGgufPath }));
     } catch (err) {
@@ -587,15 +670,12 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
     try {
       const results = await api.voiceTrainingRunQaSweep({
         outputDir: dir,
-        modelId:
-          selectedEngineId === 'cosyvoice3'
-            ? 'cosyvoice3'
-            : selectedEngineId.startsWith('qwen3')
-              ? 'qwen3-tts-1.7b-base'
-              : 'voxcpm',
+        modelId: engineToRuntimeModelId(selectedEngineId),
         language,
         referenceAudioPath: referenceAudioPath.trim() || null,
-        loraScales: selectedEngineId.startsWith('qwen3') ? [0.25, 0.3, 0.35] : [0.5, 0.75, 1.0],
+        loraScales: selectedEngineId.startsWith('qwen3-tts')
+          ? [0.25, 0.3, 0.35]
+          : [0.5, 0.75, 1.0],
         asrModel,
         speakerModel,
         maxAdapters: 3,
@@ -642,7 +722,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         name: targetName,
         loraPath: targetPath,
         loraScale: targetScale,
-        model: 'openbmb/VoxCPM2',
+        model: engineToProfileModelId(selectedEngineId),
         referenceAudioPath: referenceAudioPath.trim() || null,
       });
       onProfileActivated(profile);
@@ -746,7 +826,11 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
       const statusNow = await api.voiceTrainingGetEnvStatus(selectedEngineId);
       setEnvStatus(statusNow);
       let activePreset = preset;
-      if (!statusNow.uvAvailable || !statusNow.venvReady || !statusNow.scriptExists) {
+      if (
+        !statusNow.uvAvailable ||
+        !statusNow.venvReady ||
+        (!statusNow.scriptExists && !customScriptPath.trim())
+      ) {
         const probe = await api.voiceTrainingInstallEnv(selectedEngineId);
         const refreshed = await api.voiceTrainingGetEnvStatus(selectedEngineId);
         setEnvStatus({
@@ -774,17 +858,20 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         runName: runName.trim() || 'character_voice',
         datasetDir: resolvedDatasetDir,
         outputDir: resolvedOutputDir,
+        baseModelPath: baseModelPath.trim() || null,
         preset: activePreset,
         epochs,
-        learningRate: selectedEngineId.startsWith('qwen3') ? 2e-6 : 1e-4,
+        learningRate,
         loraRank: activePreset === 'expressive' ? 64 : loraRank,
         loraAlpha: activePreset === 'expressive' ? 64 : loraRank,
         batchSize: activePreset === 'low_vram' ? 1 : 2,
         gradAccumSteps: activePreset === 'low_vram' ? 16 : 8,
         validInterval: 250,
         saveInterval: 250,
-        defaultLoraScale: selectedEngineId.startsWith('qwen3') ? 0.3 : loraScale,
+        defaultLoraScale: loraScale,
         voiceRightsConfirmed: true,
+        trainScriptPath: customScriptPath.trim() || null,
+        commercialSafeMode,
       });
       setTrainStatus(startStatus);
 
@@ -798,30 +885,29 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         throw new Error(finalStatus.lastError || `Training ended with state: ${finalStatus.state}`);
       }
 
-      // Stage 4: Automated QA Sweep (+ zero-shot baseline comparison)
-      currentStageLabel = t('voiceTraining.pipelineStageQa');
-      setPipelineStage('qa');
-      const results = await api.voiceTrainingRunQaSweep({
-        outputDir: resolvedOutputDir,
-        modelId:
-          selectedEngineId === 'cosyvoice3'
-            ? 'cosyvoice3'
-            : selectedEngineId.startsWith('qwen3')
-              ? 'qwen3-tts-1.7b-base'
-              : 'voxcpm',
-        language,
-        referenceAudioPath: bestRef || null,
-        loraScales: selectedEngineId.startsWith('qwen3') ? [0.25, 0.3, 0.35] : [0.5, 0.75, 1.0],
-        asrModel,
-        speakerModel,
-        maxAdapters: 3,
-        includeBaseline,
-      });
-      setQaResults(results);
-      const topLora = results.find((r) => r.score.loraPath);
-      if (topLora) {
-        setLoraPath(topLora.score.loraPath);
-        setActivateScale(topLora.score.loraScale);
+      // Stage 4: Automated QA Sweep (+ zero-shot baseline comparison) — TTS engines only
+      if (isTtsEngine) {
+        currentStageLabel = t('voiceTraining.pipelineStageQa');
+        setPipelineStage('qa');
+        const results = await api.voiceTrainingRunQaSweep({
+          outputDir: resolvedOutputDir,
+          modelId: engineToRuntimeModelId(selectedEngineId),
+          language,
+          referenceAudioPath: bestRef || null,
+          loraScales: selectedEngineId.startsWith('qwen3-tts')
+            ? [0.25, 0.3, 0.35]
+            : [0.5, 0.75, 1.0],
+          asrModel,
+          speakerModel,
+          maxAdapters: 3,
+          includeBaseline,
+        });
+        setQaResults(results);
+        const topLora = results.find((r) => r.score.loraPath);
+        if (topLora) {
+          setLoraPath(topLora.score.loraPath);
+          setActivateScale(topLora.score.loraScale);
+        }
       }
       setPipelineStage('done');
       setInfoMsg(
@@ -998,7 +1084,23 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <label className="space-y-1">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('voiceTraining.engineSelectLabel')}
+              </span>
+              <select
+                value={selectedEngineId}
+                onChange={(e) => handleSelectEngine(e.target.value)}
+                className="form-input text-xs w-full"
+              >
+                {selectableEngines.map((eng) => (
+                  <option key={eng.id} value={eng.id}>
+                    {eng.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className="space-y-1">
               <span className="font-semibold text-[var(--fg-heading)]">
                 {t('voiceTraining.runNameLabel')}
@@ -1046,6 +1148,11 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
               </select>
             </label>
           </div>
+          {!isTtsEngine && (
+            <div className="px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--control-bg)]/40 text-[11px] text-[var(--fg-dim)]">
+              {t('voiceTraining.nonTtsQaNotice')}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
@@ -1087,7 +1194,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                 oneClickBusy ||
                 !voiceRightsConfirmed ||
                 (selectedPaths.length === 0 && !inputDir.trim()) ||
-                (activeEngine?.status === 'experimental' && !envStatus?.scriptExists)
+                !canLaunchEngine
               }
               onClick={() => void handleRunOneClickPipeline()}
               className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs disabled:opacity-50"
@@ -1622,33 +1729,82 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
       {tab === 'train' && (
         <div className="space-y-3">
           {engines.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-[var(--fg-heading)]">
-                  {t('voiceTraining.engineLabel')}
-                </span>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-[var(--fg-heading)]">
+                    {t('voiceTraining.engineLabel')}
+                  </span>
+                  <span className="text-[10px] font-mono text-[var(--fg-dim)]">
+                    ({t('voiceTraining.enginesCountLabel', { count: filteredEngines.length })})
+                  </span>
+                </div>
                 {envStatus?.engineDir && (
                   <span className="text-[10px] font-mono text-[var(--fg-dim)] truncate max-w-[60%]">
                     {t('voiceTraining.isolatedVenvHint', { engine: selectedEngineId })}
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {engines.map((eng) => {
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      { id: 'all', label: t('voiceTraining.categoryAll') },
+                      { id: 'tts', label: t('voiceTraining.categoryTts') },
+                      { id: 'asr', label: t('voiceTraining.categoryAsr') },
+                      { id: 'music', label: t('voiceTraining.categoryMusic') },
+                    ] as const
+                  ).map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setEngineCategoryFilter(cat.id)}
+                      className={`px-2 py-0.5 rounded text-[11px] border transition-colors ${
+                        engineCategoryFilter === cat.id
+                          ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)] font-medium'
+                          : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+                {!commercialSafeMode && (
+                  <label className="flex items-center gap-1.5 text-[11px] text-[var(--fg-dim)]">
+                    <Switch
+                      checked={showRestrictedEngines}
+                      onChange={setShowRestrictedEngines}
+                    />
+                    <span>{t('voiceTraining.showNcToggle')}</span>
+                  </label>
+                )}
+              </div>
+              {commercialSafeMode && (
+                <div className="text-[10px] text-[var(--fg-dim)]">
+                  {t('voiceTraining.commercialFilterHint')}
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 max-h-60 overflow-auto pe-1">
+                {filteredEngines.map((eng) => {
                   const selected = eng.id === selectedEngineId;
                   return (
                     <button
                       key={eng.id}
                       type="button"
-                      onClick={() => setSelectedEngineId(eng.id)}
+                      onClick={() => handleSelectEngine(eng.id)}
                       className={`text-left p-2 rounded-lg border transition-colors ${
                         selected
                           ? 'border-[var(--accent)] bg-[var(--accent)]/10'
                           : 'border-[var(--border)] bg-[var(--control-bg)]/40 hover:bg-[var(--panel-hover)]'
                       }`}
                     >
-                      <div className="text-[11px] font-semibold text-[var(--fg-heading)] truncate">
-                        {eng.id}
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-semibold text-[var(--fg-heading)] truncate">
+                          {eng.id}
+                        </span>
+                        <span className="text-[9px] font-mono uppercase text-[var(--fg-dim)]">
+                          {eng.category ?? 'tts'}
+                        </span>
                       </div>
                       <div className="text-[10px] text-[var(--fg-dim)] truncate">
                         {eng.license} · {eng.sampleRate} Hz · ≥{eng.minVramGb} GB
@@ -1663,6 +1819,22 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                         >
                           {eng.status}
                         </span>
+                        <span
+                          className={`px-1 rounded ${
+                            eng.commercialSafe
+                              ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                              : 'bg-[var(--c-errored)]/15 text-[var(--c-errored)]'
+                          }`}
+                        >
+                          {eng.commercialSafe
+                            ? t('voiceTraining.commercialSafeBadge')
+                            : t('voiceTraining.nonCommercialBadge')}
+                        </span>
+                        {eng.supportsInAppInstall && (
+                          <span className="px-1 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
+                            {t('voiceTraining.autoInstallBadge')}
+                          </span>
+                        )}
                         {eng.runtimeLoraSupported && (
                           <span className="px-1 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
                             GGUF LoRA
@@ -1785,7 +1957,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <label className="space-y-1">
               <span className="text-[11px] text-[var(--fg-dim)]">
                 {t('voiceTraining.epochsLabel')}
@@ -1793,7 +1965,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
               <input
                 type="number"
                 min={1}
-                max={5}
+                max={10}
                 value={epochs}
                 onChange={(e) => setEpochs(Number(e.target.value) || 2)}
                 className="form-input text-xs w-full font-mono"
@@ -1814,6 +1986,20 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
             </label>
             <label className="space-y-1">
               <span className="text-[11px] text-[var(--fg-dim)]">
+                {t('voiceTraining.learningRateLabel')}
+              </span>
+              <input
+                type="text"
+                value={String(learningRate)}
+                onChange={(e) => {
+                  const parsed = Number(e.target.value);
+                  if (Number.isFinite(parsed) && parsed > 0) setLearningRate(parsed);
+                }}
+                className="form-input text-xs w-full font-mono"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-[var(--fg-dim)]">
                 {t('voiceTraining.profileLoraScaleLabel')}
               </span>
               <input
@@ -1828,6 +2014,33 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
             </label>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="space-y-1">
+              <span className="text-[11px] text-[var(--fg-dim)]">
+                {t('voiceTraining.baseModelPathLabel')}
+              </span>
+              <input
+                type="text"
+                value={baseModelPath}
+                onChange={(e) => setBaseModelPath(e.target.value)}
+                placeholder="openbmb/VoxCPM2"
+                className="form-input text-xs w-full font-mono"
+              />
+            </label>
+            <div className="space-y-1">
+              <span className="text-[11px] text-[var(--fg-dim)]">
+                {t('voiceTraining.customScriptPathLabel')}
+              </span>
+              <PathInput
+                mode="file"
+                value={customScriptPath}
+                onChange={setCustomScriptPath}
+                placeholder={t('voiceTraining.customScriptPathPlaceholder')}
+                dialogTitle={t('voiceTraining.customScriptPathLabel')}
+              />
+            </div>
+          </div>
+
           <label className="flex items-center gap-2 p-2 rounded border border-[var(--border)] bg-[var(--control-bg)]/40 cursor-pointer">
             <input
               type="checkbox"
@@ -1837,7 +2050,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
             <span className="text-[11px]">{t('voiceTraining.rightsConfirm')}</span>
           </label>
 
-          {activeEngine?.status === 'experimental' && !envStatus?.scriptExists && (
+          {activeEngine?.status === 'experimental' && !envStatus?.scriptExists && !customScriptPath.trim() && (
             <div className="px-3 py-2 rounded-md border border-[var(--c-processing)]/40 bg-[var(--c-processing)]/10 text-[var(--fg)] text-[11px]">
               {t('voiceTraining.experimentalScriptNotice', {
                 engine: activeEngine.id,
@@ -1887,7 +2100,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                   !voiceRightsConfirmed ||
                   !datasetDir.trim() ||
                   !outputDir.trim() ||
-                  (activeEngine?.status === 'experimental' && !envStatus?.scriptExists)
+                  !canLaunchEngine
                 }
                 onClick={handleStartTraining}
                 className="btn-primary inline-flex items-center gap-1.5 text-xs disabled:opacity-50"
@@ -1943,7 +2156,7 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                 </label>
                 <button
                   type="button"
-                  disabled={qaBusy || !outputDir.trim()}
+                  disabled={qaBusy || !outputDir.trim() || !isTtsEngine}
                   onClick={handleRunQaSweep}
                   className="btn-secondary inline-flex items-center gap-1.5 text-xs disabled:opacity-50"
                 >
@@ -2116,7 +2329,21 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                     dialogTitle={t('voiceTraining.mergeOutputPlaceholder')}
                   />
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-1.5 text-[11px] text-[var(--fg-dim)]">
+                    <span>{t('voiceTraining.mergeFamilyLabel')}</span>
+                    <select
+                      value={mergeFamily}
+                      onChange={(e) => setMergeFamily(e.target.value)}
+                      className="form-input text-xs font-mono"
+                    >
+                      {ALL_MERGE_FAMILIES.map((fam) => (
+                        <option key={fam} value={fam}>
+                          {fam}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <select
                     value={mergeQuantType}
                     onChange={(e) => setMergeQuantType(e.target.value)}
@@ -2144,6 +2371,11 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                     <span>{t('voiceTraining.mergeExportBtn')}</span>
                   </button>
                 </div>
+                {activeEngine && !activeEngine.mergeLoraFamily && (
+                  <div className="text-[10px] text-[var(--fg-dim)]">
+                    {t('voiceTraining.mergeGgufUnsupportedNote')}
+                  </div>
+                )}
               </div>
             )}
           </div>

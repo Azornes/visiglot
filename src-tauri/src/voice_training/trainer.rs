@@ -85,6 +85,21 @@ const ALLOWED_QUANT_TYPES: &[&str] = &[
     "orig", "f32", "f16", "bf16", "q8_0", "q4_0", "q2_k", "q3_k", "q4_k", "q5_k", "q6_k",
 ];
 
+const ALLOWED_MERGE_FAMILIES: &[&str] = &[
+    "qwen3_tts",
+    "qwen3_asr",
+    "voxcpm2",
+    "voxcpm1",
+    "fish_audio",
+    "cosyvoice3",
+    "f5_tts",
+    "outetts",
+    "yue2",
+    "ace_step",
+    "vibevoice",
+    "audio_flamingo",
+];
+
 fn verify_sha256_hex(bytes: &[u8], expected_hex: &str) -> Result<(), String> {
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(bytes);
@@ -124,98 +139,420 @@ const CHATTERBOX_PINNED_COMMIT: &str = "2a6aba38365782fce8258a6f51708ac19c8093ce
 const COSYVOICE3_LORA_COMMIT: &str = "0428c3b3c94f151f29d4325e396a07c0201e13a9";
 const QWEN3_TTS_PINNED_COMMIT: &str = "022e286b98fbec7e1e916cb940cdf532cd9f488e";
 
-/// Returns the catalog of supported isolated training engines.
+/// Returns the catalog of all isolated LoRA training engines audited against
+/// `audio.cpp v0.9.10-preview` (`15/15` runtime-LoRA families + `chatterbox` + `zonos3-mini`).
 /// Each engine receives its own `<sidecar>/engines/<id>/.venv` to prevent
 /// `torch` / `transformers` dependency conflicts while sharing `bin/uv` and `cache/`.
 pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
     vec![
+        // --- TTS / Voice Cloning (12) ---
         TrainingEngineDescriptor {
             id: "voxcpm2".to_string(),
             label: "VoxCPM 2 (LoRA, 48 kHz out)".to_string(),
+            category: "tts".to_string(),
             license: "Apache-2.0".to_string(),
             sample_rate: 16_000,
             script_filename: "train_voxcpm_finetune.py".to_string(),
             runtime_lora_supported: true,
+            runtime_lora_prefix: Some("voxcpm2".to_string()),
+            merge_lora_family: Some("voxcpm2".to_string()),
             commercial_safe: true,
             status: "ready".to_string(),
             min_vram_gb: 12,
             repo_url: "https://github.com/OpenBMB/VoxCPM".to_string(),
             pinned_commit: Some(VOXCPM_TRAIN_SCRIPT_COMMIT.to_string()),
             supports_polish_native: true,
+            supports_in_app_install: true,
+            recommended_lora_scale: Some(0.75),
+            recommended_learning_rate: Some(1e-4),
             notes: Some(
-                "Recommended end-to-end engine: native Polish, 16 kHz AudioVAE encoder -> 48 kHz output, zero-Python audio.cpp voxcpm2.lora runtime."
+                "Recommended end-to-end engine: native Polish, 16 kHz AudioVAE encoder -> 48 kHz output, zero-Python audio.cpp voxcpm2.lora runtime, SHA-256 verified auto-install."
                     .to_string(),
             ),
         },
         TrainingEngineDescriptor {
-            id: "chatterbox".to_string(),
-            label: "Chatterbox (Low-VRAM LoRA)".to_string(),
-            license: "Apache-2.0 / MIT".to_string(),
-            sample_rate: 16_000,
-            script_filename: "train.py".to_string(),
-            runtime_lora_supported: false,
-            commercial_safe: true,
-            status: "experimental".to_string(),
-            min_vram_gb: 8,
-            repo_url: "https://github.com/gokhaneraslan/chatterbox-finetuning".to_string(),
-            pinned_commit: Some(CHATTERBOX_PINNED_COMMIT.to_string()),
-            supports_polish_native: true,
-            notes: Some(
-                "Configured via Python src/config.py (TrainConfig, no CLI flags). Run setup.py first. audio.cpp v0.9.10-preview does not yet expose chatterbox.lora at runtime; export merged weights via merge_lora.py."
-                    .to_string(),
-            ),
-        },
-        TrainingEngineDescriptor {
-            id: "cosyvoice3".to_string(),
-            label: "Fun-CosyVoice3 (LoRA, Qwen2 LLM)".to_string(),
+            id: "voxcpm1".to_string(),
+            label: "VoxCPM 1 / 0.5B (LoRA, 16 kHz)".to_string(),
+            category: "tts".to_string(),
             license: "Apache-2.0".to_string(),
             sample_rate: 16_000,
-            script_filename: "train_cosyvoice3_lora.py".to_string(),
+            script_filename: "train_voxcpm_finetune.py".to_string(),
             runtime_lora_supported: true,
+            runtime_lora_prefix: Some("voxcpm1".to_string()),
+            merge_lora_family: Some("voxcpm1".to_string()),
             commercial_safe: true,
-            status: "experimental".to_string(),
-            min_vram_gb: 12,
-            repo_url: "https://github.com/instavar/cosyvoice3-lora-finetuning".to_string(),
-            pinned_commit: Some(COSYVOICE3_LORA_COMMIT.to_string()),
+            status: "ready".to_string(),
+            min_vram_gb: 8,
+            repo_url: "https://github.com/OpenBMB/VoxCPM".to_string(),
+            pinned_commit: Some(VOXCPM_TRAIN_SCRIPT_COMMIT.to_string()),
             supports_polish_native: false,
+            supports_in_app_install: true,
+            recommended_lora_scale: Some(0.75),
+            recommended_learning_rate: Some(1e-4),
             notes: Some(
-                "Verified Apache-2.0 (base Fun-CosyVoice3 & instavar/cosyvoice3-lora-finetuning wrapper). Native audio.cpp cosyvoice3.lora runtime supported. Training uses torchrun + DeepSpeed Stage 2 + parquet data.list (Linux/WSL2/cloud recommended; Windows DeepSpeed is fragile). No native Polish base support."
+                "Shares OpenBMB/VoxCPM native LoRA format (lora_weights + lora_config.json) and audio.cpp voxcpm1.lora runtime. Supports zh/en/ja/ko natively (VoxCPM 1.5 uses 44.1 kHz)."
                     .to_string(),
             ),
         },
         TrainingEngineDescriptor {
             id: "qwen3-tts-1.7b-base".to_string(),
             label: "Qwen3-TTS 1.7B Base (LoRA/SFT, 24 kHz)".to_string(),
+            category: "tts".to_string(),
             license: "Apache-2.0".to_string(),
             sample_rate: 24_000,
             script_filename: "sft_12hz.py".to_string(),
             runtime_lora_supported: true,
+            runtime_lora_prefix: Some("qwen3_tts".to_string()),
+            merge_lora_family: Some("qwen3_tts".to_string()),
             commercial_safe: true,
             status: "experimental".to_string(),
             min_vram_gb: 12,
             repo_url: "https://github.com/QwenLM/Qwen3-TTS".to_string(),
             pinned_commit: Some(QWEN3_TTS_PINNED_COMMIT.to_string()),
             supports_polish_native: false,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(0.30),
+            recommended_learning_rate: Some(2e-6),
             notes: Some(
                 "Requires strictly 24 kHz clips (+1 s trailing silence recommended), lr=2e-6, and lora_scale=0.25-0.35. WARNING: upstream sft_12hz.py@022e286b still has labels=codec_0_labels[:, 1:] (double label-shift risk) and missing text_projection call. No native Polish base support."
                     .to_string(),
             ),
         },
         TrainingEngineDescriptor {
+            id: "cosyvoice3".to_string(),
+            label: "Fun-CosyVoice3 (LoRA, Qwen2 LLM)".to_string(),
+            category: "tts".to_string(),
+            license: "Apache-2.0".to_string(),
+            sample_rate: 16_000,
+            script_filename: "train_cosyvoice3_lora.py".to_string(),
+            runtime_lora_supported: true,
+            runtime_lora_prefix: Some("cosyvoice3".to_string()),
+            merge_lora_family: Some("cosyvoice3".to_string()),
+            commercial_safe: true,
+            status: "experimental".to_string(),
+            min_vram_gb: 12,
+            repo_url: "https://github.com/instavar/cosyvoice3-lora-finetuning".to_string(),
+            pinned_commit: Some(COSYVOICE3_LORA_COMMIT.to_string()),
+            supports_polish_native: false,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(0.75),
+            recommended_learning_rate: Some(5e-5),
+            notes: Some(
+                "Verified Apache-2.0 (base Fun-CosyVoice3 & instavar/cosyvoice3-lora-finetuning wrapper). Native audio.cpp cosyvoice3.lora runtime supported. Training uses torchrun + DeepSpeed Stage 2 + parquet data.list (Linux/WSL2/cloud recommended). No native Polish base support."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
+            id: "chatterbox".to_string(),
+            label: "Chatterbox (Low-VRAM LoRA)".to_string(),
+            category: "tts".to_string(),
+            license: "Apache-2.0 / MIT".to_string(),
+            sample_rate: 16_000,
+            script_filename: "train.py".to_string(),
+            runtime_lora_supported: false,
+            runtime_lora_prefix: None,
+            merge_lora_family: None,
+            commercial_safe: true,
+            status: "experimental".to_string(),
+            min_vram_gb: 8,
+            repo_url: "https://github.com/gokhaneraslan/chatterbox-finetuning".to_string(),
+            pinned_commit: Some(CHATTERBOX_PINNED_COMMIT.to_string()),
+            supports_polish_native: true,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-4),
+            notes: Some(
+                "Trains at 16 kHz -> outputs 24 kHz. Configured via Python src/config.py (TrainConfig, no CLI flags). audio.cpp v0.9.10-preview does not yet expose chatterbox.lora at runtime; merge via the repo's merge_lora.py."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
+            id: "vibevoice".to_string(),
+            label: "VibeVoice (LoRA, 24 kHz, MIT)".to_string(),
+            category: "tts".to_string(),
+            license: "MIT".to_string(),
+            sample_rate: 24_000,
+            script_filename: "finetune_vibevoice_lora.py".to_string(),
+            runtime_lora_supported: true,
+            runtime_lora_prefix: Some("vibevoice".to_string()),
+            merge_lora_family: Some("vibevoice".to_string()),
+            commercial_safe: true,
+            status: "experimental".to_string(),
+            min_vram_gb: 12,
+            repo_url: "https://github.com/voicepowered-ai/VibeVoice-finetuning".to_string(),
+            pinned_commit: None,
+            supports_polish_native: false,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-4),
+            notes: Some(
+                "MIT license. Native audio.cpp vibevoice.lora + vibevoice.lora_scale runtime and rankwise_f32 merge_lora.py supported. Uses 24 kHz clips with Qwen LLM LoRA + optional diffusion prediction_head and connectors (en/zh base)."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
+            id: "irodori-tts-v5".to_string(),
+            label: "Irodori-TTS v5 (PEFT LoRA, JA, 48 kHz)".to_string(),
+            category: "tts".to_string(),
+            license: "MIT (consent ethics notice)".to_string(),
+            sample_rate: 48_000,
+            script_filename: "train.py".to_string(),
+            runtime_lora_supported: true,
+            runtime_lora_prefix: Some("irodori_tts_v5".to_string()),
+            merge_lora_family: None,
+            commercial_safe: true,
+            status: "experimental".to_string(),
+            min_vram_gb: 12,
+            repo_url: "https://github.com/Aratako/Irodori-TTS".to_string(),
+            pinned_commit: None,
+            supports_polish_native: false,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-4),
+            notes: Some(
+                "MIT weights with ethical consent guidelines (Japanese primary). Native audio.cpp irodori_tts_v5.lora runtime (incl. Duration Predictor saved modules). Training expects precomputed Semantic-DACVAE-Japanese-32dim latents (48 kHz std / 24 kHz fast decoder)."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
+            id: "f5-tts".to_string(),
+            label: "F5-TTS (PEFT DiT LoRA, 24 kHz, NC)".to_string(),
+            category: "tts".to_string(),
+            license: "MIT code / CC-BY-NC-4.0 weights".to_string(),
+            sample_rate: 24_000,
+            script_filename: "train_f5_lora.py".to_string(),
+            runtime_lora_supported: true,
+            runtime_lora_prefix: Some("f5_tts".to_string()),
+            merge_lora_family: Some("f5_tts".to_string()),
+            commercial_safe: false,
+            status: "experimental".to_string(),
+            min_vram_gb: 10,
+            repo_url: "https://github.com/instavar/f5-tts-lora-finetuning".to_string(),
+            pinned_commit: None,
+            supports_polish_native: false,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-4),
+            notes: Some(
+                "Non-commercial official base weights (CC-BY-NC-4.0). Native audio.cpp f5_tts.lora + merge_lora.py supported (24 kHz mono WAV, -1 dBFS, PEFT DiT Q/K/V LoRA)."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
+            id: "outetts-1.0".to_string(),
+            label: "Llama-OuteTTS 1.0 (PEFT LoRA, PL, 24 kHz)".to_string(),
+            category: "tts".to_string(),
+            license: "Apache-2.0 (0.6B) / CC-BY-NC-SA-4.0 (1B)".to_string(),
+            sample_rate: 24_000,
+            script_filename: "train_outetts_lora.py".to_string(),
+            runtime_lora_supported: true,
+            runtime_lora_prefix: Some("outetts".to_string()),
+            merge_lora_family: Some("outetts".to_string()),
+            commercial_safe: false,
+            status: "experimental".to_string(),
+            min_vram_gb: 8,
+            repo_url: "https://github.com/edwko/OuteTTS".to_string(),
+            pinned_commit: None,
+            supports_polish_native: true,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-5),
+            notes: Some(
+                "Native Polish support! Native audio.cpp outetts.lora + merge_lora.py supported (24 kHz DAC.speech.v1.0 @ 150 tok/s, lr=1e-5, HF TRL/PEFT LLM LoRA). Marked non-commercial by default because 1B Llama weights are CC-BY-NC-SA-4.0 (0.6B Qwen variant is Apache-2.0)."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
+            id: "fish-s2-pro".to_string(),
+            label: "Fish Audio S2 Pro (LoRA, PL, 44.1 kHz, NC)".to_string(),
+            category: "tts".to_string(),
+            license: "Fish Audio Research License (NC)".to_string(),
+            sample_rate: 44_100,
+            script_filename: "train.py".to_string(),
+            runtime_lora_supported: true,
+            runtime_lora_prefix: Some("fish_audio".to_string()),
+            merge_lora_family: Some("fish_audio".to_string()),
+            commercial_safe: false,
+            status: "experimental".to_string(),
+            min_vram_gb: 16,
+            repo_url: "https://github.com/fishaudio/fish-speech".to_string(),
+            pinned_commit: None,
+            supports_polish_native: true,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-4),
+            notes: Some(
+                "Non-commercial research license. 80+ languages incl. Polish, 44.1 kHz. Native audio.cpp fish_audio.lora + tools/lora/prepare_fish_audio_adapter.py supported. Note: upstream removed training scripts in v3 — use a legacy commit/fork."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
+            id: "fish-drama3".to_string(),
+            label: "Fish Audio Drama 3 (Tower LoRA, 44.1 kHz)".to_string(),
+            category: "tts".to_string(),
+            license: "Fish Audio Community v1.0 (<$500k/yr, no API)".to_string(),
+            sample_rate: 44_100,
+            script_filename: "train.py".to_string(),
+            runtime_lora_supported: true,
+            runtime_lora_prefix: Some("fish_drama3".to_string()),
+            merge_lora_family: None,
+            commercial_safe: false,
+            status: "experimental".to_string(),
+            min_vram_gb: 24,
+            repo_url: "https://github.com/fishaudio/fish-speech".to_string(),
+            pinned_commit: None,
+            supports_polish_native: true,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-4),
+            notes: Some(
+                "Conditional community license (free under $500k/yr revenue, no managed TTS API). audio.cpp supports per-session fish_drama3.lora and per-request lora_root streaming tower adapters. Upstream removed training scripts in v3."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
             id: "zonos3-mini".to_string(),
             label: "ZONOS3-Mini (44.1 kHz, research)".to_string(),
+            category: "tts".to_string(),
             license: "Apache-2.0".to_string(),
             sample_rate: 44_100,
             script_filename: "train.py".to_string(),
             runtime_lora_supported: false,
+            runtime_lora_prefix: None,
+            merge_lora_family: None,
             commercial_safe: true,
             status: "experimental".to_string(),
             min_vram_gb: 12,
             repo_url: "https://github.com/Zyphra/ZONOS3-Mini".to_string(),
             pinned_commit: None,
             supports_polish_native: false,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-4),
             notes: Some(
                 "Blocked on upstream gap: Zyphra/ZONOS3_finetuning is not publicly published (no official fine-tuning CLI), and audio.cpp v0.9.10-preview has no zonos3.lora session option yet."
+                    .to_string(),
+            ),
+        },
+        // --- ASR / Audio Understanding (2) ---
+        TrainingEngineDescriptor {
+            id: "qwen3-asr".to_string(),
+            label: "Qwen3-ASR (PEFT LoRA, PL, 16 kHz)".to_string(),
+            category: "asr".to_string(),
+            license: "Apache-2.0".to_string(),
+            sample_rate: 16_000,
+            script_filename: "train_qwen3_asr_lora.py".to_string(),
+            runtime_lora_supported: true,
+            runtime_lora_prefix: Some("qwen3_asr".to_string()),
+            merge_lora_family: Some("qwen3_asr".to_string()),
+            commercial_safe: true,
+            status: "experimental".to_string(),
+            min_vram_gb: 12,
+            repo_url: "https://github.com/QwenLM/Qwen3-ASR".to_string(),
+            pinned_commit: None,
+            supports_polish_native: true,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-4),
+            notes: Some(
+                "Apache-2.0 ASR engine with native Polish support (16 kHz mono). Native audio.cpp qwen3_asr.lora + merge_lora.py supported for domain vocabulary / accent adaptation."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
+            id: "audio-flamingo".to_string(),
+            label: "Audio Flamingo 3 / Next (PEFT LoRA, NC)".to_string(),
+            category: "asr".to_string(),
+            license: "NVIDIA OneWay Noncommercial".to_string(),
+            sample_rate: 16_000,
+            script_filename: "train_flamingo_lora.py".to_string(),
+            runtime_lora_supported: true,
+            runtime_lora_prefix: Some("audio_flamingo".to_string()),
+            merge_lora_family: Some("audio_flamingo".to_string()),
+            commercial_safe: false,
+            status: "experimental".to_string(),
+            min_vram_gb: 16,
+            repo_url: "https://github.com/NVIDIA/audio-flamingo".to_string(),
+            pinned_commit: None,
+            supports_polish_native: false,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-4),
+            notes: Some(
+                "Non-commercial research license (NVIDIA OneWay NC + Qwen Research). Native audio.cpp audio_flamingo.lora + merge_lora.py supported (keep adapter_config.json beside weights)."
+                    .to_string(),
+            ),
+        },
+        // --- Music Generation (3) ---
+        TrainingEngineDescriptor {
+            id: "ace-step-1.5".to_string(),
+            label: "ACE-Step 1.5 (DiT/LM LoRA & LoKr, 48 kHz)".to_string(),
+            category: "music".to_string(),
+            license: "MIT (v1.5)".to_string(),
+            sample_rate: 48_000,
+            script_filename: "train.py".to_string(),
+            runtime_lora_supported: true,
+            runtime_lora_prefix: Some("ace_step".to_string()),
+            merge_lora_family: Some("ace_step".to_string()),
+            commercial_safe: true,
+            status: "experimental".to_string(),
+            min_vram_gb: 12,
+            repo_url: "https://github.com/ACE-Music/ACE-Step-1.5".to_string(),
+            pinned_commit: None,
+            supports_polish_native: true,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-4),
+            notes: Some(
+                "MIT license (v1.5). 48 kHz output, 50+ languages. Native audio.cpp ace_step.lora + merge_lora.py (LoRA/LoKr, select --component dit_turbo_weights or lm_weights)."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
+            id: "ace-music-v1-flash".to_string(),
+            label: "ACE Music V1 Flash (LM LoRA, 48 kHz)".to_string(),
+            category: "music".to_string(),
+            license: "Community (<$500k/yr, no hosted API)".to_string(),
+            sample_rate: 48_000,
+            script_filename: "train.py".to_string(),
+            runtime_lora_supported: true,
+            runtime_lora_prefix: Some("ace_music".to_string()),
+            merge_lora_family: None,
+            commercial_safe: false,
+            status: "experimental".to_string(),
+            min_vram_gb: 12,
+            repo_url: "https://huggingface.co/audio-cpp/ACE-Music-V1-Flash-GGUF".to_string(),
+            pinned_commit: None,
+            supports_polish_native: true,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-4),
+            notes: Some(
+                "Conditional community license (<$500k/yr, no hosted music API). Native audio.cpp ace_music.lora expects HoppouAI-format hoppouai-flash-lm-lora.safetensors."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
+            id: "yue2".to_string(),
+            label: "YuE2 3B (AR + NAR LoRA, 44.1 kHz, NC)".to_string(),
+            category: "music".to_string(),
+            license: "Apache-2.0 code / CC-BY-NC-4.0 weights".to_string(),
+            sample_rate: 44_100,
+            script_filename: "train.py".to_string(),
+            runtime_lora_supported: true,
+            runtime_lora_prefix: Some("yue2".to_string()),
+            merge_lora_family: Some("yue2".to_string()),
+            commercial_safe: false,
+            status: "experimental".to_string(),
+            min_vram_gb: 24,
+            repo_url: "https://github.com/multimodal-art-projection/YuE".to_string(),
+            pinned_commit: None,
+            supports_polish_native: false,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-4),
+            notes: Some(
+                "CC-BY-NC-4.0 weights (grants individual creators audio monetization rights; commercial services require separate license). Native audio.cpp yue2.ar_lora / nar_lora + rounded_bf16_delta merge_lora.py supported."
                     .to_string(),
             ),
         },
@@ -443,12 +780,20 @@ fn build_voxcpm_lora_yaml_with_paths(
     train_clip_count_override: Option<usize>,
 ) -> String {
     let (rank, alpha, batch_size, grad_accum, lr, epochs) = apply_preset_defaults(cfg);
+    let is_voxcpm1 = sanitize_engine_id(&cfg.engine_id) == "voxcpm1";
+    let default_base = if is_voxcpm1 {
+        "openbmb/VoxCPM-0.5B"
+    } else {
+        "openbmb/VoxCPM2"
+    };
+    let out_sample_rate = if is_voxcpm1 { 16_000 } else { 48_000 };
+    let header_name = if is_voxcpm1 { "VoxCPM 1 / 0.5B" } else { "VoxCPM 2" };
     let base_model = cfg
         .base_model_path
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or("openbmb/VoxCPM2");
+        .unwrap_or(default_base);
 
     let (num_iters, iters_comment) = if let Some(clip_count) = train_clip_count_override {
         let (steps_per_epoch, total) = compute_num_iters(clip_count, batch_size, grad_accum, epochs);
@@ -469,15 +814,15 @@ fn build_voxcpm_lora_yaml_with_paths(
     let num_workers = if cfg!(windows) { 0 } else { 2 };
 
     format!(
-        r#"# Generated by Visiglot Voice Training Wizard (VoxCPM 2 LoRA)
-# AudioVAE encoder contract: MUST remain 16000 Hz (decoder outputs 48 kHz)
+        r#"# Generated by Visiglot Voice Training Wizard ({header_name} LoRA)
+# AudioVAE encoder contract: MUST remain 16000 Hz (decoder outputs {out_sample_rate} Hz)
 {iters_comment}
 pretrained_path: {pretrained}
 train_manifest: {train}
 val_manifest: {val}
 save_path: {save_path}
 sample_rate: 16000
-out_sample_rate: 48000
+out_sample_rate: {out_sample_rate}
 batch_size: {batch_size}
 grad_accum_steps: {grad_accum}
 num_workers: {num_workers}
@@ -502,6 +847,8 @@ lora:
   alpha: {alpha}
   dropout: 0.0
 "#,
+        header_name = header_name,
+        out_sample_rate = out_sample_rate,
         iters_comment = iters_comment,
         pretrained = yaml_quote(base_model),
         train = yaml_quote(train_manifest_str),
@@ -670,6 +1017,260 @@ class TrainConfig:
                 cli_flag: "",
             }
         }
+        "voxcpm1" => EngineLaunchSpec {
+            config_filename: "voxcpm1_lora.yaml".to_string(),
+            config_content: build_voxcpm_lora_yaml(cfg),
+            cli_flag: "--config_path",
+        },
+        "vibevoice" => {
+            let content = serde_json::json!({
+                "engine": "vibevoice",
+                "license": "MIT",
+                "runtimeLoraPrefix": "vibevoice",
+                "train_manifest": train_manifest.to_string_lossy(),
+                "val_manifest": val_manifest.to_string_lossy(),
+                "output_dir": cfg.output_dir.trim(),
+                "sample_rate": 24_000,
+                "train_clips": clip_count,
+                "lora_r": rank,
+                "lora_alpha": alpha,
+                "train_diffusion_head": true,
+                "train_connectors": true,
+                "learning_rate": lr,
+                "epochs": epochs,
+                "commandTemplate": format!(
+                    "python -m src.finetune_vibevoice_lora --model_name_or_path {} --lora_r {} --lora_alpha {} --lora_dropout 0.05 --train_diffusion_head True --train_connectors --output_dir {} --bf16 True",
+                    yaml_quote(cfg.base_model_path.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("microsoft/VibeVoice-1.5B")),
+                    rank,
+                    alpha,
+                    yaml_quote(cfg.output_dir.trim())
+                )
+            });
+            EngineLaunchSpec {
+                config_filename: "vibevoice_lora.json".to_string(),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "",
+            }
+        }
+        "irodori-tts-v5" => {
+            let content = format!(
+                r#"# Generated by Visiglot (compatible with Aratako/Irodori-TTS v5 LoRA)
+# Note: Precompute Semantic-DACVAE-Japanese-32dim latents before launching train.py.
+train_manifest: {train}
+val_manifest: {val}
+save_dir: {out}
+sample_rate: 48000
+batch_size: {batch_size}
+grad_accum_steps: {grad_accum}
+learning_rate: {lr:.8}
+epochs: {epochs}
+lora:
+  r: {rank}
+  alpha: {alpha}
+  dropout: 0.05
+  save_duration_predictor: true
+"#,
+                train = yaml_quote(&train_manifest.to_string_lossy()),
+                val = yaml_quote(&val_manifest.to_string_lossy()),
+                out = yaml_quote(cfg.output_dir.trim()),
+                batch_size = batch_size,
+                grad_accum = grad_accum,
+                lr = lr,
+                epochs = epochs,
+                rank = rank,
+                alpha = alpha,
+            );
+            EngineLaunchSpec {
+                config_filename: "irodori_v5_lora.yaml".to_string(),
+                config_content: content,
+                cli_flag: "--config",
+            }
+        }
+        "f5-tts" => {
+            let content = serde_json::json!({
+                "engine": "f5-tts",
+                "commercialSafe": false,
+                "license": "MIT code / CC-BY-NC-4.0 weights",
+                "runtimeLoraPrefix": "f5_tts",
+                "train_manifest": train_manifest.to_string_lossy(),
+                "val_manifest": val_manifest.to_string_lossy(),
+                "output_dir": cfg.output_dir.trim(),
+                "sample_rate": 24_000,
+                "peak_dbfs": -1.0,
+                "train_clips": clip_count,
+                "lora": { "r": rank, "alpha": alpha, "target_modules": ["to_q", "to_k", "to_v"] },
+                "learning_rate": lr,
+                "epochs": epochs,
+                "commandTemplate": format!(
+                    "python train_f5_lora.py --config f5_tts_lora.json --output_dir {}",
+                    yaml_quote(cfg.output_dir.trim())
+                )
+            });
+            EngineLaunchSpec {
+                config_filename: "f5_tts_lora.json".to_string(),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "--config",
+            }
+        }
+        "outetts-1.0" => {
+            let content = serde_json::json!({
+                "engine": "outetts-1.0",
+                "commercialSafe": false,
+                "license": "Apache-2.0 (0.6B) / CC-BY-NC-SA-4.0 (1B Llama)",
+                "runtimeLoraPrefix": "outetts",
+                "codec": "ibm-research/DAC.speech.v1.0 (150 tok/s)",
+                "polish_native": true,
+                "train_manifest": train_manifest.to_string_lossy(),
+                "val_manifest": val_manifest.to_string_lossy(),
+                "output_dir": cfg.output_dir.trim(),
+                "sample_rate": 24_000,
+                "batch_size": batch_size,
+                "grad_accum": grad_accum,
+                "learning_rate": lr.min(1e-5),
+                "epochs": epochs,
+                "lora": { "r": rank, "alpha": alpha, "dropout": 0.05 },
+                "notes": [
+                    "OuteTTS 1.0 requires a 64-token recent repetition-penalty window at inference.",
+                    "0.6B Qwen variant is Apache-2.0; 1B Llama variant is CC-BY-NC-SA-4.0."
+                ]
+            });
+            EngineLaunchSpec {
+                config_filename: "outetts_lora.json".to_string(),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "--config",
+            }
+        }
+        "fish-s2-pro" | "fish-drama3" => {
+            let is_drama = desc.id == "fish-drama3";
+            let content = serde_json::json!({
+                "engine": desc.id,
+                "commercialSafe": false,
+                "license": desc.license,
+                "runtimeLoraPrefix": desc.runtime_lora_prefix,
+                "train_manifest": train_manifest.to_string_lossy(),
+                "val_manifest": val_manifest.to_string_lossy(),
+                "output_dir": cfg.output_dir.trim(),
+                "sample_rate": 44_100,
+                "epochs": epochs,
+                "lora": { "r": rank, "alpha": alpha },
+                "postProcess": if is_drama {
+                    "Export tower adapter folder for fish_drama3.lora or lora_root (streaming)."
+                } else {
+                    "Run tools/lora/prepare_fish_audio_adapter.py --input <ckpt> --output <adapter.safetensors> --alpha <alpha> before loading in audio.cpp."
+                },
+                "upstreamNote": "fishaudio/fish-speech removed training scripts in v3; use a legacy fork/commit to train."
+            });
+            EngineLaunchSpec {
+                config_filename: format!("{}_lora.json", desc.id.replace('-', "_")),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "--config",
+            }
+        }
+        "qwen3-asr" => {
+            let content = serde_json::json!({
+                "engine": "qwen3-asr",
+                "category": "asr",
+                "license": "Apache-2.0",
+                "runtimeLoraPrefix": "qwen3_asr",
+                "polish_native": true,
+                "train_manifest": train_manifest.to_string_lossy(),
+                "val_manifest": val_manifest.to_string_lossy(),
+                "output_dir": cfg.output_dir.trim(),
+                "sample_rate": 16_000,
+                "batch_size": batch_size,
+                "grad_accum": grad_accum,
+                "learning_rate": lr,
+                "epochs": epochs,
+                "lora": { "r": rank, "alpha": alpha, "dropout": 0.05 }
+            });
+            EngineLaunchSpec {
+                config_filename: "qwen3_asr_lora.json".to_string(),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "--config",
+            }
+        }
+        "audio-flamingo" => {
+            let content = serde_json::json!({
+                "engine": "audio-flamingo",
+                "category": "asr",
+                "commercialSafe": false,
+                "license": "NVIDIA OneWay Noncommercial",
+                "runtimeLoraPrefix": "audio_flamingo",
+                "train_manifest": train_manifest.to_string_lossy(),
+                "val_manifest": val_manifest.to_string_lossy(),
+                "output_dir": cfg.output_dir.trim(),
+                "sample_rate": 16_000,
+                "learning_rate": lr,
+                "epochs": epochs,
+                "lora": { "r": rank, "alpha": alpha },
+                "notes": ["Keep adapter_config.json beside adapter weights for audio.cpp."]
+            });
+            EngineLaunchSpec {
+                config_filename: "audio_flamingo_lora.json".to_string(),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "--config",
+            }
+        }
+        "ace-step-1.5" => {
+            let content = serde_json::json!({
+                "engine": "ace-step-1.5",
+                "category": "music",
+                "license": "MIT (v1.5)",
+                "runtimeLoraPrefix": "ace_step",
+                "train_manifest": train_manifest.to_string_lossy(),
+                "output_dir": cfg.output_dir.trim(),
+                "sample_rate": 48_000,
+                "learning_rate": lr,
+                "epochs": epochs,
+                "lora": { "r": rank, "alpha": alpha, "mode": "lora_or_lokr" },
+                "mergeComponentHint": "dit_turbo_weights or lm_weights"
+            });
+            EngineLaunchSpec {
+                config_filename: "ace_step_lora.json".to_string(),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "--config",
+            }
+        }
+        "ace-music-v1-flash" => {
+            let content = serde_json::json!({
+                "engine": "ace-music-v1-flash",
+                "category": "music",
+                "commercialSafe": false,
+                "license": "ACE Music v1 Flash Community (<$500k/yr, no hosted API)",
+                "runtimeLoraPrefix": "ace_music",
+                "expectedAdapterFilename": "hoppouai-flash-lm-lora.safetensors",
+                "train_manifest": train_manifest.to_string_lossy(),
+                "output_dir": cfg.output_dir.trim(),
+                "sample_rate": 48_000,
+                "epochs": epochs,
+                "lora": { "r": rank, "alpha": alpha }
+            });
+            EngineLaunchSpec {
+                config_filename: "ace_music_lora.json".to_string(),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "--config",
+            }
+        }
+        "yue2" => {
+            let content = serde_json::json!({
+                "engine": "yue2",
+                "category": "music",
+                "commercialSafe": false,
+                "license": "Apache-2.0 code / CC-BY-NC-4.0 weights",
+                "runtimeLoraOptions": ["yue2.ar_lora", "yue2.ar_lora_scale", "yue2.nar_lora", "yue2.nar_lora_scale"],
+                "train_manifest": train_manifest.to_string_lossy(),
+                "output_dir": cfg.output_dir.trim(),
+                "sample_rate": 44_100,
+                "learning_rate": lr,
+                "epochs": epochs,
+                "lora": { "r": rank, "alpha": alpha }
+            });
+            EngineLaunchSpec {
+                config_filename: "yue2_lora.json".to_string(),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "--config",
+            }
+        }
         "zonos3-mini" => {
             let content = serde_json::json!({
                 "engine": "zonos3-mini",
@@ -794,6 +1395,250 @@ requires-python = ">=3.10,<3.13"
 dependencies = [
     "torch>=2.10.0",
     "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
+    "safetensors>=0.4.5",
+    "pyyaml>=6.0.2",
+    "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        "vibevoice" => {
+            r#"[project]
+name = "visiglot-trainer-vibevoice"
+version = "0.1.0"
+description = "Isolated on-demand Microsoft VibeVoice LoRA training sidecar for Visiglot"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
+    "peft>=0.14.0",
+    "transformers>=4.51.0",
+    "safetensors>=0.4.5",
+    "soundfile>=0.13.1",
+    "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        "irodori-tts-v5" => {
+            r#"[project]
+name = "visiglot-trainer-irodori-v5"
+version = "0.1.0"
+description = "Isolated on-demand Irodori-TTS v5 LoRA training sidecar for Visiglot"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
+    "peft>=0.14.0",
+    "safetensors>=0.4.5",
+    "pyyaml>=6.0.2",
+    "soundfile>=0.13.1",
+    "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        "f5-tts" => {
+            r#"[project]
+name = "visiglot-trainer-f5-tts"
+version = "0.1.0"
+description = "Isolated on-demand F5-TTS PEFT LoRA training sidecar (CC-BY-NC-4.0 weights)"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
+    "peft>=0.14.0",
+    "safetensors>=0.4.5",
+    "soundfile>=0.13.1",
+    "librosa>=0.11.0",
+    "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        "outetts-1.0" => {
+            r#"[project]
+name = "visiglot-trainer-outetts"
+version = "0.1.0"
+description = "Isolated on-demand OuteTTS 1.0 PEFT LoRA training sidecar for Visiglot"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
+    "peft>=0.14.0",
+    "trl>=0.15.0",
+    "transformers>=4.51.0",
+    "safetensors>=0.4.5",
+    "soundfile>=0.13.1",
+    "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        "fish-s2-pro" | "fish-drama3" => {
+            r#"[project]
+name = "visiglot-trainer-fish-audio"
+version = "0.1.0"
+description = "Isolated on-demand Fish Audio LoRA training sidecar (Research/Community license)"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
+    "peft>=0.14.0",
+    "omegaconf>=2.3.0",
+    "safetensors>=0.4.5",
+    "soundfile>=0.13.1",
+    "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        "qwen3-asr" => {
+            r#"[project]
+name = "visiglot-trainer-qwen3-asr"
+version = "0.1.0"
+description = "Isolated on-demand Qwen3-ASR PEFT LoRA training sidecar for Visiglot"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
+    "peft>=0.14.0",
+    "transformers>=4.51.0",
+    "safetensors>=0.4.5",
+    "soundfile>=0.13.1",
+    "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        "audio-flamingo" => {
+            r#"[project]
+name = "visiglot-trainer-audio-flamingo"
+version = "0.1.0"
+description = "Isolated on-demand Audio Flamingo PEFT LoRA training sidecar (Non-Commercial)"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
+    "peft>=0.14.0",
+    "transformers>=4.51.0",
+    "safetensors>=0.4.5",
+    "soundfile>=0.13.1",
+    "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        "ace-step-1.5" | "ace-music-v1-flash" => {
+            r#"[project]
+name = "visiglot-trainer-ace-music"
+version = "0.1.0"
+description = "Isolated on-demand ACE-Step / ACE Music LoRA & LoKr training sidecar for Visiglot"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
+    "peft>=0.14.0",
+    "safetensors>=0.4.5",
+    "pyyaml>=6.0.2",
+    "soundfile>=0.13.1",
+    "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        "yue2" => {
+            r#"[project]
+name = "visiglot-trainer-yue2"
+version = "0.1.0"
+description = "Isolated on-demand YuE2 AR/NAR LoRA training sidecar (CC-BY-NC-4.0 weights)"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
+    "peft>=0.14.0",
     "safetensors>=0.4.5",
     "pyyaml>=6.0.2",
     "accelerate>=1.0.0",
@@ -813,7 +1658,7 @@ torchaudio = { index = "pytorch-cu128" }
             r#"[project]
 name = "visiglot-trainer-voxcpm2"
 version = "0.1.0"
-description = "Isolated on-demand VoxCPM 2 LoRA training sidecar for Visiglot"
+description = "Isolated on-demand VoxCPM LoRA training sidecar for Visiglot"
 requires-python = ">=3.10,<3.13"
 dependencies = [
     "torch>=2.10.0",
@@ -1003,7 +1848,7 @@ pub async fn install_sidecar_env(
         );
     };
 
-    if desc.id == "voxcpm2" {
+    if desc.id == "voxcpm2" || desc.id == "voxcpm1" {
         let script_path = engine_dir.join(&desc.script_filename);
         if !script_path.is_file() {
             emit_setup(
@@ -1365,6 +2210,12 @@ impl VoiceTrainingManager {
         }
 
         let desc = resolve_engine_descriptor(&cfg.engine_id);
+        if cfg.commercial_safe_mode == Some(true) && !desc.commercial_safe {
+            return Err(format!(
+                "Engine '{}' ({}) is restricted or non-commercial and cannot be started while Commercial-Safe Mode is enabled.",
+                desc.id, desc.license
+            ));
+        }
         let sidecar_root = resolve_sidecar_dir(app_data_dir);
         let engine_dir = resolve_engine_dir(app_data_dir, &desc.id);
         fs::create_dir_all(&engine_dir)
@@ -1681,6 +2532,7 @@ mod tests {
             default_lora_scale: 1.0,
             voice_rights_confirmed: true,
             train_script_path: None,
+            commercial_safe_mode: None,
         };
         let yaml = build_voxcpm_lora_yaml(&cfg);
         assert!(yaml.contains("sample_rate: 16000"));
@@ -1788,6 +2640,7 @@ mod tests {
             default_lora_scale: 1.0,
             voice_rights_confirmed: true,
             train_script_path: None,
+            commercial_safe_mode: None,
         };
         let yaml = build_voxcpm_lora_yaml(&cfg);
         assert!(yaml.contains("num_iters: 4"), "got:\n{yaml}");
@@ -1832,12 +2685,26 @@ mod tests {
         assert!(prune_dir.join("step_0000030").exists());
         assert!(prune_dir.join("latest").exists());
 
-        // Verify all 5 engine pyproject manifests stay isolated with torch>=2.10.0 and numpy<2.3
-        for eng in list_training_engines() {
+        // Verify all 17 engine pyproject manifests stay isolated with torch>=2.10.0 and numpy<2.3
+        let all_engines = list_training_engines();
+        assert_eq!(all_engines.len(), 17);
+        for eng in &all_engines {
             let py = build_engine_pyproject_toml(&eng.id);
             assert!(py.contains("torch>=2.10.0"), "missing torch>=2.10.0 for {}", eng.id);
-            assert!(py.contains("numpy>=1.26.0,<2.3.0") || eng.id == "zonos3-mini");
+            assert!(py.contains("torchaudio>=2.10.0"), "missing torchaudio>=2.10.0 for {}", eng.id);
+            assert!(py.contains("numpy>=1.26.0,<2.3.0"), "missing numpy pin for {}", eng.id);
+            let spec = build_engine_launch_spec(&TrainingConfig { engine_id: eng.id.clone(), ..cfg.clone() });
+            assert!(!spec.config_filename.is_empty() && !spec.config_content.is_empty(), "empty spec for {}", eng.id);
+            if let Some(ref mf) = eng.merge_lora_family {
+                assert!(ALLOWED_MERGE_FAMILIES.contains(&mf.as_str()), "invalid merge family {mf} for {}", eng.id);
+            }
         }
+        let vox1_spec = build_engine_launch_spec(&TrainingConfig { engine_id: "voxcpm1".to_string(), ..cfg.clone() });
+        assert_eq!(vox1_spec.config_filename, "voxcpm1_lora.yaml");
+        assert!(vox1_spec.config_content.contains("out_sample_rate: 16000"));
+        assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "outetts-1.0".to_string(), ..cfg.clone() }).config_content.contains("DAC.speech.v1.0"));
+        assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "yue2".to_string(), ..cfg.clone() }).config_content.contains("yue2.ar_lora"));
+        assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "ace-music-v1-flash".to_string(), ..cfg.clone() }).config_content.contains("hoppouai-flash-lm-lora.safetensors"));
 
         let bundle = export_cloud_bundle(&CloudBundleRequest {
             config: cfg,
@@ -1877,8 +2744,8 @@ mod tests {
     }
 }
 
-/// Merges a trained VoxCPM 2 LoRA adapter into a standalone GGUF file using `0xShug0/audio.cpp`'s
-/// `tools/lora/merge_lora.py` CLI (`--family voxcpm2 --base ... --adapter ... --type ... --output ...`).
+/// Merges a trained LoRA adapter into a standalone GGUF file using `0xShug0/audio.cpp`'s
+/// `tools/lora/merge_lora.py` CLI (`--family <family> --base ... --adapter ... --type ... --output ...`).
 pub fn export_merged_gguf(
     req: &MergedGgufExportRequest,
     app_data_dir: Option<&Path>,
@@ -1888,6 +2755,19 @@ pub fn export_merged_gguf(
     let merge_script = Path::new(req.merge_script_path.trim());
     let converter = Path::new(req.audiocpp_gguf_bin.trim());
     let output_path = Path::new(req.output_gguf_path.trim());
+    let family = req
+        .family
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_else(|| "voxcpm2".to_string());
+    if !ALLOWED_MERGE_FAMILIES.contains(&family.as_str()) {
+        return Err(format!(
+            "Unsupported merge_lora.py family '{family}'. Allowed: {}",
+            ALLOWED_MERGE_FAMILIES.join(", ")
+        ));
+    }
 
     if !lora_path.exists() {
         return Err(format!("LoRA adapter path not found: {}", lora_path.display()));
@@ -1914,9 +2794,19 @@ pub fn export_merged_gguf(
     }
 
     let sidecar_root = resolve_sidecar_dir(app_data_dir);
-    let engine_dir = resolve_engine_dir(app_data_dir, "voxcpm2");
+    let preferred_engine = list_training_engines()
+        .into_iter()
+        .find(|e| e.merge_lora_family.as_deref() == Some(family.as_str()))
+        .map(|e| e.id)
+        .unwrap_or_else(|| "voxcpm2".to_string());
+    let preferred_dir = resolve_engine_dir(app_data_dir, &preferred_engine);
+    let engine_dir = if preferred_dir.join(".venv").is_dir() {
+        preferred_dir
+    } else {
+        resolve_engine_dir(app_data_dir, "voxcpm2")
+    };
     let uv_bin = find_uv_binary(&sidecar_root).ok_or_else(|| {
-        "uv binary not found. Install the VoxCPM 2 training env first.".to_string()
+        "uv binary not found. Install a training env (e.g. VoxCPM 2) first.".to_string()
     })?;
 
     if let Some(parent) = output_path.parent()
@@ -1938,7 +2828,7 @@ pub fn export_merged_gguf(
             "python",
             &merge_script.to_string_lossy(),
             "--family",
-            "voxcpm2",
+            &family,
             "--base",
             &base_path.to_string_lossy(),
             "--adapter",
@@ -1990,9 +2880,9 @@ pub fn export_cloud_bundle(req: &CloudBundleRequest) -> Result<CloudBundleResult
         .map_err(|e| format!("Failed writing cloud pyproject.toml: {e}"))?;
 
     let train_clips = count_jsonl_nonempty_lines(&Path::new(req.config.dataset_dir.trim()).join("train.jsonl"));
-    let (config_filename, config_content, cli_flag) = if desc.id == "voxcpm2" {
+    let (config_filename, config_content, cli_flag) = if desc.id == "voxcpm2" || desc.id == "voxcpm1" {
         (
-            "voxcpm2_lora.yaml".to_string(),
+            format!("{}_lora.yaml", desc.id),
             build_voxcpm_lora_yaml_with_paths(
                 &req.config,
                 "/workspace/dataset/train.jsonl",
@@ -2013,7 +2903,7 @@ pub fn export_cloud_bundle(req: &CloudBundleRequest) -> Result<CloudBundleResult
     fs::write(&config_path, config_content)
         .map_err(|e| format!("Failed writing cloud config: {e}"))?;
 
-    let script_fetch = if desc.id == "voxcpm2" {
+    let script_fetch = if desc.id == "voxcpm2" || desc.id == "voxcpm1" {
         format!(
             "if [ ! -f \"{}\" ]; then curl -fsSL \"{}\" -o \"{}\"; echo \"{}  {}\" | sha256sum -c -; fi",
             desc.script_filename,

@@ -196,15 +196,15 @@ pub fn discover_lora_adapters(output_dir: &Path, max_count: usize) -> Vec<PathBu
     }
     walk(output_dir, &mut found);
     found.sort_by(|a, b| {
-        let a_pref = a
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n == "lora_weights.safetensors");
-        let b_pref = b
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n == "lora_weights.safetensors");
-        b_pref.cmp(&a_pref).then_with(|| b.cmp(a))
+        let rank = |p: &Path| -> u8 {
+            match p.file_name().and_then(|n| n.to_str()).unwrap_or_default() {
+                "lora_weights.safetensors" => 3,
+                "adapter_model.safetensors" => 2,
+                "hoppouai-flash-lm-lora.safetensors" => 2,
+                _ => 0,
+            }
+        };
+        rank(b).cmp(&rank(a)).then_with(|| b.cmp(a))
     });
     found.truncate(max_count.max(1));
     found

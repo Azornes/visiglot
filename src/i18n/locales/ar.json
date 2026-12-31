@@ -5279,7 +5279,7 @@
   },
   "voiceTraining": {
     "openWizardBtn": "تدريب LoRA",
-    "title": "تدريب صوت الشخصية (VoxCPM 2 LoRA)",
+    "title": "استوديو تدريب LoRA (الصوت، ASR، الموسيقى)",
     "tabDataset": "1. تجهيز البيانات",
     "tabTrain": "2. التدريب (LoRA)",
     "tabActivate": "3. تفعيل الملف الشخصي",
@@ -5346,7 +5346,7 @@
     "exportCloudBtn": "تصدير حزمة السحابة",
     "cloudBundleExported": "تم تصدير حزمة التدريب السحابي إلى {{path}}.",
     "mergeGgufToggle": "تصدير ملف GGUF مدمج مستقل (اختياري)",
-    "mergeGgufDesc": "يدمج محول VoxCPM 2 LoRA مع نموذج أساس BF16/F16 باستخدام tools/lora/merge_lora.py وaudiocpp_gguf.",
+    "mergeGgufDesc": "يدمج محول LoRA مع نموذج أساس BF16/F16 باستخدام tools/lora/merge_lora.py وaudiocpp_gguf (12 عائلة مدعومة).",
     "mergeBasePlaceholder": "نموذج أساس BF16/F16 GGUF",
     "mergeOutputPlaceholder": "مسار ملف GGUF المدمج",
     "mergeExportBtn": "دمج إلى GGUF",
@@ -5382,6 +5382,24 @@
     "includeBaselineLabel": "المقارنة مع الأساس (بدون LoRA)",
     "checkpointRetentionNote": "نصيحة للمساحة: احتفظ بأفضل 2–3 نقاط حفظ فقط.",
     "sidecarDirLabel": "مجلد البيئة الجانبية",
-    "audiocppOutdatedWarning": "إصدار audio.cpp المثبت ({{version}}) أقدم من v0.9.9 — يتطلب فصل DBS-TIGER DnR ومرشحا المتحدث WeSpeaker/ReDimNet2+ الإصدار v0.9.9+."
+    "audiocppOutdatedWarning": "إصدار audio.cpp المثبت ({{version}}) أقدم من v0.9.9 — يتطلب فصل DBS-TIGER DnR ومرشحا المتحدث WeSpeaker/ReDimNet2+ الإصدار v0.9.9+.",
+    "categoryAll": "الكل",
+    "categoryTts": "تحويل النص / الصوت",
+    "categoryAsr": "ASR",
+    "categoryMusic": "الموسيقى",
+    "engineSelectLabel": "النموذج / المحرك",
+    "commercialSafeBadge": "آمن تجارياً",
+    "nonCommercialBadge": "غير تجاري / مقيّد",
+    "autoInstallBadge": "تثبيت تلقائي",
+    "customScriptPathLabel": "سكربت تدريب مخصص (اختياري)",
+    "customScriptPathPlaceholder": "مسار train.py / sft_12hz.py المستنسخ",
+    "baseModelPathLabel": "مسار النموذج الأساسي أو مستودع HF (اختياري)",
+    "learningRateLabel": "معدل التعلم (LR)",
+    "mergeFamilyLabel": "عائلة النموذج الهدف",
+    "commercialFilterHint": "الوضع الآمن تجارياً مفعّل — تم إخفاء المحركات غير التجارية أو المقيّدة.",
+    "nonTtsQaNotice": "فحص الجودة التلقائي (WER وتشابه المتحدث) يعمل لمحركات TTS فقط. لنماذج ASR والموسيقى قيّم المحوّل مباشرة داخل audio.cpp.",
+    "showNcToggle": "عرض النماذج غير التجارية / المقيّدة",
+    "enginesCountLabel": "{{count}} محرك",
+    "mergeGgufUnsupportedNote": "لا يحتوي هذا المحرك حالياً على ربط merge_lora.py في audio.cpp v0.9.10-preview."
   }
 }

@@ -31,14 +31,35 @@ pub fn is_model_blocked_in_commercial_mode(model_id: &str) -> bool {
     BLOCKED_COMMERCIAL_MODELS.iter().any(|b| lower == *b)
 }
 
-/// Returns the mandatory AudioVAE encoder sample rate for the given target model.
+/// Returns the mandatory AudioVAE / codec encoder sample rate for the given target model.
 /// VoxCPM 2 encodes via 16 kHz AudioVAE even though its decoder outputs 48 kHz.
 pub fn target_encoder_sample_rate(target_model: &str) -> u32 {
     let lower = target_model.to_ascii_lowercase();
-    if lower.contains("qwen3") {
-        24_000
-    } else if lower.contains("zonos3") {
+    if lower.contains("voxcpm1.5") || lower.contains("voxcpm-1.5") {
         44_100
+    } else if lower.contains("qwen3-asr") || lower.contains("qwen3_asr") {
+        16_000
+    } else if lower.contains("qwen3")
+        || lower.contains("f5-tts")
+        || lower.contains("f5_tts")
+        || lower.contains("outetts")
+        || lower.contains("vibevoice")
+    {
+        24_000
+    } else if lower.contains("zonos3")
+        || lower.contains("fish")
+        || lower.contains("drama3")
+        || lower.contains("drama-3")
+        || lower.contains("yue2")
+    {
+        44_100
+    } else if lower.contains("irodori")
+        || lower.contains("ace-step")
+        || lower.contains("ace_step")
+        || lower.contains("ace-music")
+        || lower.contains("ace_music")
+    {
+        48_000
     } else {
         16_000
     }
@@ -1106,9 +1127,23 @@ mod tests {
     fn enforces_sample_rates_per_engine() {
         assert_eq!(target_encoder_sample_rate("voxcpm2"), 16_000);
         assert_eq!(target_encoder_sample_rate("openbmb/VoxCPM2"), 16_000);
+        assert_eq!(target_encoder_sample_rate("voxcpm1"), 16_000);
+        assert_eq!(target_encoder_sample_rate("voxcpm1.5"), 44_100);
         assert_eq!(target_encoder_sample_rate("chatterbox"), 16_000);
+        assert_eq!(target_encoder_sample_rate("cosyvoice3"), 16_000);
+        assert_eq!(target_encoder_sample_rate("qwen3-asr"), 16_000);
+        assert_eq!(target_encoder_sample_rate("audio-flamingo"), 16_000);
         assert_eq!(target_encoder_sample_rate("qwen3-tts-1.7b-base"), 24_000);
+        assert_eq!(target_encoder_sample_rate("f5-tts"), 24_000);
+        assert_eq!(target_encoder_sample_rate("outetts-1.0"), 24_000);
+        assert_eq!(target_encoder_sample_rate("vibevoice"), 24_000);
         assert_eq!(target_encoder_sample_rate("zonos3-mini"), 44_100);
+        assert_eq!(target_encoder_sample_rate("fish-s2-pro"), 44_100);
+        assert_eq!(target_encoder_sample_rate("fish-drama3"), 44_100);
+        assert_eq!(target_encoder_sample_rate("yue2"), 44_100);
+        assert_eq!(target_encoder_sample_rate("irodori-tts-v5"), 48_000);
+        assert_eq!(target_encoder_sample_rate("ace-step-1.5"), 48_000);
+        assert_eq!(target_encoder_sample_rate("ace-music-v1-flash"), 48_000);
     }
 
     #[test]

@@ -5279,7 +5279,7 @@
   },
   "voiceTraining": {
     "openWizardBtn": "LoRA trainieren",
-    "title": "Charakterstimme trainieren (VoxCPM 2 LoRA)",
+    "title": "LoRA-Trainingsstudio (Stimme, ASR, Musik)",
     "tabDataset": "1. Datensatz-Builder",
     "tabTrain": "2. Training (LoRA)",
     "tabActivate": "3. Profil aktivieren",
@@ -5346,7 +5346,7 @@
     "exportCloudBtn": "Cloud-Paket exportieren",
     "cloudBundleExported": "Cloud-Trainingspaket exportiert nach {{path}}.",
     "mergeGgufToggle": "Eigenständige GGUF-Datei exportieren (optional)",
-    "mergeGgufDesc": "Führt einen VoxCPM 2 LoRA-Adapter mit einer BF16/F16-Basis über tools/lora/merge_lora.py und audiocpp_gguf zusammen.",
+    "mergeGgufDesc": "Führt einen LoRA-Adapter mit einer BF16/F16-Basis über tools/lora/merge_lora.py und audiocpp_gguf zusammen (12 unterstützte Familien).",
     "mergeBasePlaceholder": "BF16/F16-Basis-GGUF-Modell",
     "mergeOutputPlaceholder": "Ausgabepfad der zusammengeführten GGUF",
     "mergeExportBtn": "In GGUF mergen",
@@ -5382,6 +5382,24 @@
     "includeBaselineLabel": "Mit Zero-Shot-Basis vergleichen (ohne LoRA)",
     "checkpointRetentionNote": "Speichertipp: nur die 2–3 besten Checkpoints behalten.",
     "sidecarDirLabel": "Sidecar-Ordner",
-    "audiocppOutdatedWarning": "Installiertes audio.cpp ({{version}}) ist älter als v0.9.9 — DBS-TIGER DnR und WeSpeaker/ReDimNet2+-Sprecherfilter erfordern v0.9.9+."
+    "audiocppOutdatedWarning": "Installiertes audio.cpp ({{version}}) ist älter als v0.9.9 — DBS-TIGER DnR und WeSpeaker/ReDimNet2+-Sprecherfilter erfordern v0.9.9+.",
+    "categoryAll": "Alle",
+    "categoryTts": "TTS / Stimme",
+    "categoryAsr": "ASR",
+    "categoryMusic": "Musik",
+    "engineSelectLabel": "Modell / Engine",
+    "commercialSafeBadge": "Kommerziell nutzbar",
+    "nonCommercialBadge": "NC / Eingeschränkt",
+    "autoInstallBadge": "Auto-Installation",
+    "customScriptPathLabel": "Eigenes Trainingsskript (optional)",
+    "customScriptPathPlaceholder": "Pfad zu geklontem train.py / sft_12hz.py / ...",
+    "baseModelPathLabel": "Basismodell-Pfad oder HF-Repo (optional)",
+    "learningRateLabel": "Lernrate (LR)",
+    "mergeFamilyLabel": "Ziel-Modellfamilie",
+    "commercialFilterHint": "Kommerzialsicherer Modus aktiv — nicht-kommerzielle / eingeschränkte Engines sind ausgeblendet.",
+    "nonTtsQaNotice": "Automatischer QA-Sweep (WER/Sprecherähnlichkeit) gilt nur für TTS-Engines. Für ASR-/Musikmodelle den Adapter direkt in audio.cpp prüfen.",
+    "showNcToggle": "NC-/eingeschränkte Modelle anzeigen",
+    "enginesCountLabel": "{{count}} Engines",
+    "mergeGgufUnsupportedNote": "Diese Engine hat derzeit kein merge_lora.py-Binding in audio.cpp v0.9.10-preview."
   }
 }

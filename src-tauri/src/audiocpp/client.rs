@@ -62,14 +62,34 @@ pub struct AudioCppSpeechOptions<'a> {
 
 pub(crate) fn lora_option_prefix(model_id: &str) -> &'static str {
     let lower = model_id.to_ascii_lowercase();
-    if lower.contains("qwen3") {
+    if lower.contains("qwen3_asr") || lower.contains("qwen3-asr") {
+        "qwen3_asr"
+    } else if lower.contains("qwen3") {
         "qwen3_tts"
+    } else if lower.contains("voxcpm1") || lower.contains("voxcpm-1") {
+        "voxcpm1"
+    } else if lower.contains("drama-3") || lower.contains("drama3") || lower.contains("fish_drama3") {
+        "fish_drama3"
     } else if lower.contains("fish") || lower.contains("s2-pro") || lower.contains("s2_pro") {
         "fish_audio"
     } else if lower.contains("cosyvoice") {
         "cosyvoice3"
-    } else if lower.contains("f5") {
+    } else if lower.contains("f5_tts") || lower.contains("f5-tts") || lower.contains("f5") || lower.contains("habibi") {
         "f5_tts"
+    } else if lower.contains("outetts") {
+        "outetts"
+    } else if lower.contains("vibevoice") {
+        "vibevoice"
+    } else if lower.contains("irodori") {
+        "irodori_tts_v5"
+    } else if lower.contains("flamingo") {
+        "audio_flamingo"
+    } else if lower.contains("ace_step") || lower.contains("ace-step") {
+        "ace_step"
+    } else if lower.contains("ace_music") || lower.contains("ace-music") {
+        "ace_music"
+    } else if lower.contains("yue2") || lower.contains("yue-2") {
+        "yue2"
     } else {
         "voxcpm2"
     }
@@ -143,10 +163,15 @@ pub(crate) fn build_speech_payload(
 
     if let Some(lora_path) = options.lora_path.map(str::trim).filter(|s| !s.is_empty()) {
         let prefix = lora_option_prefix(model_id);
+        let (path_key, scale_key) = if prefix == "yue2" {
+            (format!("{prefix}.ar_lora"), format!("{prefix}.ar_lora_scale"))
+        } else {
+            (format!("{prefix}.lora"), format!("{prefix}.lora_scale"))
+        };
         let mut session_options = serde_json::Map::new();
-        session_options.insert(format!("{prefix}.lora"), json!(lora_path));
+        session_options.insert(path_key, json!(lora_path));
         if let Some(scale) = options.lora_scale.filter(|v| v.is_finite() && *v > 0.0) {
-            session_options.insert(format!("{prefix}.lora_scale"), json!(scale));
+            session_options.insert(scale_key, json!(scale));
         }
         payload["session_options"] = serde_json::Value::Object(session_options);
     }
@@ -816,6 +841,34 @@ mod tests {
             },
         );
         assert!(empty_payload.get("session_options").is_none());
+
+        assert_eq!(super::lora_option_prefix("voxcpm1"), "voxcpm1");
+        assert_eq!(super::lora_option_prefix("drama-3"), "fish_drama3");
+        assert_eq!(super::lora_option_prefix("fish-s2-pro"), "fish_audio");
+        assert_eq!(super::lora_option_prefix("f5-tts"), "f5_tts");
+        assert_eq!(super::lora_option_prefix("outetts-1.0"), "outetts");
+        assert_eq!(super::lora_option_prefix("vibevoice"), "vibevoice");
+        assert_eq!(super::lora_option_prefix("irodori-tts-v5"), "irodori_tts_v5");
+        assert_eq!(super::lora_option_prefix("qwen3-asr-1.7b"), "qwen3_asr");
+        assert_eq!(super::lora_option_prefix("audio-flamingo-next"), "audio_flamingo");
+        assert_eq!(super::lora_option_prefix("ace-step-1.5"), "ace_step");
+        assert_eq!(super::lora_option_prefix("ace-music-v1-flash"), "ace_music");
+        assert_eq!(super::lora_option_prefix("cosyvoice3"), "cosyvoice3");
+
+        let yue_payload = build_speech_payload(
+            "yue2",
+            "Song lyrics",
+            &AudioCppSpeechOptions {
+                lora_path: Some("/models/yue_ar.safetensors"),
+                lora_scale: Some(0.8),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            yue_payload["session_options"]["yue2.ar_lora"],
+            "/models/yue_ar.safetensors"
+        );
+        assert_eq!(yue_payload["session_options"]["yue2.ar_lora_scale"], 0.8_f32);
     }
 
     #[test]

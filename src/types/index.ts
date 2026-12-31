@@ -2191,16 +2191,22 @@ export type VoiceTrainingPreset = 'balanced' | 'expressive' | 'low_vram';
 export interface VoiceTrainingEngineDescriptor {
   id: string;
   label: string;
+  category?: string;
   license: string;
   sampleRate: number;
   scriptFilename: string;
   runtimeLoraSupported: boolean;
+  runtimeLoraPrefix?: string | null;
+  mergeLoraFamily?: string | null;
   commercialSafe: boolean;
   status: string;
   minVramGb: number;
   repoUrl: string;
   pinnedCommit?: string | null;
   supportsPolishNative?: boolean;
+  supportsInAppInstall?: boolean;
+  recommendedLoraScale?: number | null;
+  recommendedLearningRate?: number | null;
   notes?: string | null;
 }
 
@@ -2222,6 +2228,7 @@ export interface VoiceTrainingConfig {
   defaultLoraScale: number;
   voiceRightsConfirmed: boolean;
   trainScriptPath?: string | null;
+  commercialSafeMode?: boolean | null;
 }
 
 export interface VoiceTrainingEnvStatus {
@@ -2331,6 +2338,7 @@ export interface MergedGgufExportRequest {
   audiocppGgufBin: string;
   outputGgufPath: string;
   quantType: string;
+  family?: string | null;
 }
 
 export interface MergedGgufExportResult {

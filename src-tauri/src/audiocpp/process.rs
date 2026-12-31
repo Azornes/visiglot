@@ -313,6 +313,36 @@ pub const AUDIOCPP_EXTRA_TTS_MODELS: &[AudioCppModelSpec] = &[
         gguf_dir: "CosyVoice3-GGUF",
         task: "tts",
     },
+    AudioCppModelSpec {
+        id: "voxcpm1",
+        family: "voxcpm1",
+        gguf_dir: "VoxCPM1-GGUF",
+        task: "tts",
+    },
+    AudioCppModelSpec {
+        id: "f5-tts",
+        family: "f5_tts",
+        gguf_dir: "F5-TTS-GGUF",
+        task: "tts",
+    },
+    AudioCppModelSpec {
+        id: "outetts-1.0",
+        family: "outetts",
+        gguf_dir: "OuteTTS-1.0-GGUF",
+        task: "tts",
+    },
+    AudioCppModelSpec {
+        id: "vibevoice",
+        family: "vibevoice",
+        gguf_dir: "VibeVoice-GGUF",
+        task: "tts",
+    },
+    AudioCppModelSpec {
+        id: "irodori-tts-v5",
+        family: "irodori_tts_v5",
+        gguf_dir: "Irodori-TTS-v5-GGUF",
+        task: "tts",
+    },
 ];
 
 pub const AUDIOCPP_GEN_MODELS: &[AudioCppModelSpec] = &[
@@ -326,6 +356,24 @@ pub const AUDIOCPP_GEN_MODELS: &[AudioCppModelSpec] = &[
         id: "stable-audio-3-small-music",
         family: "stable_audio",
         gguf_dir: "Stable-Audio-3-Small-Music-GGUF",
+        task: "gen",
+    },
+    AudioCppModelSpec {
+        id: "ace-step-1.5",
+        family: "ace_step",
+        gguf_dir: "ACE-Step-GGUF",
+        task: "gen",
+    },
+    AudioCppModelSpec {
+        id: "ace-music-v1-flash",
+        family: "ace_music",
+        gguf_dir: "ACE-Music-V1-Flash-GGUF",
+        task: "gen",
+    },
+    AudioCppModelSpec {
+        id: "yue2",
+        family: "yue2",
+        gguf_dir: "YuE2-3B-GGUF",
         task: "gen",
     },
 ];
@@ -459,6 +507,14 @@ pub fn resolve_audiocpp_extra_tts_id(model_ref: &str) -> Option<&'static str> {
         "cosyvoice3" | "fun-cosyvoice3" | "funaudiollm/fun-cosyvoice3-0.5b-2512" => {
             Some("cosyvoice3")
         }
+        "voxcpm1" | "voxcpm-0.5b" | "openbmb/voxcpm-0.5b" => Some("voxcpm1"),
+        "f5-tts" | "f5_tts" | "swivid/f5-tts" => Some("f5-tts"),
+        "outetts-1.0" | "outetts" | "edwko/outetts" | "llama-outetts-1.0" => Some("outetts-1.0"),
+        "vibevoice" | "microsoft/vibevoice" => Some("vibevoice"),
+        "irodori-tts-v5" | "irodori_tts_v5" | "aratako/irodori-tts" => Some("irodori-tts-v5"),
+        "ace-step-1.5" | "ace_step" | "ace-step" => Some("ace-step-1.5"),
+        "ace-music-v1-flash" | "ace_music" | "ace-music" => Some("ace-music-v1-flash"),
+        "yue2" | "yue-2" => Some("yue2"),
         _ => None,
     }
 }
@@ -1305,6 +1361,20 @@ pub fn build_server_config_for_search_dirs_with_hf_and_limits(
         }
     }
 
+    if let Some(flamingo_path) = search_dirs
+        .iter()
+        .find_map(|models_dir| find_first_gguf(&models_dir.join("Audio-Flamingo-GGUF")))
+    {
+        model_entries.push(json!({
+            "id": "audio-flamingo",
+            "family": "audio_flamingo",
+            "path": format_config_path(&flamingo_path),
+            "task": "asr",
+            "mode": "offline",
+            "threads": threads
+        }));
+    }
+
     json!({
         "host": "127.0.0.1",
         "port": port,
@@ -1367,9 +1437,14 @@ pub(crate) fn apply_lora_session_options(
             .and_then(serde_json::Value::as_object)
             .cloned()
             .unwrap_or_default();
-        session_opts.insert(format!("{family}.lora"), json!(path));
+        let (path_key, scale_key) = if family == "yue2" {
+            (format!("{family}.ar_lora"), format!("{family}.ar_lora_scale"))
+        } else {
+            (format!("{family}.lora"), format!("{family}.lora_scale"))
+        };
+        session_opts.insert(path_key, json!(path));
         if let Some(scale) = lora_scale.filter(|v| v.is_finite() && *v > 0.0) {
-            session_opts.insert(format!("{family}.lora_scale"), json!(scale));
+            session_opts.insert(scale_key, json!(scale));
         }
         entry["session_options"] = serde_json::Value::Object(session_opts);
     }
@@ -2102,7 +2177,8 @@ mod tests {
         let mut cfg = json!({
             "models": [
                 { "id": "voxcpm", "family": "voxcpm2", "path": "vox.gguf" },
-                { "id": "qwen3-asr", "family": "qwen3_asr", "path": "asr.gguf" }
+                { "id": "qwen3-asr", "family": "qwen3_asr", "path": "asr.gguf" },
+                { "id": "yue2", "family": "yue2", "path": "yue2.gguf" }
             ]
         });
         apply_lora_session_options(
@@ -2120,5 +2196,21 @@ mod tests {
             0.75_f32
         );
         assert!(cfg["models"][1].get("session_options").is_none());
+
+        apply_lora_session_options(
+            &mut cfg,
+            Some("yue2"),
+            Some("C:/music/yue_ar.safetensors"),
+            Some(0.6),
+        );
+        assert_eq!(
+            cfg["models"][2]["session_options"]["yue2.ar_lora"],
+            "C:/music/yue_ar.safetensors"
+        );
+        assert_eq!(
+            cfg["models"][2]["session_options"]["yue2.ar_lora_scale"],
+            0.6_f32
+        );
+        assert!(cfg["models"][2]["session_options"].get("yue2.lora").is_none());
     }
 }

@@ -368,6 +368,8 @@ pub struct TrainingConfig {
     pub voice_rights_confirmed: bool,
     #[serde(default)]
     pub train_script_path: Option<String>,
+    #[serde(default)]
+    pub commercial_safe_mode: Option<bool>,
 }
 
 fn default_engine_id() -> String {
@@ -415,10 +417,16 @@ fn default_lora_scale() -> f32 {
 pub struct TrainingEngineDescriptor {
     pub id: String,
     pub label: String,
+    #[serde(default = "default_engine_category")]
+    pub category: String,
     pub license: String,
     pub sample_rate: u32,
     pub script_filename: String,
     pub runtime_lora_supported: bool,
+    #[serde(default)]
+    pub runtime_lora_prefix: Option<String>,
+    #[serde(default)]
+    pub merge_lora_family: Option<String>,
     pub commercial_safe: bool,
     pub status: String,
     pub min_vram_gb: u32,
@@ -428,7 +436,17 @@ pub struct TrainingEngineDescriptor {
     #[serde(default)]
     pub supports_polish_native: bool,
     #[serde(default)]
+    pub supports_in_app_install: bool,
+    #[serde(default)]
+    pub recommended_lora_scale: Option<f32>,
+    #[serde(default)]
+    pub recommended_learning_rate: Option<f64>,
+    #[serde(default)]
     pub notes: Option<String>,
+}
+
+fn default_engine_category() -> String {
+    "tts".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -619,6 +637,8 @@ pub struct MergedGgufExportRequest {
     pub output_gguf_path: String,
     #[serde(default = "default_quant_type")]
     pub quant_type: String,
+    #[serde(default)]
+    pub family: Option<String>,
 }
 
 fn default_quant_type() -> String {
