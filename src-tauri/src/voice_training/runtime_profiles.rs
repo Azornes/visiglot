@@ -576,6 +576,7 @@ def _patch_transformers_cross_version() -> None:
 
 def _patch_peft_causal_lm_guard() -> None:
     try:
+        import peft
         import peft.mapping_func as pmf
 
         if getattr(pmf.get_peft_model, "_visiglot_patched", False):
@@ -583,19 +584,26 @@ def _patch_peft_causal_lm_guard() -> None:
         orig_get = pmf.get_peft_model
 
         def _compat_get_peft_model(model, peft_config, *args, **kwargs):
+            task_type = getattr(peft_config, "task_type", None)
             if (
-                getattr(peft_config, "task_type", None) in ("CAUSAL_LM",)
-                or str(getattr(peft_config, "task_type", "")).endswith("CAUSAL_LM")
+                task_type in ("CAUSAL_LM",)
+                or str(task_type).endswith("CAUSAL_LM")
             ) and not hasattr(model, "prepare_inputs_for_generation"):
-                try:
-                    return orig_get(model, peft_config, *args, **kwargs)
-                except AttributeError:
-                    peft_config.task_type = None
-                    return orig_get(model, peft_config, *args, **kwargs)
+                # Avoid pre-mutation before PeftModelForCausalLM.__init__ raises AttributeError
+                # (which would otherwise cause a double-wrap on retry).
+                peft_config.task_type = None
             return orig_get(model, peft_config, *args, **kwargs)
 
         _compat_get_peft_model._visiglot_patched = True  # type: ignore[attr-defined]
         pmf.get_peft_model = _compat_get_peft_model
+        peft.get_peft_model = _compat_get_peft_model
+        try:
+            import peft.mapping as pm
+
+            if hasattr(pm, "get_peft_model"):
+                pm.get_peft_model = _compat_get_peft_model
+        except Exception:
+            pass
     except Exception:
         pass
 
@@ -607,6 +615,7 @@ def apply_visiglot_compat_shim() -> None:
     _INSTALLED = True
     os.environ.setdefault("WANDB_MODE", "disabled")
     os.environ.setdefault("WANDB_DISABLED", "true")
+    os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")
     _patch_hub_kernels_if_no_triton()
     _patch_torchaudio_load_fallback()
     _patch_transformers_cross_version()
