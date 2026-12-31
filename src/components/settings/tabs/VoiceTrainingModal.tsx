@@ -893,6 +893,16 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         })}
       </div>
 
+      {envStatus?.audiocppInstalled &&
+        envStatus.audiocppVersion &&
+        envStatus.audiocppSupportsCuration === false && (
+          <div className="px-3 py-2 rounded-md border border-[var(--c-processing)]/40 bg-[var(--c-processing)]/10 text-[var(--fg)] text-[11px]">
+            {t('voiceTraining.audiocppOutdatedWarning', {
+              version: envStatus.audiocppVersion,
+            })}
+          </div>
+        )}
+
       {errorMsg && (
         <div className="px-3 py-2 rounded-md border border-[var(--c-errored)]/40 bg-[var(--c-errored)]/10 text-[var(--c-errored)] space-y-1">
           {failedStageLabel ? (

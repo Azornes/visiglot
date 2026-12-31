@@ -5381,6 +5381,7 @@
     "friendlyErrorHint": "تعذر إكمال مرحلة {{stage}}. افتح التفاصيل الفنية أدناه لعرض السجل الكامل.",
     "includeBaselineLabel": "المقارنة مع الأساس (بدون LoRA)",
     "checkpointRetentionNote": "نصيحة للمساحة: احتفظ بأفضل 2–3 نقاط حفظ فقط.",
-    "sidecarDirLabel": "مجلد البيئة الجانبية"
+    "sidecarDirLabel": "مجلد البيئة الجانبية",
+    "audiocppOutdatedWarning": "إصدار audio.cpp المثبت ({{version}}) أقدم من v0.9.9 — يتطلب فصل DBS-TIGER DnR ومرشحا المتحدث WeSpeaker/ReDimNet2+ الإصدار v0.9.9+."
   }
 }

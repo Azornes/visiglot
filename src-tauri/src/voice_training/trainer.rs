@@ -168,7 +168,7 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
         TrainingEngineDescriptor {
             id: "cosyvoice3".to_string(),
             label: "Fun-CosyVoice3 (LoRA, Qwen2 LLM)".to_string(),
-            license: "Apache-2.0 (base); wrapper license unverified".to_string(),
+            license: "Apache-2.0".to_string(),
             sample_rate: 16_000,
             script_filename: "train_cosyvoice3_lora.py".to_string(),
             runtime_lora_supported: true,
@@ -179,7 +179,7 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             pinned_commit: Some(COSYVOICE3_LORA_COMMIT.to_string()),
             supports_polish_native: false,
             notes: Some(
-                "Native audio.cpp cosyvoice3.lora runtime supported. Training uses torchrun + DeepSpeed Stage 2 + parquet data.list (Linux/WSL2/cloud recommended; Windows DeepSpeed is fragile). Note: base Fun-CosyVoice3 has no native PL; verify wrapper repo license before commercial use."
+                "Verified Apache-2.0 (base Fun-CosyVoice3 & instavar/cosyvoice3-lora-finetuning wrapper). Native audio.cpp cosyvoice3.lora runtime supported. Training uses torchrun + DeepSpeed Stage 2 + parquet data.list (Linux/WSL2/cloud recommended; Windows DeepSpeed is fragile). No native Polish base support."
                     .to_string(),
             ),
         },
@@ -313,6 +313,49 @@ pub fn recommend_preset_for_vram(vram_mb: u64) -> &'static str {
     }
 }
 
+/// Parses the semver prefix from `audiocpp_server --version` (e.g. `"audio.cpp 0.9.10-preview"` -> `"0.9.10-preview"`).
+pub fn parse_audiocpp_version(stdout: &str) -> Option<String> {
+    let first_line = stdout.lines().next()?.trim();
+    let token = first_line
+        .strip_prefix("audio.cpp ")
+        .or_else(|| first_line.strip_prefix("audio.cpp v"))?
+        .split_whitespace()
+        .next()?
+        .trim_start_matches('v');
+    (!token.is_empty()).then(|| token.to_string())
+}
+
+/// Returns `true` when `version` is `>= 0.9.9` (the first release exposing `dbs`, `wespeaker`, and `redimnet`).
+pub fn audiocpp_version_supports_curation(version: &str) -> bool {
+    let core = version.trim().trim_start_matches('v').split(['-', '+']).next().unwrap_or("");
+    let mut parts = core.split('.');
+    let major: u32 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    let minor: u32 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    let patch: u32 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    (major, minor, patch) >= (0, 9, 9)
+}
+
+fn probe_installed_audiocpp_version(app_data_dir: Option<&Path>) -> (Option<String>, bool) {
+    let Ok(bin) = crate::audiocpp::process::find_audiocpp_binary_with_app_data(app_data_dir) else {
+        return (None, false);
+    };
+    let mut cmd = Command::new(&bin);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let Ok(out) = cmd.arg("--version").output() else {
+        return (None, false);
+    };
+    if !out.status.success() {
+        return (None, false);
+    }
+    let ver = parse_audiocpp_version(&String::from_utf8_lossy(&out.stdout));
+    let ok = ver.as_deref().is_some_and(audiocpp_version_supports_curation);
+    (ver, ok)
+}
+
 pub fn get_env_status(
     app_data_dir: Option<&Path>,
     audiocpp: &AudioCppState,
@@ -330,6 +373,11 @@ pub fn get_env_status(
         .lock()
         .map(|s| s.is_installed())
         .unwrap_or(false);
+    let (audiocpp_version, audiocpp_supports_curation) = if audiocpp_installed {
+        probe_installed_audiocpp_version(app_data_dir)
+    } else {
+        (None, false)
+    };
 
     TrainingEnvStatus {
         engine_id: desc.id,
@@ -343,6 +391,8 @@ pub fn get_env_status(
         script_path: script_path.to_string_lossy().into_owned(),
         venv_ready,
         audiocpp_installed,
+        audiocpp_version,
+        audiocpp_supports_curation,
         target_sample_rate: desc.sample_rate,
         cuda_available: None,
         gpu_name: None,
@@ -1691,6 +1741,19 @@ mod tests {
         assert_eq!(recommend_preset_for_vram(8_192), "low_vram");
         assert_eq!(recommend_preset_for_vram(16_384), "balanced");
         assert_eq!(recommend_preset_for_vram(24_576), "expressive");
+
+        assert_eq!(
+            parse_audiocpp_version("audio.cpp 0.9.10-preview\ngit: 0e4a6bba"),
+            Some("0.9.10-preview".to_string())
+        );
+        assert_eq!(
+            parse_audiocpp_version("audio.cpp 0.9.6\n"),
+            Some("0.9.6".to_string())
+        );
+        assert!(!audiocpp_version_supports_curation("0.9.6"));
+        assert!(audiocpp_version_supports_curation("0.9.9"));
+        assert!(audiocpp_version_supports_curation("0.9.10-preview"));
+        assert!(audiocpp_version_supports_curation("1.0.0"));
     }
 
     #[test]

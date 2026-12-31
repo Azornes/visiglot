@@ -445,6 +445,10 @@ pub struct TrainingEnvStatus {
     pub script_path: String,
     pub venv_ready: bool,
     pub audiocpp_installed: bool,
+    #[serde(default)]
+    pub audiocpp_version: Option<String>,
+    #[serde(default)]
+    pub audiocpp_supports_curation: bool,
     pub target_sample_rate: u32,
     pub cuda_available: Option<bool>,
     pub gpu_name: Option<String>,

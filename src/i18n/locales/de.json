@@ -5381,6 +5381,7 @@
     "friendlyErrorHint": "Schritt {{stage}} konnte nicht abgeschlossen werden. Öffnen Sie unten die technischen Details für das genaue Protokoll.",
     "includeBaselineLabel": "Mit Zero-Shot-Basis vergleichen (ohne LoRA)",
     "checkpointRetentionNote": "Speichertipp: nur die 2–3 besten Checkpoints behalten.",
-    "sidecarDirLabel": "Sidecar-Ordner"
+    "sidecarDirLabel": "Sidecar-Ordner",
+    "audiocppOutdatedWarning": "Installiertes audio.cpp ({{version}}) ist älter als v0.9.9 — DBS-TIGER DnR und WeSpeaker/ReDimNet2+-Sprecherfilter erfordern v0.9.9+."
   }
 }

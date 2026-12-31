@@ -2236,6 +2236,8 @@ export interface VoiceTrainingEnvStatus {
   scriptPath: string;
   venvReady: boolean;
   audiocppInstalled: boolean;
+  audiocppVersion?: string | null;
+  audiocppSupportsCuration?: boolean;
   targetSampleRate: number;
   cudaAvailable?: boolean | null;
   gpuName?: string | null;

@@ -5381,6 +5381,7 @@
     "friendlyErrorHint": "Nie udało się ukończyć etapu: {{stage}}. Rozwiń szczegóły techniczne poniżej, aby zobaczyć dokładny log.",
     "includeBaselineLabel": "Porównaj z bazowym zero-shot (bez LoRA)",
     "checkpointRetentionNote": "Wskazówka dyskowa: zostawiaj tylko 2–3 najlepsze checkpointy.",
-    "sidecarDirLabel": "Katalog sidecara"
+    "sidecarDirLabel": "Katalog sidecara",
+    "audiocppOutdatedWarning": "Zainstalowane audio.cpp ({{version}}) jest starsze niż v0.9.9 — separacja DBS-TIGER DnR i filtry mówcy WeSpeaker/ReDimNet2+ wymagają v0.9.9+."
   }
 }

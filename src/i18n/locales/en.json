@@ -5381,6 +5381,7 @@
     "friendlyErrorHint": "Could not complete {{stage}}. Open technical details below to see the exact log.",
     "includeBaselineLabel": "Compare with zero-shot baseline (no LoRA)",
     "checkpointRetentionNote": "Disk tip: keep only 2–3 best checkpoints to save space.",
-    "sidecarDirLabel": "Sidecar directory"
+    "sidecarDirLabel": "Sidecar directory",
+    "audiocppOutdatedWarning": "Installed audio.cpp ({{version}}) is older than v0.9.9 — DBS-TIGER DnR and WeSpeaker/ReDimNet2+ speaker filtering require v0.9.9+."
   }
 }
