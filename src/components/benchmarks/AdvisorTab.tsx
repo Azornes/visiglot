@@ -563,8 +563,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
 
         return (
         <div className="bg-[var(--panel)] border border-[var(--border-strong)] rounded-xl p-4 flex flex-col gap-3">
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-            <div className="flex flex-col gap-1.5 flex-1 min-w-0">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">
                   {t('benchmarks.recommendedComboBadge', {
@@ -614,18 +614,18 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     size={11}
                   />
                 </span>
-                <h3 className="text-[15px] font-bold text-[var(--fg-heading)]">
-                  {t(selectedUseCase.titleKey, {
-                    defaultValue: selectedUseCase.defaultTitle,
-                  })}
-                </h3>
               </div>
-              <p className="text-[12px] text-[var(--fg-dim)] leading-relaxed">
+              <h3 className="text-[15px] font-bold text-[var(--fg-heading)] leading-snug pt-0.5">
+                {t(selectedUseCase.titleKey, {
+                  defaultValue: selectedUseCase.defaultTitle,
+                })}
+              </h3>
+              <p className="text-[12px] text-[var(--fg-dim)] leading-relaxed max-w-4xl">
                 {t(selectedUseCase.descriptionKey, {
                   defaultValue: selectedUseCase.defaultDescription,
                 })}
               </p>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--fg-dim)] pt-0.5">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--fg-dim)] pt-0.5">
                 {selectedUseCase.keyMetrics.map((m, idx) => (
                   <span key={m} className="inline-flex items-center gap-1 text-[var(--fg)]">
                     <Check size={12} className="text-emerald-400 shrink-0" />
@@ -639,38 +639,40 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 bg-[var(--control-bg)]/60 border border-[var(--border)] rounded-xl p-3 max-w-full xl:shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0">
-                  <EngineIcon id={heroOcrItem.engine.id} size={20} />
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[var(--control-bg)]/60 border border-[var(--border)] rounded-xl p-3">
+              <div className="flex flex-wrap items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0">
+                    <EngineIcon id={heroOcrItem.engine.id} size={20} />
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-[10px] uppercase font-mono text-[var(--fg-dim)] tabular-nums">
+                      OCR • {heroOcrItem.taskScore}/100
+                    </span>
+                    <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
+                      {heroOcrItem.engine.name}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex flex-col">
-                  <span className="text-[10px] uppercase font-mono text-[var(--fg-dim)] tabular-nums">
-                    OCR • {heroOcrItem.taskScore}/100
-                  </span>
-                  <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                    {heroOcrItem.engine.name}
-                  </span>
+
+                <span className="text-[var(--fg-dim)] font-bold shrink-0">+</span>
+
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0">
+                    <EngineIcon id={heroTranslatorItem.engine.id} size={20} />
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-[10px] uppercase font-mono text-[var(--fg-dim)] tabular-nums">
+                      {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })} • {heroTranslatorItem.taskScore}/100
+                    </span>
+                    <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
+                      {heroTranslatorItem.engine.name}
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <span className="text-[var(--fg-dim)] font-bold text-center">+</span>
-
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0">
-                  <EngineIcon id={heroTranslatorItem.engine.id} size={20} />
-                </div>
-                <div className="flex flex-col">
-                  <span className="text-[10px] uppercase font-mono text-[var(--fg-dim)] tabular-nums">
-                    {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })} • {heroTranslatorItem.taskScore}/100
-                  </span>
-                  <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                    {heroTranslatorItem.engine.name}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap lg:shrink-0">
                 {onRunTrueE2ePipelineFromAdvisor && (
                   <button
                     type="button"
@@ -740,7 +742,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       heroTranslatorItem.engine.id
                     )
                   }
-                  className="px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-bold text-[12px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  className="px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,white)] font-bold text-[12px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <Zap size={14} />
                   <span>
