@@ -418,10 +418,10 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
                     <span
                       className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium ${
                         row.tier === 'commercial-safe'
-                          ? 'border-[var(--c-working)]/45 bg-[var(--c-working)]/10 text-[var(--c-working)]'
+                          ? 'border-[var(--c-new)]/45 bg-[var(--c-new)]/10 text-[var(--c-new)]'
                           : row.tier === 'non-commercial'
                             ? 'border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 text-[var(--c-errored)]'
-                            : 'border-[var(--c-new)]/50 bg-[var(--c-new)]/10 text-[var(--c-new)]'
+                            : 'border-[var(--c-awaiting_permission)]/50 bg-[var(--c-awaiting_permission)]/10 text-[var(--c-awaiting_permission)]'
                       }`}
                     >
                       {row.tier === 'commercial-safe' ? <ShieldCheck size={10} /> : <ShieldAlert size={10} />}
@@ -438,7 +438,7 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
                     {!r ? (
                       <span className="text-[var(--fg-dim)]">—</span>
                     ) : r.status === 'ok' ? (
-                      <span className="text-[var(--c-working)] tabular-nums">
+                      <span className="text-[var(--c-new)] tabular-nums">
                         {r.wallMs}ms{r.rtf !== undefined ? ` · RTF ${r.rtf}` : ''}
                         {typeof r.snrDb === 'number' ? ` · SNR ${Math.round(r.snrDb)}dB` : ''}
                         {typeof r.acousticScore === 'number' ? ` · DSP ${r.acousticScore.toFixed(1)}/5` : ''}
@@ -494,7 +494,7 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
                   key={cand.label}
                   className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] ${
                     isWinner
-                      ? 'border-[var(--c-working)] bg-[var(--c-working)]/10'
+                      ? 'border-[var(--c-new)] bg-[var(--c-new)]/10'
                       : 'border-[var(--border)] bg-[var(--panel)]'
                   }`}
                 >
@@ -508,7 +508,7 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
                   </button>
                   {blindRevealed ? (
                     <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-[var(--fg)]">
-                      {isWinner && <Trophy size={11} className="text-[var(--c-working)]" />}
+                      {isWinner && <Trophy size={11} className="text-[var(--c-new)]" />}
                       {entryLabel}
                     </span>
                   ) : (
