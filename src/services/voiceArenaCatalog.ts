@@ -96,16 +96,27 @@ export interface VoiceArenaBlindVote {
 /** Canonical mapping between VoiceTraining engine IDs and catalog.json model values. */
 const TRAINING_TO_CATALOG_ID: Record<string, string> = {
   voxcpm2: 'openbmb/VoxCPM2',
+  voxcpm1: 'voxcpm1',
   'qwen3-tts-1.7b-base': 'qwen3-tts-1.7b-base',
+  cosyvoice3: 'cosyvoice3',
   chatterbox: 'chatterbox',
+  vibevoice: 'vibevoice',
+  'irodori-tts-v5': 'irodori-tts-v5',
+  'f5-tts': 'f5-tts',
+  'outetts-1.0': 'outetts-1.0',
   'fish-drama3': 'drama-3',
   'fish-s2-pro': 'fishaudio/s2-pro',
   'zonos3-mini': 'zonos3-mini',
+  'ace-step-1.5': 'ace-step-1.5',
+  'ace-music-v1-flash': 'ace-music-v1-flash',
+  yue2: 'yue2',
+  'audio-flamingo': 'audio-flamingo',
 };
 
 /** Catalog / training TTS models that do NOT support zero-shot reference cloning. */
 const NO_ZERO_SHOT_CLONE_IDS = new Set<string>([
   'kokoro-82m-multilingual',
+  'kugelaudio-0-open',
   'qwen3-tts-1.7b-voicedesign',
 ]);
 
@@ -133,7 +144,7 @@ const EXTRA_POLISH_NATIVE_IDS = new Set<string>([
 
 /** Non-TTS utility entries inside catalog.json `audiocpp` bucket. */
 const NON_TTS_AUDIOCPP_PATTERN =
-  /dnr|roformer|sidon|overtone|wespeaker|redimnet|mossformer|sfx|music/i;
+  /dnr|roformer|sidon|overtone|wespeaker|redimnet|mossformer|sfx|music|ace-step|yue2|flamingo/i;
 
 function normalizeMatchId(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, '');

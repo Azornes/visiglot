@@ -218,7 +218,7 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
   );
   assert.equal(
     audiocppGroups.reduce((sum, g) => sum + g.allItems.length, 0),
-    25
+    35
   );
   assert.deepEqual(audiocppGroups[1].capabilities, ['audio_gen']);
   assert.deepEqual(audiocppGroups[2].capabilities, ['enhance']);
@@ -227,7 +227,10 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
   const ttsFiltered = filterInventoryItems(inventory, 'tts', '', { catalogByRef });
   assert.ok(ttsFiltered.some((i) => i.configuredReference === 'drama-3'));
   assert.ok(ttsFiltered.some((i) => i.configuredReference === 'kokoro-82m-multilingual'));
+  assert.ok(ttsFiltered.some((i) => i.configuredReference === 'cosyvoice3'));
   assert.ok(!ttsFiltered.some((i) => i.configuredReference === 'stable-audio-3-small-sfx'));
+  assert.ok(!ttsFiltered.some((i) => i.configuredReference === 'ace-step-1.5'));
+  assert.ok(!ttsFiltered.some((i) => i.configuredReference === 'audio-flamingo'));
   assert.ok(!ttsFiltered.some((i) => i.configuredReference === 'mossformer2-se-48k'));
   assert.ok(!ttsFiltered.some((i) => i.configuredReference === 'dbs-tiger-dnr'));
   assert.ok(!ttsFiltered.some((i) => i.configuredReference === 'wespeaker-resnet34-lm'));
@@ -365,7 +368,7 @@ test('modelCenter — classifyModelLicense and commercial-safe filtering work ac
   assert.equal(isCommercialSafeLicense(roformerLic?.license), false);
 
   const redimLic = resolveActiveTtsLicenseInfo('audiocpp', 'redimnet2-plus-lmft', catalog);
-  assert.equal(redimLic?.tier, 'conditional');
+  assert.equal(redimLic?.tier, 'non-commercial');
 
   const voxMeta = catalog.find((c) => c.value === 'openbmb/VoxCPM2');
   assert.equal(voxMeta?.modelCapabilities?.loraRuntime, 'session');
@@ -378,7 +381,7 @@ test('modelCenter — classifyModelLicense and commercial-safe filtering work ac
     ['drama-3', 'omnivoice']
   );
   const cloneFiltered = filterInventoryItems(inv, 'clone', '', { catalogByRef: byRef });
-  assert.equal(cloneFiltered.length, 4);
+  assert.equal(cloneFiltered.length, 3);
 });
 
 test('modelCenter — sortInventoryItems orders metrics and keeps nulls last', () => {

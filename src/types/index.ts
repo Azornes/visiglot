@@ -1397,7 +1397,7 @@ export interface RuntimeBackendJobStatus {
 
 export type ModelLoraRuntime = 'session' | 'per_request' | 'none';
 export type ModelLoraTraining = 'supported' | 'experimental' | 'external_only' | 'none';
-export type ModelStyleControl = 'parentheses' | 'tags' | 'instruction' | 'none';
+export type ModelStyleControl = 'parentheses' | 'tags' | 'instruction' | 'caption' | 'none';
 export type ModelCommercialSafe = boolean | 'conditional';
 
 export interface ModelCapabilities {
