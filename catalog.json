@@ -2809,7 +2809,21 @@
           "tr",
           "uk",
           "vi"
-        ]
+        ],
+        "sha256": "abc4c27db2a6750119d70f5e66e9c268c80c47ff4659867bbba124717f05ae7a",
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "DotTTS-MF-GGUF/dots-tts-mf-q8_0.gguf",
+            "sizeBytes": 2965377472,
+            "sha256": "abc4c27db2a6750119d70f5e66e9c268c80c47ff4659867bbba124717f05ae7a"
+          },
+          "BF16": {
+            "filename": "DotTTS-MF-GGUF/dots-tts-mf-bf16.gguf",
+            "sizeBytes": 4791358304,
+            "sha256": "4738dd818d4a5be1ad0162c2828711da99182ab044b7d72a7833facd6cc0b7f8"
+          }
+        }
       },
       {
         "value": "dots-studio/dots.tts-soar",
@@ -2867,7 +2881,21 @@
           "tr",
           "uk",
           "vi"
-        ]
+        ],
+        "sha256": "2ac144eacc02ff47b37988a924a0480ed2fe3756790c51c1943348eba34dae27",
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "DotTTS-SOAR-GGUF/dots-tts-soar-q8_0.gguf",
+            "sizeBytes": 2962751232,
+            "sha256": "2ac144eacc02ff47b37988a924a0480ed2fe3756790c51c1943348eba34dae27"
+          },
+          "BF16": {
+            "filename": "DotTTS-SOAR-GGUF/dots-tts-soar-bf16.gguf",
+            "sizeBytes": 4788732064,
+            "sha256": "b4e028cf4b536b6a249799421738ed3b4c78794a9e9293c2f9da0448076bc0a1"
+          }
+        }
       },
       {
         "value": "dots-studio/dots.tts-base",
@@ -3041,7 +3069,21 @@
           "as",
           "gu",
           "fo"
-        ]
+        ],
+        "sha256": "4f051347079cfb61f9ef2996f67057229e486fefce31374721b5690940dfc34a",
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-q8_0.gguf",
+            "sizeBytes": 6317915552,
+            "sha256": "4f051347079cfb61f9ef2996f67057229e486fefce31374721b5690940dfc34a"
+          },
+          "BF16": {
+            "filename": "Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-bf16.gguf",
+            "sizeBytes": 10229282400,
+            "sha256": "b938ecf9968fc0a432c04d2b05cc6f729663017d1b1c0a079c90e3c504750447"
+          }
+        }
       }
     ],
     "voxcpm": [
@@ -4510,6 +4552,279 @@
           "commercialSafe": false,
           "notes": "Audio understanding / ASR / Audio QA (up to 10 min input, outputs TEXT — does not synthesize audio). Strictly non-commercial NVIDIA OneWay Noncommercial (MIT LoRAs do not lift base license restrictions). GGUF Q4_K ~6.3 GB VRAM (BF16 15.4 GiB). Session LoRA (PEFT encoder/projector/decoder) + merge_lora.py supported in audio.cpp.",
           "task": "audio_qa"
+        }
+      },
+      {
+        "value": "audio8-tts",
+        "modelId": "Edge0/Audio8-TTS-Realistic-Air",
+        "ggufRepo": "audio-cpp/Audio8-TTS-Realistic-0.6b-GGUF",
+        "ggufFile": "audio8-tts-realistic-0.6b-q8_0.gguf",
+        "ggufTargetDir": "Audio8-TTS-Realistic-0.6B-GGUF",
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "audio8-tts-realistic-0.6b-q8_0.gguf",
+            "sizeBytes": 1429460800,
+            "sha256": "e8a2402b50341b12316f94e78afd8b69d38010c5d3ba3878d64ca8f9ea90a930"
+          },
+          "BF16": {
+            "filename": "audio8-tts-realistic-0.6b-bf16.gguf",
+            "sizeBytes": 1890480128,
+            "sha256": "77b1025faec0ef371d2c332f25bf1df5fae9f5c51f3b342f99cdf197e71a1394"
+          }
+        },
+        "label": "Audio8 TTS Realistic 0.6B — fast 44.1 kHz multilingual cloning (Q8_0 GGUF)",
+        "group": "audio.cpp models",
+        "description": "Compact 0.6B Apache-2.0 DualAR TTS with 44.1 kHz 10-codebook codec and native Polish voice cloning via audio.cpp.",
+        "recommended": true,
+        "license": "Apache-2.0",
+        "estimatedSizeBytes": 1429460800,
+        "estimatedVramGb": 3,
+        "cudaRecommended": true,
+        "sha256": "e8a2402b50341b12316f94e78afd8b69d38010c5d3ba3878d64ca8f9ea90a930",
+        "languages": [
+          "yue",
+          "zh",
+          "nl",
+          "en",
+          "fr",
+          "de",
+          "it",
+          "ja",
+          "ko",
+          "pl",
+          "es",
+          "ar",
+          "fi",
+          "hi",
+          "id",
+          "ms",
+          "no",
+          "pt",
+          "ru",
+          "sv",
+          "th",
+          "tr",
+          "vi"
+        ],
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "none",
+          "loraTraining": "experimental",
+          "loraTrainingUrl": "https://github.com/Edge0-AI/Audio8_TTS/blob/master/guides/models/preview-0.6b.md",
+          "styleControl": "none",
+          "styleControlExample": null,
+          "sampleRateHz": 44100,
+          "trainingSampleRateHz": 44100,
+          "trainingVramGb": null,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: audio8_tts (0.6B DualAR + 10-codebook 44.1 kHz codec, Apache-2.0; do not confuse with CC-BY-NC Audio8-ASR-0.1B). 23 languages in Realistic Air (incl. native PL). BF16 option available in quants if codec convs show Q8 sensitivity. Official SFT guide covers Preview-0.6b; no runtime LoRA in audio.cpp v0.9.9.",
+          "polishNative": true
+        }
+      },
+      {
+        "value": "moss-tts-nano",
+        "modelId": "OpenMOSS-Team/MOSS-TTS-Nano-100M",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "MOSS-TTS-Nano-100M-GGUF/moss-tts-nano-100m-bf16.gguf",
+        "ggufTargetDir": "MOSS-TTS-Nano-100M-GGUF",
+        "defaultQuant": "BF16",
+        "quants": {
+          "BF16": {
+            "filename": "MOSS-TTS-Nano-100M-GGUF/moss-tts-nano-100m-bf16.gguf",
+            "sizeBytes": 332428384,
+            "sha256": "ea44b602f3fbd6e18d505c48533035bf2db604e929117abcd05d2d77b8f786c8"
+          },
+          "Q8_0": {
+            "filename": "MOSS-TTS-Nano-100M-GGUF/moss-tts-nano-100m-q8_0.gguf",
+            "sizeBytes": 193343328,
+            "sha256": "823b0de64f01f1ee9a168356c1199be500d71ec2f769f0183b416c9e6dbc0abc"
+          }
+        },
+        "label": "MOSS TTS Nano 100M — ultra-light 48 kHz stereo cloning (BF16 GGUF)",
+        "group": "audio.cpp models",
+        "description": "Tiny 100M Apache-2.0 AR TTS (48 kHz stereo, 20 languages incl. Polish), real-time on CPU or GPU via audio.cpp.",
+        "recommended": false,
+        "license": "Apache-2.0",
+        "estimatedSizeBytes": 332428384,
+        "estimatedVramGb": 1,
+        "cudaRecommended": false,
+        "sha256": "ea44b602f3fbd6e18d505c48533035bf2db604e929117abcd05d2d77b8f786c8",
+        "languages": [
+          "zh",
+          "en",
+          "de",
+          "es",
+          "fr",
+          "ja",
+          "it",
+          "he",
+          "ko",
+          "ru",
+          "fa",
+          "ar",
+          "pl",
+          "pt",
+          "cs",
+          "da",
+          "sv",
+          "hu",
+          "el",
+          "tr"
+        ],
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "none",
+          "loraTraining": "unknown",
+          "loraTrainingUrl": null,
+          "styleControl": "none",
+          "styleControlExample": null,
+          "sampleRateHz": 48000,
+          "trainingSampleRateHz": 48000,
+          "trainingVramGb": null,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: moss_tts_nano (~100M pure AR TTS, 48 kHz STEREO, 20 languages incl. native PL, Apache-2.0). Defaults to BF16 (332 MB) AND Visiglot forces session_options[\"moss_tts_nano.weight_type\"]=\"f16\" on non-CPU backends to avoid q8_0 prefill/decode numerical drift loops. No official LoRA script or runtime LoRA in audio.cpp v0.9.9.",
+          "polishNative": true
+        }
+      },
+      {
+        "value": "fireredtts3",
+        "modelId": "FireRedTeam/FireRedTTS3",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "FireRedTTS3-Base-GGUF/fireredtts3-base-q8_0.gguf",
+        "ggufTargetDir": "FireRedTTS3-Base-GGUF",
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "FireRedTTS3-Base-GGUF/fireredtts3-base-q8_0.gguf",
+            "sizeBytes": 4180336192,
+            "sha256": "936b7c8f717e734d2f4333060c3ff905c0eee03d83d80b0038548a461251aafa"
+          }
+        },
+        "label": "FireRedTTS3 Base — 1.7B zero-shot cloning (Q8_0 GGUF)",
+        "group": "audio.cpp models",
+        "description": "Commercial-safe Apache-2.0 1.7B DiTAR zero-shot voice cloning TTS across 24 languages incl. Polish via audio.cpp.",
+        "recommended": false,
+        "license": "Apache-2.0",
+        "estimatedSizeBytes": 4180336192,
+        "estimatedVramGb": 8,
+        "cudaRecommended": true,
+        "sha256": "936b7c8f717e734d2f4333060c3ff905c0eee03d83d80b0038548a461251aafa",
+        "languages": [
+          "ar",
+          "yue",
+          "zh",
+          "cs",
+          "nl",
+          "en",
+          "fi",
+          "fr",
+          "de",
+          "el",
+          "hi",
+          "id",
+          "it",
+          "ja",
+          "ko",
+          "pl",
+          "pt",
+          "ro",
+          "ru",
+          "es",
+          "th",
+          "tr",
+          "uk",
+          "vi"
+        ],
+        "modelCapabilities": {
+          "voiceCloning": true,
+          "voiceDesign": false,
+          "presetOnly": false,
+          "loraRuntime": "none",
+          "loraTraining": "unknown",
+          "loraTrainingUrl": null,
+          "styleControl": "none",
+          "styleControlExample": null,
+          "sampleRateHz": null,
+          "trainingSampleRateHz": null,
+          "trainingVramGb": null,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: fireredtts3 (Base variant — zero-shot voice cloning; 1.7B Qwen3 + RedAE + CAM++, ~2.6M h, 24 languages incl. native PL + 21 ZH dialects, Apache-2.0). Use fireredtts3-instruct for Voice Design & semantic/acoustic editing. No confirmed LoRA script or runtime LoRA in audio.cpp v0.9.9.",
+          "polishNative": true
+        }
+      },
+      {
+        "value": "fireredtts3-instruct",
+        "modelId": "FireRedTeam/FireRedTTS3",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "FireRedTTS3-Instruct-GGUF/fireredtts3-instruct-q8_0.gguf",
+        "ggufTargetDir": "FireRedTTS3-Instruct-GGUF",
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "FireRedTTS3-Instruct-GGUF/fireredtts3-instruct-q8_0.gguf",
+            "sizeBytes": 4149194336,
+            "sha256": "07874b41bd590772655733f90fad18f800f7dbe7a8aa6089b8a29d1dd0ab3d69"
+          }
+        },
+        "label": "FireRedTTS3 Instruct — Voice Design & speech editing (Q8_0 GGUF)",
+        "group": "audio.cpp models",
+        "description": "Commercial-safe Apache-2.0 1.7B DiTAR Voice Design and semantic/acoustic edit model across 24 languages incl. Polish.",
+        "recommended": false,
+        "license": "Apache-2.0",
+        "estimatedSizeBytes": 4149194336,
+        "estimatedVramGb": 8,
+        "cudaRecommended": true,
+        "sha256": "07874b41bd590772655733f90fad18f800f7dbe7a8aa6089b8a29d1dd0ab3d69",
+        "languages": [
+          "ar",
+          "yue",
+          "zh",
+          "cs",
+          "nl",
+          "en",
+          "fi",
+          "fr",
+          "de",
+          "el",
+          "hi",
+          "id",
+          "it",
+          "ja",
+          "ko",
+          "pl",
+          "pt",
+          "ro",
+          "ru",
+          "es",
+          "th",
+          "tr",
+          "uk",
+          "vi"
+        ],
+        "modelCapabilities": {
+          "voiceCloning": false,
+          "voiceDesign": true,
+          "presetOnly": false,
+          "loraRuntime": "none",
+          "loraTraining": "unknown",
+          "loraTrainingUrl": null,
+          "styleControl": "instruction",
+          "styleControlExample": null,
+          "polishNative": true,
+          "sampleRateHz": null,
+          "trainingSampleRateHz": null,
+          "trainingVramGb": null,
+          "license": "Apache-2.0",
+          "commercialSafe": true,
+          "notes": "audio.cpp family: fireredtts3 (Instruct variant — Voice Design, instruct TTS, semantic & acoustic editing: tempo 0.5x-2.0x, pitch +/-6 semitones, volume 0.3x-2.0x; Apache-2.0). Use fireredtts3 (Base) for zero-shot voice cloning. No confirmed LoRA script or runtime LoRA in audio.cpp v0.9.9."
         }
       }
     ],
@@ -9140,55 +9455,6 @@
       }
     },
     {
-      "value": "moss-tts-nano",
-      "modelId": "OpenMOSS-Team/MOSS-TTS-Nano-100M",
-      "ggufRepo": "audio-cpp/audio.cpp-gguf",
-      "ggufFile": "MOSS-TTS-Nano-GGUF/moss-tts-nano-100m-q8_0.gguf",
-      "license": "Apache-2.0",
-      "estimatedSizeBytes": null,
-      "estimatedVramGb": 1,
-      "cudaRecommended": false,
-      "languages": [
-        "zh",
-        "en",
-        "de",
-        "es",
-        "fr",
-        "ja",
-        "it",
-        "he",
-        "ko",
-        "ru",
-        "fa",
-        "ar",
-        "pl",
-        "pt",
-        "cs",
-        "da",
-        "sv",
-        "hu",
-        "el",
-        "tr"
-      ],
-      "modelCapabilities": {
-        "voiceCloning": true,
-        "voiceDesign": false,
-        "presetOnly": false,
-        "loraRuntime": "none",
-        "loraTraining": "unknown",
-        "loraTrainingUrl": null,
-        "styleControl": "none",
-        "styleControlExample": null,
-        "sampleRateHz": 48000,
-        "trainingSampleRateHz": 48000,
-        "trainingVramGb": null,
-        "license": "Apache-2.0",
-        "commercialSafe": true,
-        "notes": "~100M czysto autoregresyjny TTS + MOSS-Audio-Tokenizer-Nano, 48 kHz STEREO, streaming w czasie rzeczywistym na 4 rdzeniach CPU. 20 języków w tym natywne pl. Licencja Apache-2.0 potwierdzona w metadanych HF (wcześniejszy opis README zawierał ogólny placeholder odsyłający do pliku LICENSE). KRYTYCZNA PUŁAPKA CUDA w audio.cpp: wagi q8_0 ulegają dryfowi numerycznemu na CUDA/HIP (pętle powtórzeń na długich/klonowanych tekstach) — należy używać f16 lub --session-option moss_tts_nano.weight_type=f16 (+100 MB VRAM). Brak oficjalnego skryptu LoRA i brak runtime LoRA w audio.cpp, choć mały rozmiar ułatwia społecznościowy FT.",
-        "polishNative": true
-      }
-    },
-    {
       "value": "voxtream3",
       "modelId": "herimor/voxtream3",
       "ggufRepo": null,
@@ -9315,58 +9581,6 @@
         "license": "Stellon Labs Community License",
         "commercialSafe": "conditional",
         "notes": "1.7B Qwen3 speech LM + S3 meanflow dekoder (Chatterbox-Turbo s3gen, MIT, 24 kHz). 16 języków w tym natywne pl i 4 wbudowane polskie persony (PolishBabciaPierogi, PolishMountainGuide, PolishNewsAnchor, PolishPoetryStudent) spośród 115 głosów + klonowanie 1-30 s (wymaga reference_text). LICENCJA WARUNKOWA (nie mylić z kitten-tts-2-mini na Apache-2.0!): wymaga rejestracji komercyjnej, wygasa powyżej 1 mln USD przychodu lub finansowania, nakłada ograniczenia dystrybucji wag i wyjść. Min. 7 GB VRAM wg model_specs/kitten_tts2.json.",
-        "polishNative": true
-      }
-    },
-    {
-      "value": "audio8-tts",
-      "modelId": "Edge0/Audio8-TTS-Realistic-Air",
-      "ggufRepo": "audio-cpp/audio.cpp-gguf",
-      "ggufFile": null,
-      "license": "Apache-2.0",
-      "estimatedSizeBytes": null,
-      "estimatedVramGb": 3,
-      "cudaRecommended": true,
-      "languages": [
-        "yue",
-        "zh",
-        "nl",
-        "en",
-        "fr",
-        "de",
-        "it",
-        "ja",
-        "ko",
-        "pl",
-        "es",
-        "ar",
-        "fi",
-        "hi",
-        "id",
-        "ms",
-        "no",
-        "pt",
-        "ru",
-        "sv",
-        "th",
-        "tr",
-        "vi"
-      ],
-      "modelCapabilities": {
-        "voiceCloning": true,
-        "voiceDesign": false,
-        "presetOnly": false,
-        "loraRuntime": "none",
-        "loraTraining": "experimental",
-        "loraTrainingUrl": "https://github.com/Edge0-AI/Audio8_TTS/blob/master/guides/models/preview-0.6b.md",
-        "styleControl": "none",
-        "styleControlExample": null,
-        "sampleRateHz": 44100,
-        "trainingSampleRateHz": 44100,
-        "trainingVramGb": null,
-        "license": "Apache-2.0",
-        "commercialSafe": true,
-        "notes": "0.6B DualAR (24-warstwowy Slow AR + 4-warstwowy Fast AR, styl Fish S2 Pro) + wbudowany 10-codebookowy kodek 44.1 kHz (~21.5 fps). Realistic Air wspiera 23 języki (Preview-0.6b: pierwsze 11 języków — oba mają natywne pl i czystą licencję Apache-2.0; nie mylić z Audio8-ASR-0.1B na CC-BY-NC!). ~2.6 GB VRAM (~1.2 GiB RAM w ONNX INT4 CPU). Oficjalny przewodnik SFT (guides/training.md dla Preview-0.6b); brak LoRA w audio.cpp. W audio.cpp domyślnym pakietem jest Realistic 0.6B Q8_0/BF16 (dokładna ścieżka Realistic GGUF niepotwierdzona; potwierdzona dla Preview: audio8-tts-preview-0.6b-q8_0.gguf). Konwolucje kodeka są wrażliwe na kwantyzację Q8.",
         "polishNative": true
       }
     },
@@ -9539,59 +9753,6 @@
         "commercialSafe": true,
         "notes": "1.5B ujednolicony model dyfuzyjny TTS + edycji mowy/tekstu/liryk + 8 emocji + szept + odszumianie + separacja mówców (16 zadań przez instrukcje tekstowe, 24 kHz VAE; wariant AuK-Flash zdestylowany do 4 kroków). Wymaga dodatkowo kodera Qwen/Qwen2.5-Omni-3B (Apache-2.0). 7.6-10.6 GB VRAM (auk_base.safetensors 6.12 GB + vae 0.64 GB). BRAK języka polskiego (gł. en/zh, ew. ja). Brak LoRA w audio.cpp.",
         "polishNative": false
-      }
-    },
-    {
-      "value": "fireredtts3",
-      "modelId": "FireRedTeam/FireRedTTS3",
-      "ggufRepo": "audio-cpp/audio.cpp-gguf",
-      "ggufFile": "FireRedTTS3-Base-GGUF/fireredtts3-base-q8_0.gguf",
-      "license": "Apache-2.0",
-      "estimatedSizeBytes": null,
-      "estimatedVramGb": 8,
-      "cudaRecommended": true,
-      "languages": [
-        "ar",
-        "yue",
-        "zh",
-        "cs",
-        "nl",
-        "en",
-        "fi",
-        "fr",
-        "de",
-        "el",
-        "hi",
-        "id",
-        "it",
-        "ja",
-        "ko",
-        "pl",
-        "pt",
-        "ro",
-        "ru",
-        "es",
-        "th",
-        "tr",
-        "uk",
-        "vi"
-      ],
-      "modelCapabilities": {
-        "voiceCloning": true,
-        "voiceDesign": true,
-        "presetOnly": false,
-        "loraRuntime": "none",
-        "loraTraining": "unknown",
-        "loraTrainingUrl": null,
-        "styleControl": "instruction",
-        "styleControlExample": null,
-        "sampleRateHz": null,
-        "trainingSampleRateHz": null,
-        "trainingVramGb": null,
-        "license": "Apache-2.0",
-        "commercialSafe": true,
-        "notes": "1.7B DiTAR (Qwen3 + ciągły kodek RedAE + CAM++), ~2.6M h danych, 24 języki (wg autorów śr. WER/CER 3.754% na MiniMax Multilingual, natywne pl) + 21 dialektów chińskich. Dwa warianty: FireRedTTS3-Base (zero-shot klonowanie) i FireRedTTS3-Instruct (Voice Design + edycja semantyczna i akustyczna: tempo 0.5x-2.0x, wysokość +/-6 półtonów, głośność 0.3x-2.0x). W odróżnieniu od FireRedTTS2 nie wspiera wielomówcowych dialogów w jednym przebiegu. Brak potwierdzonego skryptu LoRA i brak runtime LoRA w audio.cpp.",
-        "polishNative": true
       }
     },
     {

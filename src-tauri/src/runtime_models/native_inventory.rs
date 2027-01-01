@@ -2043,6 +2043,10 @@ mod tests {
             "wespeaker-resnet34-lm",
             "redimnet2-plus-lmft",
             "zonos3-mini-raw-ref",
+            "audio8-tts",
+            "moss-tts-nano",
+            "fireredtts3",
+            "fireredtts3-instruct",
         ] {
             let spec = resolve_gguf_download_spec("audiocpp", model_id)
                 .unwrap_or_else(|| panic!("missing gguf spec for {model_id}"));

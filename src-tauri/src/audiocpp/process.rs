@@ -343,6 +343,30 @@ pub const AUDIOCPP_EXTRA_TTS_MODELS: &[AudioCppModelSpec] = &[
         gguf_dir: "Irodori-TTS-v5-GGUF",
         task: "tts",
     },
+    AudioCppModelSpec {
+        id: "audio8-tts",
+        family: "audio8_tts",
+        gguf_dir: "Audio8-TTS-Realistic-0.6B-GGUF",
+        task: "tts",
+    },
+    AudioCppModelSpec {
+        id: "moss-tts-nano",
+        family: "moss_tts_nano",
+        gguf_dir: "MOSS-TTS-Nano-100M-GGUF",
+        task: "tts",
+    },
+    AudioCppModelSpec {
+        id: "fireredtts3",
+        family: "fireredtts3",
+        gguf_dir: "FireRedTTS3-Base-GGUF",
+        task: "tts",
+    },
+    AudioCppModelSpec {
+        id: "fireredtts3-instruct",
+        family: "fireredtts3",
+        gguf_dir: "FireRedTTS3-Instruct-GGUF",
+        task: "tts",
+    },
 ];
 
 pub const AUDIOCPP_GEN_MODELS: &[AudioCppModelSpec] = &[
@@ -512,6 +536,20 @@ pub fn resolve_audiocpp_extra_tts_id(model_ref: &str) -> Option<&'static str> {
         "outetts-1.0" | "outetts" | "edwko/outetts" | "llama-outetts-1.0" => Some("outetts-1.0"),
         "vibevoice" | "microsoft/vibevoice" => Some("vibevoice"),
         "irodori-tts-v5" | "irodori_tts_v5" | "aratako/irodori-tts" => Some("irodori-tts-v5"),
+        "audio8-tts"
+        | "audio8_tts"
+        | "edge0/audio8-tts-realistic-air"
+        | "edge0/audio8-tts-preview-0.6b" => Some("audio8-tts"),
+        "moss-tts-nano" | "moss_tts_nano" | "openmoss-team/moss-tts-nano-100m" => {
+            Some("moss-tts-nano")
+        }
+        "fireredtts3"
+        | "fireredtts3-base"
+        | "fireredteam/fireredtts3"
+        | "fireredteam/fireredtts3-base" => Some("fireredtts3"),
+        "fireredtts3-instruct" | "fireredteam/fireredtts3-instruct" => {
+            Some("fireredtts3-instruct")
+        }
         "ace-step-1.5" | "ace_step" | "ace-step" => Some("ace-step-1.5"),
         "ace-music-v1-flash" | "ace_music" | "ace-music" => Some("ace-music-v1-flash"),
         "yue2" | "yue-2" => Some("yue2"),
@@ -1400,6 +1438,13 @@ pub fn build_server_config_for_search_dirs_with_hf_and_limits(
                     "f5_tts.vocos_path": format_config_path(&vocos_path)
                 });
             }
+            // MOSS-TTS-Nano q8_0 drifts numerically on CUDA/HIP between batched prefill and decode.
+            // Force f16 weight storage on non-CPU backends (+~100 MB VRAM) to avoid repeat loops.
+            if spec.id == "moss-tts-nano" && backend != "cpu" {
+                entry["session_options"] = json!({
+                    "moss_tts_nano.weight_type": "f16"
+                });
+            }
             model_entries.push(entry);
         }
     }
@@ -1898,6 +1943,34 @@ mod tests {
                 "tts",
             ),
             (
+                "Audio8-TTS-Realistic-0.6B-GGUF",
+                "audio8-tts-realistic-0.6b-q8_0.gguf",
+                "audio8-tts",
+                "audio8_tts",
+                "tts",
+            ),
+            (
+                "MOSS-TTS-Nano-100M-GGUF",
+                "moss-tts-nano-100m-bf16.gguf",
+                "moss-tts-nano",
+                "moss_tts_nano",
+                "tts",
+            ),
+            (
+                "FireRedTTS3-Base-GGUF",
+                "fireredtts3-base-q8_0.gguf",
+                "fireredtts3",
+                "fireredtts3",
+                "tts",
+            ),
+            (
+                "FireRedTTS3-Instruct-GGUF",
+                "fireredtts3-instruct-q8_0.gguf",
+                "fireredtts3-instruct",
+                "fireredtts3",
+                "tts",
+            ),
+            (
                 "Stable-Audio-3-Small-SFX-GGUF",
                 "stable-audio-3-small-sfx-q8_0.gguf",
                 "stable-audio-3-small-sfx",
@@ -2055,6 +2128,27 @@ mod tests {
         assert_eq!(
             resolve_audiocpp_extra_tts_id("OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5"),
             Some("moss-tts-local-v1.5")
+        );
+        let moss_nano = registered
+            .iter()
+            .find(|m| m["id"] == "moss-tts-nano")
+            .expect("moss-tts-nano registered");
+        assert_eq!(moss_nano["session_options"]["moss_tts_nano.weight_type"], "f16");
+        assert_eq!(
+            resolve_audiocpp_extra_tts_id("Edge0/Audio8-TTS-Realistic-Air"),
+            Some("audio8-tts")
+        );
+        assert_eq!(
+            resolve_audiocpp_extra_tts_id("OpenMOSS-Team/MOSS-TTS-Nano-100M"),
+            Some("moss-tts-nano")
+        );
+        assert_eq!(
+            resolve_audiocpp_extra_tts_id("FireRedTeam/FireRedTTS3"),
+            Some("fireredtts3")
+        );
+        assert_eq!(
+            resolve_audiocpp_extra_tts_id("FireRedTeam/FireRedTTS3-Instruct"),
+            Some("fireredtts3-instruct")
         );
         assert!(has_local_tts_model_in_dirs_with_hf(
             "audiocpp",

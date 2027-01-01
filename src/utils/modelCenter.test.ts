@@ -218,7 +218,7 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
   );
   assert.equal(
     audiocppGroups.reduce((sum, g) => sum + g.allItems.length, 0),
-    35
+    39
   );
   assert.deepEqual(audiocppGroups[1].capabilities, ['audio_gen']);
   assert.deepEqual(audiocppGroups[2].capabilities, ['enhance']);
@@ -228,6 +228,10 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
   assert.ok(ttsFiltered.some((i) => i.configuredReference === 'drama-3'));
   assert.ok(ttsFiltered.some((i) => i.configuredReference === 'kokoro-82m-multilingual'));
   assert.ok(ttsFiltered.some((i) => i.configuredReference === 'cosyvoice3'));
+  assert.ok(ttsFiltered.some((i) => i.configuredReference === 'audio8-tts'));
+  assert.ok(ttsFiltered.some((i) => i.configuredReference === 'moss-tts-nano'));
+  assert.ok(ttsFiltered.some((i) => i.configuredReference === 'fireredtts3'));
+  assert.ok(ttsFiltered.some((i) => i.configuredReference === 'fireredtts3-instruct'));
   assert.ok(!ttsFiltered.some((i) => i.configuredReference === 'stable-audio-3-small-sfx'));
   assert.ok(!ttsFiltered.some((i) => i.configuredReference === 'ace-step-1.5'));
   assert.ok(!ttsFiltered.some((i) => i.configuredReference === 'audio-flamingo'));

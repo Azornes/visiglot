@@ -118,6 +118,7 @@ const NO_ZERO_SHOT_CLONE_IDS = new Set<string>([
   'kokoro-82m-multilingual',
   'kugelaudio-0-open',
   'qwen3-tts-1.7b-voicedesign',
+  'fireredtts3-instruct',
 ]);
 
 /** Base / cloning-only TTS models that require a reference prompt (no built-in native voice). */
@@ -137,6 +138,10 @@ const EXTRA_POLISH_NATIVE_IDS = new Set<string>([
   'omnivoice',
   'kugelaudio-0-open',
   'moss-tts-local-v1.5',
+  'moss-tts-nano',
+  'audio8-tts',
+  'fireredtts3',
+  'fireredtts3-instruct',
   'zonos3-mini',
   'zonos3-mini-raw-ref',
   'fishaudio/s2-pro',
