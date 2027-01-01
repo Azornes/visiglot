@@ -162,7 +162,7 @@ export const ModelCenterInventorySection: React.FC<ModelCenterInventorySectionPr
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-1.5">
-            {(['all', 'tts', 'clone', 'lora', 'asr', 'align', 'diarize', 'installed'] as const).map((chip) => (
+            {(['all', 'tts', 'clone', 'lora', 'hfBase', 'asr', 'align', 'diarize', 'installed'] as const).map((chip) => (
               <button
                 key={chip}
                 type="button"
@@ -281,6 +281,7 @@ export const ModelCenterInventorySection: React.FC<ModelCenterInventorySectionPr
                   onLoadOrUnloadModel={onLoadOrUnloadModel}
                   onRequestDelete={onRequestDelete}
                   onRequestDeleteHf={onRequestDeleteHf}
+                  showHfDetailsInline={filter === 'hfBase'}
                 />
               );
             })}

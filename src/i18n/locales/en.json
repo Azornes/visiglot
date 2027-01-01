@@ -1890,7 +1890,7 @@
     "aboutRepoDesc": "Main desktop application source code, releases, and documentation",
     "aboutRepoLabel": "Visiglot (GitHub)",
     "aboutSearchDesc": "Application version, license, author, shared-ui version, and project links",
-    "aboutSharedUiDesc": "Shared React 19 + Tailwind v4 UI components, themes, and i18n primitives",
+    "aboutSharedUiDesc": "Shared React 19 + Tailwind v4 UI components, themes, and localization",
     "aboutSharedUiLabel": "shared-ui (GitHub)",
     "aboutSubtitle": "OCR, live translation, and subtitle studio",
     "diagnosticsSearchDesc": "Event logs, app version, hardware info, and diagnostic reports",
@@ -4130,6 +4130,14 @@
     "ocrName": {
       "rapid_ocr": "RapidOCR (Native ONNX)",
       "pp_doclayout": "PP-DocLayout-S (Layout & Bubbles)"
+    },
+    "coldShort": "Cold",
+    "translatorSpec": {
+      "GoogleFree": "Universal Multilingual Translator (100% pass rate, 24/24 samples)",
+      "DeepL": "Official DeepL API (requires API key in Settings)",
+      "CustomLLM": "LLM models with glossary or local Ollama (requires setup)",
+      "opus_mt": "Local neural ONNX translator on Windows",
+      "Grok": "x.ai Grok model (requires API key)"
     }
   },
   "common": {
@@ -5208,7 +5216,8 @@
       "installed": "Installed",
       "diarize": "Diarize & Turn",
       "clone": "Cloning",
-      "lora": "LoRA"
+      "lora": "LoRA",
+      "hfBase": "Training Bases (HF)"
     },
     "capBadge": {
       "clone": "Clone",
@@ -5240,6 +5249,8 @@
     "statusHfCacheHint": "Raw Hugging Face / PyTorch weights ({{size}}) cached for LoRA training ({{repo}}). audio.cpp requires a GGUF file for inference.",
     "hfCacheLabel": "HF cache",
     "hfSafetensorsRowLabel": "HF safetensors (training)",
+    "hfEstimatedSizeHint": "Estimated raw Hugging Face training-base download size (separate from GGUF inference file)",
+    "hfCompanionsLabel": "Extra tokenizers / codecs",
     "downloadHfAction": "Download HF (safetensors)",
     "downloadHfHint": "Download raw Hugging Face PyTorch/safetensors weights for LoRA training.",
     "deleteHfAction": "Delete HF",
@@ -5711,7 +5722,7 @@
     "laterBtn": "Later",
     "notesLink": "Release notes",
     "dismissAria": "Dismiss update notification",
-    "sectionTitle": "Auto-Updates (Velopack)",
+    "sectionTitle": "Automatic Updates",
     "engineLabel": "Update Engine",
     "engineVelopack": "Velopack delta updater (Windows)",
     "engineVelopackPortable": "Velopack delta updater (Portable)",

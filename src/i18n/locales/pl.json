@@ -4130,6 +4130,14 @@
     "ocrName": {
       "rapid_ocr": "RapidOCR (Natywny ONNX)",
       "pp_doclayout": "PP-DocLayout-S (Układ i Dymki)"
+    },
+    "coldShort": "Zimny",
+    "translatorSpec": {
+      "GoogleFree": "Uniwersalny Tłumacz Wielojęzyczny (100% Skuteczności 24/24 Próbki)",
+      "DeepL": "Oficjalne API DeepL (wymaga klucza API w Ustawieniach)",
+      "CustomLLM": "Modele LLM z glosariuszem lub lokalna Ollama (wymaga konfiguracji)",
+      "opus_mt": "Lokalny Tłumacz Neuronowy ONNX na Windows",
+      "Grok": "Model x.ai Grok (wymaga klucza API)"
     }
   },
   "common": {
@@ -5208,7 +5216,8 @@
       "installed": "Zainstalowane",
       "diarize": "Diaryzacja i tury",
       "clone": "Klonowanie",
-      "lora": "LoRA"
+      "lora": "LoRA",
+      "hfBase": "Bazy treningowe (HF)"
     },
     "capBadge": {
       "clone": "Klon",
@@ -5240,6 +5249,8 @@
     "statusHfCacheHint": "Surowe wagi Hugging Face / PyTorch ({{size}}) do treningu LoRA ({{repo}}). Inferencja w audio.cpp wymaga pliku GGUF.",
     "hfCacheLabel": "Cache HF",
     "hfSafetensorsRowLabel": "HF safetensors (trening)",
+    "hfEstimatedSizeHint": "Szacowany rozmiar surowych wag treningowych z Hugging Face (osobno od pliku GGUF do inferencji)",
+    "hfCompanionsLabel": "Dodatkowe tokenizery / kodeki",
     "downloadHfAction": "Pobierz HF (safetensors)",
     "downloadHfHint": "Pobierz surowe wagi Hugging Face PyTorch/safetensors do treningu LoRA.",
     "deleteHfAction": "Usuń HF",
@@ -5711,7 +5722,7 @@
     "laterBtn": "Później",
     "notesLink": "Lista zmian",
     "dismissAria": "Zamknij powiadomienie o aktualizacji",
-    "sectionTitle": "Automatyczne aktualizacje (Velopack)",
+    "sectionTitle": "Automatyczne aktualizacje",
     "engineLabel": "Silnik aktualizacji",
     "engineVelopack": "Aktualizator przyrostowy Velopack (Windows)",
     "engineVelopackPortable": "Aktualizator przyrostowy Velopack (wersja przenośna)",

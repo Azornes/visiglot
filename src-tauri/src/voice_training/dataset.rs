@@ -40,6 +40,7 @@ pub fn target_encoder_sample_rate(target_model: &str) -> u32 {
     } else if lower.contains("qwen3-asr") || lower.contains("qwen3_asr") {
         16_000
     } else if lower.contains("qwen3")
+        || lower.contains("omnivoice")
         || lower.contains("f5-tts")
         || lower.contains("f5_tts")
         || lower.contains("outetts")
@@ -1133,7 +1134,9 @@ mod tests {
         assert_eq!(target_encoder_sample_rate("cosyvoice3"), 16_000);
         assert_eq!(target_encoder_sample_rate("qwen3-asr"), 16_000);
         assert_eq!(target_encoder_sample_rate("audio-flamingo"), 16_000);
+        assert_eq!(target_encoder_sample_rate("qwen3-tts-0.6b-base"), 24_000);
         assert_eq!(target_encoder_sample_rate("qwen3-tts-1.7b-base"), 24_000);
+        assert_eq!(target_encoder_sample_rate("omnivoice"), 24_000);
         assert_eq!(target_encoder_sample_rate("f5-tts"), 24_000);
         assert_eq!(target_encoder_sample_rate("outetts-1.0"), 24_000);
         assert_eq!(target_encoder_sample_rate("vibevoice"), 24_000);

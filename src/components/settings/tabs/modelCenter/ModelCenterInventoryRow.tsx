@@ -55,6 +55,7 @@ export interface ModelCenterInventoryRowProps {
   showQualityCol?: boolean;
   showSpeedCol?: boolean;
   showQuantCol?: boolean;
+  showHfDetailsInline?: boolean;
 }
 
 export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = ({
@@ -82,6 +83,7 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
   showQualityCol = false,
   showSpeedCol = false,
   showQuantCol = false,
+  showHfDetailsInline = false,
 }) => {
   const [detailsOpen, setDetailsOpen] = useState(false);
 
@@ -96,6 +98,112 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
       item.hfCacheLocation &&
       item.hfCacheLocation.toLowerCase().includes('models--')
   );
+  const hfEstimatedSizeBytes =
+    typeof catalogMeta?.modelCapabilities?.hfEstimatedSizeBytes === 'number'
+      ? catalogMeta.modelCapabilities.hfEstimatedSizeBytes
+      : null;
+  const hfCompanionRepos = catalogMeta?.modelCapabilities?.hfCompanionRepos ?? [];
+  const renderHfTrainingRow = (inline: boolean) => {
+    if (!item.hfCacheRepoId) return null;
+    return (
+      <div
+        className={`space-y-1.5 ${
+          inline ? '' : 'pt-1.5 border-t border-[var(--border)]/60'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span className="text-[var(--fg-dim)]">
+              {t('modelCenter.hfSafetensorsRowLabel')}:
+            </span>
+            <code
+              className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)] truncate max-w-[300px]"
+              title={item.hfCacheLocation || item.hfCacheRepoId}
+            >
+              {item.hfCacheRepoId}
+            </code>
+            {item.hfCacheDownloaded ? (
+              <span
+                className="text-[10px] px-1.5 py-0.5 rounded-full font-medium tabular-nums"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--c-processing) 15%, transparent)',
+                  color: 'var(--c-processing)',
+                }}
+              >
+                {formatModelBytes(item.hfCacheSizeBytes)}
+              </span>
+            ) : (
+              hfEstimatedSizeBytes != null && (
+                <span
+                  className="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--control-bg)] text-[var(--fg-dim)] font-medium tabular-nums"
+                  title={t('modelCenter.hfEstimatedSizeHint')}
+                >
+                  ~{formatModelBytes(hfEstimatedSizeBytes)}
+                </span>
+              )
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {activeHfJob ? (
+              <button
+                type="button"
+                onClick={() => onCancelDownload(hfJobKey, activeHfJob.jobId)}
+                className="btn-secondary inline-flex items-center gap-1 text-[10px] !py-1 !px-2 text-[var(--c-errored)]"
+              >
+                <X size={11} />
+                {t('modelCenter.cancel')}
+              </button>
+            ) : item.hfCacheDownloaded ? (
+              canDeleteHfCache && (
+                <button
+                  type="button"
+                  onClick={() => onRequestDeleteHf(item)}
+                  disabled={actionBusyKey === `del-hf-${itemKey}`}
+                  className="btn-secondary inline-flex items-center gap-1 text-[10px] !py-1 !px-2 text-[var(--c-errored)]"
+                >
+                  <Trash2 size={11} />
+                  {t('modelCenter.deleteHfAction')}
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                onClick={() => onStartHfDownload(item)}
+                disabled={actionBusyKey === `dl-${hfJobKey}`}
+                className="btn-secondary inline-flex items-center gap-1 text-[10px] !py-1 !px-2"
+                title={t('modelCenter.downloadHfHint')}
+              >
+                {actionBusyKey === `dl-${hfJobKey}` ? (
+                  <Loader2 size={11} className="animate-spin" />
+                ) : (
+                  <Download size={11} />
+                )}
+                {t('modelCenter.downloadHfAction')}
+              </button>
+            )}
+          </div>
+        </div>
+        {hfCompanionRepos.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--fg-dim)]">
+            <span>{t('modelCenter.hfCompanionsLabel')}:</span>
+            {hfCompanionRepos.map((comp) => (
+              <span
+                key={comp.repoId}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)] font-mono"
+              >
+                <span>{comp.repoId}</span>
+                {typeof comp.estimatedSizeBytes === 'number' && (
+                  <span className="text-[var(--fg-dim)] tabular-nums">
+                    · ~{formatModelBytes(comp.estimatedSizeBytes)}
+                  </span>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
   const parsedTitle = parseModelRowTitle(item.displayName);
   const isDramaRow =
     item.backend === 'audiocpp' &&
@@ -697,74 +805,18 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
               )}
             </div>
           )}
-          {item.hfCacheRepoId && (
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--border)]/60">
-              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                <span className="text-[var(--fg-dim)]">{t('modelCenter.hfSafetensorsRowLabel')}:</span>
-                <code
-                  className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)] truncate max-w-[300px]"
-                  title={item.hfCacheLocation || item.hfCacheRepoId}
-                >
-                  {item.hfCacheRepoId}
-                </code>
-                {item.hfCacheDownloaded && (
-                  <span
-                    className="text-[10px] px-1.5 py-0.5 rounded-full font-medium tabular-nums"
-                    style={{
-                      backgroundColor: 'color-mix(in srgb, var(--c-processing) 15%, transparent)',
-                      color: 'var(--c-processing)',
-                    }}
-                  >
-                    {formatModelBytes(item.hfCacheSizeBytes)}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                {activeHfJob ? (
-                  <button
-                    type="button"
-                    onClick={() => onCancelDownload(hfJobKey, activeHfJob.jobId)}
-                    className="btn-secondary inline-flex items-center gap-1 text-[10px] !py-1 !px-2 text-[var(--c-errored)]"
-                  >
-                    <X size={11} />
-                    {t('modelCenter.cancel')}
-                  </button>
-                ) : item.hfCacheDownloaded ? (
-                  canDeleteHfCache && (
-                    <button
-                      type="button"
-                      onClick={() => onRequestDeleteHf(item)}
-                      disabled={actionBusyKey === `del-hf-${itemKey}`}
-                      className="btn-secondary inline-flex items-center gap-1 text-[10px] !py-1 !px-2 text-[var(--c-errored)]"
-                    >
-                      <Trash2 size={11} />
-                      {t('modelCenter.deleteHfAction')}
-                    </button>
-                  )
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onStartHfDownload(item)}
-                    disabled={actionBusyKey === `dl-${hfJobKey}`}
-                    className="btn-secondary inline-flex items-center gap-1 text-[10px] !py-1 !px-2"
-                    title={t('modelCenter.downloadHfHint')}
-                  >
-                    {actionBusyKey === `dl-${hfJobKey}` ? (
-                      <Loader2 size={11} className="animate-spin" />
-                    ) : (
-                      <Download size={11} />
-                    )}
-                    {t('modelCenter.downloadHfAction')}
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
+          {renderHfTrainingRow(false)}
           {catalogMeta?.modelCapabilities?.notes && (
             <p className="text-[var(--fg-dim)] italic">
               {catalogMeta.modelCapabilities.notes}
             </p>
           )}
+        </div>
+      )}
+
+      {!detailsOpen && showHfDetailsInline && item.hfCacheRepoId && (
+        <div className="mt-2 ms-[17px] p-2 rounded-md border border-[var(--border)]/70 bg-[var(--panel)]/65 text-[11px]">
+          {renderHfTrainingRow(true)}
         </div>
       )}
 

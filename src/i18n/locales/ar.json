@@ -1887,7 +1887,7 @@
     "backupTitle": "النسخ الاحتياطي واستعادة الملف الشخصي",
     "aboutDescription": "تطبيق سطح مكتب للتعرف الضوئي على الشاشة والترجمة المباشرة والإملاء الصوتي وتحرير الترجمات مبني على Tauri 2 وRust.",
     "aboutIssuesDesc": "الإبلاغ عن الأخطاء أو اقتراح ميزات جديدة",
-    "aboutIssuesLabel": "متابعة المشكلات (Issues)",
+    "aboutIssuesLabel": "متابعة المشكلات",
     "aboutRepoDesc": "الشيفرة المصدرية للتطبيق الرئيسي والإصدارات والوثائق",
     "aboutRepoLabel": "Visiglot (GitHub)",
     "aboutSearchDesc": "إصدار التطبيق والترخيص والمؤلف وإصدار shared-ui وروابط المشروع",
@@ -4130,6 +4130,14 @@
     "ocrName": {
       "rapid_ocr": "RapidOCR (ONNX أصلي)",
       "pp_doclayout": "PP-DocLayout-S (تخطيط وفقاعات)"
+    },
+    "coldShort": "البارد",
+    "translatorSpec": {
+      "GoogleFree": "مترجم متعدد اللغات شامل (نجاح 100%، 24/24 عينة)",
+      "DeepL": "واجهة DeepL الرسمية (تتطلب مفتاح API في الإعدادات)",
+      "CustomLLM": "نماذج LLM مع مسرد مصطلحات أو Ollama محلي (يتطلب إعداداً)",
+      "opus_mt": "مترجم عصبي محلي ONNX على Windows",
+      "Grok": "نموذج x.ai Grok (يتطلب مفتاح API)"
     }
   },
   "common": {
@@ -5208,7 +5216,8 @@
       "installed": "المثبتة",
       "diarize": "تمييز المتحدثين والأدوار",
       "clone": "الاستنساخ",
-      "lora": "LoRA"
+      "lora": "LoRA",
+      "hfBase": "قواعد التدريب (HF)"
     },
     "capBadge": {
       "clone": "استنساخ",
@@ -5240,6 +5249,8 @@
     "statusHfCacheHint": "أوزان Hugging Face / PyTorch الخام ({{size}}) لتدريب LoRA ({{repo}}). يتطلب audio.cpp ملف GGUF للاستدلال.",
     "hfCacheLabel": "ذاكرة HF",
     "hfSafetensorsRowLabel": "أوزان HF safetensors (تدريب)",
+    "hfEstimatedSizeHint": "الحجم التقديري لأوزان التدريب الخام من Hugging Face (منفصل عن ملف GGUF للاستدلال)",
+    "hfCompanionsLabel": "رموز / برامج ترميز إضافية",
     "downloadHfAction": "تنزيل HF (safetensors)",
     "downloadHfHint": "تنزيل أوزان Hugging Face PyTorch/safetensors الخام لتدريب LoRA.",
     "deleteHfAction": "حذف HF",
@@ -5711,7 +5722,7 @@
     "laterBtn": "لاحقاً",
     "notesLink": "ملاحظات الإصدار",
     "dismissAria": "إغلاق إشعار التحديث",
-    "sectionTitle": "التحديثات التلقائية (Velopack)",
+    "sectionTitle": "التحديثات التلقائية",
     "engineLabel": "محرك التحديث",
     "engineVelopack": "محدّث Velopack دلتا (Windows)",
     "engineVelopackPortable": "محدّث Velopack دلتا (محمول)",

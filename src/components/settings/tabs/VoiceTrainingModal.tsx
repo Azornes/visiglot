@@ -117,11 +117,67 @@ function engineToCatalogTarget(engineId: string): {
   switch (engineId) {
     case 'voxcpm2':
       return { backend: 'voxcpm', modelPath: 'openbmb/VoxCPM2', hfRepo: 'openbmb/VoxCPM2' };
+    case 'voxcpm1':
+      return { backend: 'audiocpp', modelPath: 'voxcpm1', hfRepo: 'openbmb/VoxCPM-0.5B' };
+    case 'qwen3-tts-0.6b-base':
+      return {
+        backend: 'audiocpp',
+        modelPath: 'qwen3-tts-0.6b-base',
+        hfRepo: 'Qwen/Qwen3-TTS-12Hz-0.6B-Base',
+      };
     case 'qwen3-tts-1.7b-base':
       return {
         backend: 'audiocpp',
         modelPath: 'qwen3-tts-1.7b-base',
         hfRepo: 'Qwen/Qwen3-TTS-12Hz-1.7B-Base',
+      };
+    case 'omnivoice':
+      return { backend: 'audiocpp', modelPath: 'omnivoice', hfRepo: 'k2-fsa/OmniVoice' };
+    case 'cosyvoice3':
+      return {
+        backend: 'audiocpp',
+        modelPath: 'cosyvoice3',
+        hfRepo: 'FunAudioLLM/Fun-CosyVoice3-0.5B-2512',
+      };
+    case 'vibevoice':
+      return {
+        backend: 'audiocpp',
+        modelPath: 'vibevoice',
+        hfRepo: 'microsoft/VibeVoice-1.5B',
+      };
+    case 'f5-tts':
+      return { backend: 'audiocpp', modelPath: 'f5-tts', hfRepo: 'SWivid/F5-TTS' };
+    case 'outetts-1.0':
+      return {
+        backend: 'audiocpp',
+        modelPath: 'outetts-1.0',
+        hfRepo: 'OuteAI/Llama-OuteTTS-1.0-1B',
+      };
+    case 'irodori-tts-v5':
+      return {
+        backend: 'audiocpp',
+        modelPath: 'irodori-tts-v5',
+        hfRepo: 'Aratako/Irodori-TTS-v5-Small',
+      };
+    case 'ace-step-1.5':
+      return {
+        backend: 'audiocpp',
+        modelPath: 'ace-step-1.5',
+        hfRepo: 'ACE-Step/Ace-Step1.5',
+      };
+    case 'ace-music-v1-flash':
+      return {
+        backend: 'audiocpp',
+        modelPath: 'ace-music-v1-flash',
+        hfRepo: 'ACE-Music/ACE-Music-V1-Flash',
+      };
+    case 'yue2':
+      return { backend: 'audiocpp', modelPath: 'yue2', hfRepo: 'm-a-p/YuE2-3B' };
+    case 'audio-flamingo':
+      return {
+        backend: 'audiocpp',
+        modelPath: 'audio-flamingo',
+        hfRepo: 'nvidia/audio-flamingo-3-hf',
       };
     case 'chatterbox':
       return {

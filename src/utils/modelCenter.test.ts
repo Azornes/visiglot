@@ -496,3 +496,51 @@ test('modelCenter — installed filter and group hfCacheCount include raw HF tra
   assert.equal(ttsGroup.installedCount, 1);
   assert.equal(ttsGroup.hfCacheCount, 1);
 });
+
+test('modelCenter — hfBase filter and HF metadata for training bases', () => {
+  const catalog = buildCatalogFallbackItems();
+  const byRef = new Map<string, RuntimeModelCatalogItem>();
+  for (const item of catalog) {
+    byRef.set(`${item.backend}::${item.value}`, item);
+  }
+
+  const qwen06Meta = byRef.get('audiocpp::qwen3-tts-0.6b-base');
+  assert.ok(qwen06Meta);
+  assert.equal(qwen06Meta.modelCapabilities?.hfEstimatedSizeBytes, 2_516_100_892);
+  assert.ok(
+    qwen06Meta.modelCapabilities?.hfCompanionRepos?.some(
+      (c) => c.repoId === 'Qwen/Qwen3-TTS-Tokenizer-12Hz'
+    )
+  );
+
+  const omnivoiceMeta = byRef.get('audiocpp::omnivoice');
+  assert.ok(omnivoiceMeta);
+  assert.equal(omnivoiceMeta.modelCapabilities?.hfEstimatedSizeBytes, 3_267_454_826);
+
+  const inventory: RuntimeModelInventoryItem[] = catalog.map((meta) => ({
+    backend: meta.backend,
+    displayName: meta.label,
+    package: meta.package,
+    capabilities: meta.capabilities,
+    runtimeAvailable: true,
+    cuda: true,
+    estimatedSizeBytes: meta.estimatedSizeBytes ?? null,
+    estimatedVramGb: meta.estimatedVramGb ?? null,
+    cudaRecommended: true,
+    configuredReference: meta.value,
+    resolvedReference: null,
+    downloaded: false,
+    sizeBytes: null,
+    loaded: false,
+    loadedCount: 0,
+    canDownload: true,
+    canDelete: false,
+    status: 'not-downloaded',
+  }));
+
+  const hfBases = filterInventoryItems(inventory, 'hfBase', '', { catalogByRef: byRef });
+  assert.ok(hfBases.length >= 17);
+  assert.ok(hfBases.some((i) => i.configuredReference === 'qwen3-tts-0.6b-base'));
+  assert.ok(hfBases.some((i) => i.configuredReference === 'omnivoice'));
+  assert.ok(!hfBases.some((i) => i.configuredReference === 'kokoro-82m-multilingual'));
+});

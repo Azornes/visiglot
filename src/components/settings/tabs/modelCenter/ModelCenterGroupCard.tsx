@@ -48,6 +48,7 @@ export interface ModelCenterGroupCardProps {
   onLoadOrUnloadModel: (item: RuntimeModelInventoryItem) => void;
   onRequestDelete: (item: RuntimeModelInventoryItem) => void;
   onRequestDeleteHf: (item: RuntimeModelInventoryItem) => void;
+  showHfDetailsInline?: boolean;
 }
 
 const SortHeaderButton: React.FC<{
@@ -113,6 +114,7 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
   onLoadOrUnloadModel,
   onRequestDelete,
   onRequestDeleteHf,
+  showHfDetailsInline = false,
 }) => {
   const [sortState, setSortState] = useState<{ key: ModelSortKey; dir: ModelSortDir }>({
     key: 'default',
@@ -388,6 +390,7 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
                   showQualityCol={showQuality}
                   showSpeedCol={showSpeed}
                   showQuantCol={showQuant}
+                  showHfDetailsInline={showHfDetailsInline}
                 />
               );
             })}

@@ -8,7 +8,7 @@ import type {
   PythonModelDownloadProgress,
 } from '../types';
 
-export type ModelCapabilityFilter = 'all' | 'tts' | 'clone' | 'lora' | 'asr' | 'align' | 'diarize' | 'installed';
+export type ModelCapabilityFilter = 'all' | 'tts' | 'clone' | 'lora' | 'hfBase' | 'asr' | 'align' | 'diarize' | 'installed';
 
 export type ModelLicenseTier = 'commercial-safe' | 'conditional' | 'non-commercial' | 'unknown';
 
@@ -445,6 +445,14 @@ export function filterInventoryItems(
       caps?.loraRuntime !== 'session' &&
       caps?.loraRuntime !== 'per_request' &&
       caps?.loraTraining !== 'supported'
+    ) {
+      return false;
+    }
+    if (
+      filter === 'hfBase' &&
+      caps?.loraTraining !== 'supported' &&
+      caps?.loraTraining !== 'external_only' &&
+      typeof caps?.hfEstimatedSizeBytes !== 'number'
     ) {
       return false;
     }

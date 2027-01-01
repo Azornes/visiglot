@@ -1400,6 +1400,11 @@ export type ModelLoraTraining = 'supported' | 'experimental' | 'external_only' |
 export type ModelStyleControl = 'parentheses' | 'tags' | 'instruction' | 'caption' | 'none';
 export type ModelCommercialSafe = boolean | 'conditional';
 
+export interface ModelHfCompanionRepo {
+  repoId: string;
+  estimatedSizeBytes?: number | null;
+}
+
 export interface ModelCapabilities {
   voiceCloning?: boolean;
   voiceDesign?: boolean;
@@ -1414,6 +1419,8 @@ export interface ModelCapabilities {
   sampleRateHz?: number | null;
   trainingSampleRateHz?: number | null;
   trainingVramGb?: number | null;
+  hfEstimatedSizeBytes?: number | null;
+  hfCompanionRepos?: ModelHfCompanionRepo[];
   license?: string;
   commercialSafe?: ModelCommercialSafe;
   notes?: string;

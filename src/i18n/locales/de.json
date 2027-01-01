@@ -263,7 +263,7 @@
     "hotkeyConflictPolish": "Kombination kollidiert mit polnischem Zeichen '{{char}}' (AltGr+{{key}})",
     "tags": {
       "local": "Lokal",
-      "webFree": "Web Free",
+      "webFree": "Web (Gratis)",
       "apiKey": "API-Schlüssel",
       "plugin": "Plugin"
     },
@@ -771,7 +771,7 @@
     "selectFileFromDisk": "Datei von Festplatte wählen",
     "statusLabel": "Status:",
     "statusReadyHint": "Öffne eine .srt-, .ass-, .ssa- oder Videodatei, um zu beginnen",
-    "tableShortcutsHint": "Doppelklick = Bearbeiten | Rechtsklick = Verschieben-Menü (Shift Hoch/Runter)",
+    "tableShortcutsHint": "Doppelklick = Bearbeiten | Rechtsklick = Zeitversatz-Menü (Umschalt + Auf/Ab)",
     "translateRemaining": "Verbleibende übersetzen",
     "stopBtn": "Stopp",
     "saveProgressBtn": "Fortschritt speichern",
@@ -1887,11 +1887,11 @@
     "backupTitle": "Profil sichern & wiederherstellen",
     "aboutDescription": "Desktop-Programm für Bildschirm-OCR, Live-Übersetzung, Sprachdiktat und Untertitelbearbeitung auf Basis von Tauri 2 und Rust.",
     "aboutIssuesDesc": "Fehler melden oder neue Funktionen vorschlagen",
-    "aboutIssuesLabel": "Fehlerberichte (Issues)",
+    "aboutIssuesLabel": "Fehlerberichte",
     "aboutRepoDesc": "Quellcode der Hauptanwendung, Releases und Dokumentation",
     "aboutRepoLabel": "Visiglot (GitHub)",
     "aboutSearchDesc": "Anwendungsversion, Lizenz, Autor, shared-ui-Version und Projektlinks",
-    "aboutSharedUiDesc": "Gemeinsame React-19- und Tailwind-v4-UI-Komponenten, Designs und i18n-Bausteine",
+    "aboutSharedUiDesc": "Gemeinsame React-19- und Tailwind-v4-UI-Komponenten, Designs und Übersetzungen",
     "aboutSharedUiLabel": "shared-ui (GitHub)",
     "aboutSubtitle": "Studio für OCR, Live-Übersetzung und Untertitel",
     "diagnosticsSearchDesc": "Ereignisprotokolle, App-Version, Hardware-Infos und Diagnoseberichte",
@@ -2924,7 +2924,7 @@
     "scatterColdSeparated": "Kaltstart-Spitzen isoliert",
     "scatterClickHint": "Punkt anklicken zum Vergleichen (Ring = aktiv)",
     "catOffline": "Offline",
-    "catWebFree": "Web Free",
+    "catWebFree": "Web (Gratis)",
     "catApiKey": "API-Key",
     "coverageShort": "Abdeckung",
     "matrixOcrTableTitle": "OCR-Engine-Übersicht",
@@ -3017,7 +3017,7 @@
     "runnerThreadsShort": "Threads",
     "runnerMeasureRamCpuBtn": "RAM/CPU messen",
     "runnerRealWorldBtn": "Real-World PNG testen ({{count}})",
-    "runnerEmptyFrameBtn": "Leere Frames FP testen ({{count}})",
+    "runnerEmptyFrameBtn": "Leere Bilder FP testen ({{count}})",
     "runnerCleanPngBtn": "Sauberes PNG",
     "runnerRealisticHudBtn": "Realistisches HUD",
     "runnerRepeatLabel": "Läufe:",
@@ -3031,7 +3031,7 @@
     "runnerMissingTrSamples": "Übersetzer-Proben:",
     "runnerMissingStability": "Stabilitätstest:",
     "runnerMissingPendingEngines": "Ausstehende Engines:",
-    "runnerEnginesShort": "Eng.",
+    "runnerEnginesShort": "Engines",
     "runnerTestedTranslatorsCard": "GETESTETE ÜBERSETZER",
     "runnerTestedOcrCard": "GETESTETE OCR-ENGINES",
     "runnerCorpusCard": "ÜBERSETZUNGSKORPUS",
@@ -3081,7 +3081,7 @@
     "useCases": {
       "inplace_game_hud": {
         "title": "Spiele & In-Place Live-HUD-Overlay",
-        "desc": "Entfernt Originaltext im Spiel (Onion-Peel Inpainting) und setzt die Übersetzung passgenau ein, ohne Schaltflächen zu überlaufen.",
+        "desc": "Entfernt Originaltext im Spiel (Onion-Peel Inpainting) und setzt die Übersetzung passgenau ein, ohne Schaltflächen zu überlappen.",
         "metrics": {
           "0": "Wenig Ghosting",
           "1": "Rahmen-IoU",
@@ -3272,7 +3272,7 @@
       "heatmapLayoutDetectorNote": "Ohne {{count}} Layout-Detektor (nur Rahmen)",
       "heatmapUnitHint": "Gesamt: Pkt. · Spalten: % Trefferquote"
     },
-    "cloneBadge": "Klon {{engine}} ({{pct}}%)",
+    "cloneBadge": "{{engine}}-Klon ({{pct}}%)",
     "cloneTooltip": "{{pct}}% identische Ausgaben im Vergleich zu {{engine}} (möglicher Alias oder gemeinsames Backend).",
     "compareRadarAria": "{{name}} im Radardiagramm vergleichen",
     "contrastiveShort": "Kontr.",
@@ -4130,6 +4130,14 @@
     "ocrName": {
       "rapid_ocr": "RapidOCR (Natives ONNX)",
       "pp_doclayout": "PP-DocLayout-S (Layout & Blasen)"
+    },
+    "coldShort": "Kaltstart",
+    "translatorSpec": {
+      "GoogleFree": "Universeller mehrsprachiger Übersetzer (100 % Erfolg, 24/24 Proben)",
+      "DeepL": "Offizielle DeepL-API (erfordert API-Schlüssel in den Einstellungen)",
+      "CustomLLM": "LLM-Modelle mit Glossar oder lokales Ollama (Konfiguration erforderlich)",
+      "opus_mt": "Lokaler neuronaler ONNX-Übersetzer unter Windows",
+      "Grok": "x.ai-Grok-Modell (erfordert API-Schlüssel)"
     }
   },
   "common": {
@@ -5208,7 +5216,8 @@
       "installed": "Installiert",
       "diarize": "Diarisierung & Turn",
       "clone": "Klonen",
-      "lora": "LoRA"
+      "lora": "LoRA",
+      "hfBase": "Trainingsbasen (HF)"
     },
     "capBadge": {
       "clone": "Klon",
@@ -5240,6 +5249,8 @@
     "statusHfCacheHint": "Hugging-Face-/PyTorch-Gewichte ({{size}}) für LoRA-Training ({{repo}}). Für Inferenz in audio.cpp ist eine GGUF-Datei erforderlich.",
     "hfCacheLabel": "HF-Cache",
     "hfSafetensorsRowLabel": "HF-Safetensors (Training)",
+    "hfEstimatedSizeHint": "Geschätzte Größe der rohen Hugging-Face-Trainingsgewichte (getrennt von der GGUF-Inferenzdatei)",
+    "hfCompanionsLabel": "Zusätzliche Tokenizer / Codecs",
     "downloadHfAction": "HF laden (safetensors)",
     "downloadHfHint": "Lade Hugging-Face-PyTorch/Safetensors-Gewichte für das LoRA-Training herunter.",
     "deleteHfAction": "HF löschen",
@@ -5439,7 +5450,7 @@
     "selectTake": "Generierte Aufnahme wechseln",
     "previewTake": "Aufnahme anhören",
     "rangeRegenHint": "Bestimmte Segmentbereiche (ab 1) neu erzeugen (z. B. 3-5, 9, 12-15)",
-    "regenRange": "Bereich neu",
+    "regenRange": "Bereich neu gen.",
     "invalidRangeSpec": "Keine gültigen Segmente im Bereich gefunden (Beispiel: 3-5, 9, 12-15).",
     "pronunciationTitle": "Aussprachewörterbuch (Projektlexikon)",
     "pronunciationTermPlaceholder": "Begriff oder Regex (z. B. C++)",
@@ -5711,7 +5722,7 @@
     "laterBtn": "Später",
     "notesLink": "Versionshinweise",
     "dismissAria": "Update-Benachrichtigung schließen",
-    "sectionTitle": "Automatische Updates (Velopack)",
+    "sectionTitle": "Automatische Updates",
     "engineLabel": "Update-Engine",
     "engineVelopack": "Velopack Delta-Updater (Windows)",
     "engineVelopackPortable": "Velopack Delta-Updater (Portable)",

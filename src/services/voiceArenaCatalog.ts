@@ -97,7 +97,9 @@ export interface VoiceArenaBlindVote {
 const TRAINING_TO_CATALOG_ID: Record<string, string> = {
   voxcpm2: 'openbmb/VoxCPM2',
   voxcpm1: 'voxcpm1',
+  'qwen3-tts-0.6b-base': 'qwen3-tts-0.6b-base',
   'qwen3-tts-1.7b-base': 'qwen3-tts-1.7b-base',
+  omnivoice: 'omnivoice',
   cosyvoice3: 'cosyvoice3',
   chatterbox: 'chatterbox',
   vibevoice: 'vibevoice',

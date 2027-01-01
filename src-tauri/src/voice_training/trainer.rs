@@ -200,6 +200,30 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             ),
         },
         TrainingEngineDescriptor {
+            id: "qwen3-tts-0.6b-base".to_string(),
+            label: "Qwen3-TTS 0.6B Base (LoRA/SFT, 24 kHz)".to_string(),
+            category: "tts".to_string(),
+            license: "Apache-2.0".to_string(),
+            sample_rate: 24_000,
+            script_filename: "sft_12hz.py".to_string(),
+            runtime_lora_supported: true,
+            runtime_lora_prefix: Some("qwen3_tts".to_string()),
+            merge_lora_family: Some("qwen3_tts".to_string()),
+            commercial_safe: true,
+            status: "experimental".to_string(),
+            min_vram_gb: 8,
+            repo_url: "https://github.com/QwenLM/Qwen3-TTS".to_string(),
+            pinned_commit: Some(QWEN3_TTS_PINNED_COMMIT.to_string()),
+            supports_polish_native: false,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(0.30),
+            recommended_learning_rate: Some(2e-6),
+            notes: Some(
+                "Compact 0.6B Apache-2.0 Qwen3-TTS variant (~2.52 GB HF base + Qwen3-TTS-Tokenizer-12Hz). Requires strictly 24 kHz clips (+1 s trailing silence), lr=2e-6, and max_new_tokens=200 cap on inference to prevent EOS loops. Verified RTX 4090 PL full LoRA: SPK 58.9% -> 75.6% (+16.7 pp). No native Polish base support."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
             id: "qwen3-tts-1.7b-base".to_string(),
             label: "Qwen3-TTS 1.7B Base (LoRA/SFT, 24 kHz)".to_string(),
             category: "tts".to_string(),
@@ -244,6 +268,30 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             recommended_learning_rate: Some(5e-5),
             notes: Some(
                 "Verified Apache-2.0 (base Fun-CosyVoice3 & instavar/cosyvoice3-lora-finetuning wrapper). Native audio.cpp cosyvoice3.lora runtime supported. Training uses torchrun + DeepSpeed Stage 2 + parquet data.list (Linux/WSL2/cloud recommended). No native Polish base support."
+                    .to_string(),
+            ),
+        },
+        TrainingEngineDescriptor {
+            id: "omnivoice".to_string(),
+            label: "OmniVoice 0.6B (PEFT LoRA, PL, 24 kHz, NC)".to_string(),
+            category: "tts".to_string(),
+            license: "CC-BY-NC (weights); Apache-2.0 (code)".to_string(),
+            sample_rate: 24_000,
+            script_filename: "launch_ov_train.py".to_string(),
+            runtime_lora_supported: false,
+            runtime_lora_prefix: None,
+            merge_lora_family: None,
+            commercial_safe: false,
+            status: "experimental".to_string(),
+            min_vram_gb: 8,
+            repo_url: "https://github.com/k2-fsa/OmniVoice".to_string(),
+            pinned_commit: None,
+            supports_polish_native: true,
+            supports_in_app_install: false,
+            recommended_lora_scale: Some(1.0),
+            recommended_learning_rate: Some(1e-4),
+            notes: Some(
+                "646 languages incl. confirmed 911.68 h Polish! LICENSE TRAP: weights changed Apache-2.0 -> CC-BY-NC on 2026-07-03 (Emilia); Higgs v2 tokenizer has its own Community License. Requires transformers>=5.3.0, peft>=0.20.0, webdataset, and Windows launcher workarounds (disable PreTrainedModel.set_use_kernels, single-process tokenizer, prefetch_factor=None when num_workers=0, gopen drive-letter patch). Verified RTX 4090: PL S1 WER 0.0% / S2 SPK 76.0%."
                     .to_string(),
             ),
         },
@@ -1025,6 +1073,76 @@ class TrainConfig:
                 cli_flag: "--config",
             }
         }
+        "qwen3-tts-0.6b-base" => {
+            let safe_lr = 2e-6_f64;
+            let content = serde_json::json!({
+                "engine": "qwen3-tts-0.6b-base",
+                "pinnedCommit": QWEN3_TTS_PINNED_COMMIT,
+                "runtimeLoraPrefix": "qwen3_tts",
+                "init_model_path": cfg.base_model_path.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("Qwen/Qwen3-TTS-12Hz-0.6B-Base"),
+                "train_jsonl": train_manifest.to_string_lossy(),
+                "output_model_path": cfg.output_dir.trim(),
+                "sample_rate": 24_000,
+                "trailing_silence_sec": 1.0,
+                "max_new_tokens": 200,
+                "batch_size": batch_size,
+                "lr": safe_lr,
+                "num_epochs": epochs,
+                "recommended_lora_scale": 0.30,
+                "polish_native": false,
+                "companion_repos": ["Qwen/Qwen3-TTS-Tokenizer-12Hz"],
+                "upstream_warnings": [
+                    "Cap generate_voice_clone(..., max_new_tokens=200) on Polish lines to prevent EOS loops.",
+                    "Call talker.text_projection() before training 0.6B/1.7B checkpoints.",
+                    "Base Qwen3-TTS has no native Polish language support."
+                ],
+                "commandTemplate": format!(
+                    "python sft_12hz.py --init_model_path Qwen/Qwen3-TTS-12Hz-0.6B-Base --output_model_path {} --train_jsonl <train_with_codes.jsonl> --batch_size {} --lr 2e-6 --num_epochs {} --speaker_name {}",
+                    yaml_quote(cfg.output_dir.trim()),
+                    batch_size,
+                    epochs,
+                    yaml_quote(cfg.run_name.trim())
+                )
+            });
+            EngineLaunchSpec {
+                config_filename: "qwen3_tts_06b_lora.json".to_string(),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "",
+            }
+        }
+        "omnivoice" => {
+            let content = serde_json::json!({
+                "engine": "omnivoice",
+                "init_from_checkpoint": cfg.base_model_path.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("k2-fsa/OmniVoice"),
+                "use_lora": true,
+                "lora_r": rank,
+                "lora_alpha": alpha,
+                "lora_dropout": 0.05,
+                "lora_target_modules": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+                "lora_modules_to_save": ["audio_embeddings", "audio_heads"],
+                "learning_rate": lr,
+                "sample_rate": 24_000,
+                "num_workers": 0,
+                "prefetch_factor": null,
+                "disable_hf_kernels": true,
+                "windows_webdataset_gopen_patch": true,
+                "single_process_tokenizer": true,
+                "train_jsonl": train_manifest.to_string_lossy(),
+                "output_dir": cfg.output_dir.trim(),
+                "polish_native": true,
+                "commercial_safe": false,
+                "license": "CC-BY-NC (weights since 2026-07-03); Apache-2.0 (code)",
+                "commandTemplate": format!(
+                    "python launch_ov_train.py --train_config omnivoice_lora.json --data_config data.json --output_dir {}",
+                    yaml_quote(cfg.output_dir.trim())
+                )
+            });
+            EngineLaunchSpec {
+                config_filename: "omnivoice_lora.json".to_string(),
+                config_content: serde_json::to_string_pretty(&content).unwrap_or_default(),
+                cli_flag: "",
+            }
+        }
         "qwen3-tts-1.7b-base" => {
             let safe_lr = 2e-6_f64;
             let content = serde_json::json!({
@@ -1429,7 +1547,7 @@ torch = { index = "pytorch-cu128" }
 torchaudio = { index = "pytorch-cu128" }
 "#
         }
-        "qwen3-tts-1.7b-base" => {
+        "qwen3-tts-0.6b-base" | "qwen3-tts-1.7b-base" => {
             r#"[project]
 name = "visiglot-trainer-qwen3-tts"
 version = "0.1.0"
@@ -1444,6 +1562,37 @@ dependencies = [
     "safetensors>=0.4.5",
     "soundfile>=0.13.1",
     "accelerate>=1.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+"#
+        }
+        "omnivoice" => {
+            r#"[project]
+name = "visiglot-trainer-omnivoice"
+version = "0.1.0"
+description = "Isolated OmniVoice PEFT LoRA training sidecar for Visiglot (non-commercial weights)"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.10.0",
+    "torchaudio>=2.10.0",
+    "numpy>=1.26.0,<2.3.0",
+    "transformers>=5.3.0",
+    "accelerate>=1.0.0",
+    "peft>=0.20.0",
+    "webdataset>=1.0.0",
+    "soundfile>=0.13.1",
+    "librosa>=0.10.0",
+    "safetensors>=0.4.5",
+    "tensorboardx>=2.6.0",
+    "pydub>=0.25.1",
 ]
 
 [[tool.uv.index]]
@@ -2836,9 +2985,9 @@ mod tests {
         assert!(prune_dir.join("step_0000030").exists());
         assert!(prune_dir.join("latest").exists());
 
-        // Verify all 17 engine pyproject manifests stay isolated with torch>=2.10.0 and numpy<2.3
+        // Verify all 19 engine pyproject manifests stay isolated with torch>=2.10.0 and numpy<2.3
         let all_engines = list_training_engines();
-        assert_eq!(all_engines.len(), 17);
+        assert_eq!(all_engines.len(), 19);
         for eng in &all_engines {
             let py = build_engine_pyproject_toml(&eng.id);
             assert!(py.contains("torch>=2.10.0"), "missing torch>=2.10.0 for {}", eng.id);
@@ -2864,6 +3013,13 @@ mod tests {
         assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "fish-s2-pro".to_string(), ..cfg.clone() }).config_content.contains("convert_fish_audio_hf_lora.py"));
         assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "yue2".to_string(), ..cfg.clone() }).config_content.contains("yue2.ar_lora"));
         assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "ace-music-v1-flash".to_string(), ..cfg.clone() }).config_content.contains("hoppouai-flash-lm-lora.safetensors"));
+        let q06_spec = build_engine_launch_spec(&TrainingConfig { engine_id: "qwen3-tts-0.6b-base".to_string(), ..cfg.clone() });
+        assert_eq!(q06_spec.config_filename, "qwen3_tts_06b_lora.json");
+        assert!(q06_spec.config_content.contains("\"max_new_tokens\": 200"));
+        let ov_spec = build_engine_launch_spec(&TrainingConfig { engine_id: "omnivoice".to_string(), ..cfg.clone() });
+        assert_eq!(ov_spec.config_filename, "omnivoice_lora.json");
+        assert!(ov_spec.config_content.contains("\"disable_hf_kernels\": true"));
+        assert!(ov_spec.config_content.contains("\"windows_webdataset_gopen_patch\": true"));
 
         let bundle = export_cloud_bundle(&CloudBundleRequest {
             config: cfg,

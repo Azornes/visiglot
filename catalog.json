@@ -2983,7 +2983,8 @@
           "trainingVramGb": 24,
           "license": "Fish Audio Research License",
           "commercialSafe": false,
-          "notes": "audio.cpp family: fish_audio (tasks: tts, clon; 4B Slow AR + 400M Fast AR Dual-AR + 10-codebook Fish DAC 44.1 kHz). 83 languages (PL Tier 3). LICENSE: code is Community License, weights are Fish Audio Research License (strictly non-commercial, HF gated). Official FT/LoRA in fish-speech (note free-run issue #1345). Session LoRA LIVE-VERIFIED in audio.cpp v0.9.9 (10/10 native LoRA pass: 252 tensors / 3.63B values merged via fish_audio.lora, PL S1 zero-shot WER 0.0% / SIM 70.9%, wqkv LoRA WER 0.0% / SIM 64.2%). For HF Qwen3 LoRAs use Visiglot scripts/convert_fish_audio_hf_lora.py (fuses Q/K/V -> wqkv, alpha*3, unprefixed layers.N.* keys)."
+          "notes": "audio.cpp family: fish_audio (tasks: tts, clon; 4B Slow AR + 400M Fast AR Dual-AR + 10-codebook Fish DAC 44.1 kHz). 83 languages (PL Tier 3). LICENSE: code is Community License, weights are Fish Audio Research License (strictly non-commercial, HF gated). Official FT/LoRA in fish-speech (note free-run issue #1345). Session LoRA LIVE-VERIFIED in audio.cpp v0.9.9 (10/10 native LoRA pass: 252 tensors / 3.63B values merged via fish_audio.lora, PL S1 zero-shot WER 0.0% / SIM 70.9%, wqkv LoRA WER 0.0% / SIM 64.2%). For HF Qwen3 LoRAs use Visiglot scripts/convert_fish_audio_hf_lora.py (fuses Q/K/V -> wqkv, alpha*3, unprefixed layers.N.* keys).",
+          "hfEstimatedSizeBytes": 10994848816
         },
         "languages": [
           "ja",
@@ -3264,7 +3265,8 @@
           "trainingVramGb": null,
           "license": "Fish Audio Community License v1.0",
           "commercialSafe": "conditional",
-          "notes": "audio.cpp family: fish_drama3 (tasks: tts, clon; 35B-A3B MoE 256 experts / 8 active + 10-codebook tower + Fish DAC 44.1 kHz, up to 16 speakers, 83 languages, PL WER 1.03% in UltraEval-Audio). Only model in audio.cpp v0.9.9 with dynamic per_request LoRA (lora_id SHA-256 on tower, no merge_lora.py). Upstream fish-speech v3 has NO FT code; Visiglot layer-major Option A verified live on RTX 4090 (~3.9 GB VRAM + 65.6 GB RAM, 533 clips / 1.21 h in 31m 06s, S1 WER 0.0%). Jmica/Drama-3-GGUF Q4_K_S ~22.91 GiB (4-24 layers CPU offload for 16-24 GB VRAM). CONDITIONAL LICENSE (v1.0, 2026-10-13): free commercial use only under $500k/yr revenue, no hosted TTS/API, attribution 'Built with Fish Audio' required."
+          "notes": "audio.cpp family: fish_drama3 (tasks: tts, clon; 35B-A3B MoE 256 experts / 8 active + 10-codebook tower + Fish DAC 44.1 kHz, up to 16 speakers, 83 languages, PL WER 1.03% in UltraEval-Audio). Only model in audio.cpp v0.9.9 with dynamic per_request LoRA (lora_id SHA-256 on tower, no merge_lora.py). Upstream fish-speech v3 has NO FT code; Visiglot layer-major Option A verified live on RTX 4090 (~3.9 GB VRAM + 65.6 GB RAM, 533 clips / 1.21 h in 31m 06s, S1 WER 0.0%). Jmica/Drama-3-GGUF Q4_K_S ~22.91 GiB (4-24 layers CPU offload for 16-24 GB VRAM). CONDITIONAL LICENSE (v1.0, 2026-10-13): free commercial use only under $500k/yr revenue, no hosted TTS/API, attribution 'Built with Fish Audio' required.",
+          "hfEstimatedSizeBytes": 41502580884
         }
       },
       {
@@ -3350,7 +3352,14 @@
           "trainingVramGb": 16,
           "license": "Apache-2.0",
           "commercialSafe": true,
-          "notes": "audio.cpp family: qwen3_tts (tasks: tts, clon; 0.6B, ~0.9B with 12 Hz codec, 24 kHz, Apache-2.0). 10 languages (no native Polish). Official SFT + PEFT LoRA LIVE-VERIFIED on RTX 4090 (lr=2e-6, cap max_new_tokens=200 to prevent EOS loop on PL S2): zero-shot S1 WER 11.1% / SPK 58.9%, pilot (212 st) S1 SPK 64.6%, full (533 st) S1 WER 33.3% / SPK 75.6% (+16.7 pp) & S2 SPK 76.9% (+13.5 pp). Full session LoRA and merge_lora.py in audio.cpp."
+          "notes": "audio.cpp family: qwen3_tts (tasks: tts, clon; 0.6B, ~0.9B with 12 Hz codec, 24 kHz, Apache-2.0). 10 languages (no native Polish). Official SFT + PEFT LoRA LIVE-VERIFIED on RTX 4090 (lr=2e-6, cap max_new_tokens=200 to prevent EOS loop on PL S2): zero-shot S1 WER 11.1% / SPK 58.9%, pilot (212 st) S1 SPK 64.6%, full (533 st) S1 WER 33.3% / SPK 75.6% (+16.7 pp) & S2 SPK 76.9% (+13.5 pp). Full session LoRA and merge_lora.py in audio.cpp.",
+          "hfEstimatedSizeBytes": 2516100892,
+          "hfCompanionRepos": [
+            {
+              "repoId": "Qwen/Qwen3-TTS-Tokenizer-12Hz",
+              "estimatedSizeBytes": 682300739
+            }
+          ]
         }
       },
       {
@@ -3394,7 +3403,14 @@
           "trainingVramGb": 24,
           "license": "Apache-2.0",
           "commercialSafe": true,
-          "notes": "audio.cpp family: qwen3_tts (tasks: tts, clon). 10 languages (no native Polish). Session LoRA compatible with instavar/qwen3-tts-lora-finetuning (validated on 24 GB VRAM)."
+          "notes": "audio.cpp family: qwen3_tts (tasks: tts, clon). 10 languages (no native Polish). Session LoRA compatible with instavar/qwen3-tts-lora-finetuning (validated on 24 GB VRAM).",
+          "hfEstimatedSizeBytes": 4544229700,
+          "hfCompanionRepos": [
+            {
+              "repoId": "Qwen/Qwen3-TTS-Tokenizer-12Hz",
+              "estimatedSizeBytes": 682300739
+            }
+          ]
         }
       },
       {
@@ -3496,7 +3512,8 @@
           "trainingVramGb": 24,
           "license": "MIT",
           "commercialSafe": true,
-          "notes": "audio.cpp family: chatterbox (tasks: tts, clon, vc). Defaults to V2; pass chatterbox.multilingual_t3=v3 for V3. No runtime LoRA or paralinguistic tags in audio.cpp v0.9.9. Upstream archived August 2026."
+          "notes": "audio.cpp family: chatterbox (tasks: tts, clon, vc). Defaults to V2; pass chatterbox.multilingual_t3=v3 for V3. No runtime LoRA or paralinguistic tags in audio.cpp v0.9.9. Upstream archived August 2026.",
+          "hfEstimatedSizeBytes": 3192011511
         }
       },
       {
@@ -3553,7 +3570,8 @@
           "trainingVramGb": null,
           "license": "CC-BY-NC (weights, since 2026-07-03); Apache-2.0 (code); Boson Higgs Audio 2 Community License (tokenizer)",
           "commercialSafe": false,
-          "notes": "audio.cpp family: omnivoice (tasks: tts, clon, vdes). 646 languages (581k h), incl. confirmed Polish 911.68 h and 21/24 EU languages (mt/sk/sl unconfirmed in truncated docs table). LICENSE TRAP: 2026-07-03 weights changed Apache-2.0 -> CC-BY-NC (Emilia); Higgs v2 tokenizer has its own Community License. Official PEFT LoRA + omnivoice-merge-lora LIVE-VERIFIED on RTX 4090 (transformers 5.x, disable use_kernels, patch WebDataset gopen for D: paths, prefetch_factor=None when num_workers=0): zero-shot PL S1 WER 0.0% / SPK 74.6%, pilot (40 st, 72s) S1 WER 0.0% / SPK 73.2%, full (160 st, 179s) S1 WER 0.0% / SPK 71.1% & S2 SPK 76.0% (+4.6 pp). No runtime LoRA in audio.cpp v0.9.9 (requires merge & reconversion)."
+          "notes": "audio.cpp family: omnivoice (tasks: tts, clon, vdes). 646 languages (581k h), incl. confirmed Polish 911.68 h and 21/24 EU languages (mt/sk/sl unconfirmed in truncated docs table). LICENSE TRAP: 2026-07-03 weights changed Apache-2.0 -> CC-BY-NC (Emilia); Higgs v2 tokenizer has its own Community License. Official PEFT LoRA + omnivoice-merge-lora LIVE-VERIFIED on RTX 4090 (transformers 5.x, disable use_kernels, patch WebDataset gopen for D: paths, prefetch_factor=None when num_workers=0): zero-shot PL S1 WER 0.0% / SPK 74.6%, pilot (40 st, 72s) S1 WER 0.0% / SPK 73.2%, full (160 st, 179s) S1 WER 0.0% / SPK 71.1% & S2 SPK 76.0% (+4.6 pp). No runtime LoRA in audio.cpp v0.9.9 (requires merge & reconversion).",
+          "hfEstimatedSizeBytes": 3267454826
         }
       },
       {
@@ -3865,7 +3883,8 @@
           "trainingVramGb": null,
           "license": "Apache-2.0",
           "commercialSafe": true,
-          "notes": "audio.cpp family: zonos3 (MECT-B2 speaker_mode=embedding). 43 languages incl. Polish. Emotion steering, accent LoRA, voice design, and LACI are not yet exposed in audio.cpp v0.9.9."
+          "notes": "audio.cpp family: zonos3 (MECT-B2 speaker_mode=embedding). 43 languages incl. Polish. Emotion steering, accent LoRA, voice design, and LACI are not yet exposed in audio.cpp v0.9.9.",
+          "hfEstimatedSizeBytes": 10302977941
         }
       },
       {
@@ -4213,7 +4232,8 @@
           "license": "Apache-2.0",
           "commercialSafe": true,
           "notes": "audio.cpp family: voxcpm1 (640M MiniCPM-4, 12.5 Hz, 16 kHz AudioVAE). Strictly bilingual EN/ZH (no Polish; 30 languages incl. PL added in VoxCPM2). Official SFT + native LoRA (lora_weights.safetensors + lora_config.json); ComfyUI-FL-VoxCPM recommends >=12 GB VRAM. Full session LoRA & merge_lora.py support in audio.cpp (live-verified SIM 73.9%).",
-          "polishNative": false
+          "polishNative": false,
+          "hfEstimatedSizeBytes": 1610127806
         }
       },
       {
@@ -4257,7 +4277,8 @@
           "license": "Apache-2.0",
           "commercialSafe": true,
           "notes": "audio.cpp family: cosyvoice3 (0.5B Qwen2.5 LLM + Flow-Matching). 9 languages + 18 ZH dialects (no native PL base, though LoRA adapts well to PL — live-verified on RTX 4090 with cosyvoice3-q8_0.gguf: SIM 78.4%, CER 8.8%, 1066 steps). Stable PEFT LoRA (instavar/cosyvoice3-lora-finetuning, r=16 alpha=64) uses 6.96 GB VRAM (vs 13.08 GB SFT). Full session LoRA & merge_lora.py in audio.cpp.",
-          "polishNative": false
+          "polishNative": false,
+          "hfEstimatedSizeBytes": 2432900537
         }
       },
       {
@@ -4291,7 +4312,14 @@
           "license": "MIT",
           "commercialSafe": true,
           "notes": "audio.cpp family: vibevoice (1.5B Qwen2.5-1.5B + diffusion head, 24 kHz, up to 90 min / 4 speakers). Microsoft archived GitHub repo in Sep 2025, HF weights remain MIT (do not confuse with research-only VibeVoice-Realtime 0.5B). No native PL base. audio.cpp requires \"Speaker 1: \" prefix (auto-added in Visiglot client.rs) and LM-only LoRA (train_diffusion_head=false, train_connectors=false); live-verified EN WER 13.3% / SIM 65.3%. Full session LoRA & merge_lora.py (rankwise_f32).",
-          "polishNative": false
+          "polishNative": false,
+          "hfEstimatedSizeBytes": 5408491036,
+          "hfCompanionRepos": [
+            {
+              "repoId": "Qwen/Qwen2.5-1.5B",
+              "estimatedSizeBytes": 11487545
+            }
+          ]
         }
       },
       {
@@ -4323,7 +4351,14 @@
           "license": "CC-BY-NC-4.0 (weights); MIT (code)",
           "commercialSafe": false,
           "notes": "audio.cpp family: f5_tts (~330M DiT ConvNeXt V2 + Vocos 24 kHz, EN/ZH base). LICENSE TRAP: code is MIT, official Emilia-trained weights are CC-BY-NC-4.0; no clean commercial PL weights exist (Gregniuki is CC-BY-NC-4.0; Sticzu/marek-f5tts-polish declares MIT but derives from NC F5-TTS base). audio.cpp live-verified with direct model_1250000.safetensors + session_options[\"f5_tts.vocos_path\"] (auto-injected in Visiglot process.rs; prebuilt GGUFs require local reconversion for LoRA). External PEFT LoRA ~24 GB VRAM.",
-          "polishNative": false
+          "polishNative": false,
+          "hfEstimatedSizeBytes": 1348463361,
+          "hfCompanionRepos": [
+            {
+              "repoId": "charactr/vocos-mel-24khz",
+              "estimatedSizeBytes": 54369759
+            }
+          ]
         }
       },
       {
@@ -4376,7 +4411,14 @@
           "license": "CC-BY-NC-SA-4.0",
           "commercialSafe": false,
           "notes": "audio.cpp family: outetts (1B Llama 3.2 + ibm-research/DAC.speech.v1.0, 24 kHz, 2 codebooks, 150 tok/s, ~42 s window, 23 languages incl. PL). Strictly non-commercial (CC-BY-NC-SA-4.0 + Meta Llama terms). audio.cpp REJECTS OuteAI/OuteTTS-1.0-0.6B (Qwen3) — LlamaForCausalLM 1B is required (live-verified exit=0, 4.60 s, 24 kHz, PL WER 0.0% / CER 0.0%). OuteAI llama.cpp GGUFs lack codec and are incompatible with audio.cpp. Commercial Apache-2.0 0.6B entry stored under candidateModels.",
-          "polishNative": true
+          "polishNative": true,
+          "hfEstimatedSizeBytes": 2516587952,
+          "hfCompanionRepos": [
+            {
+              "repoId": "ibm-research/DAC.speech.v1.0",
+              "estimatedSizeBytes": 591687431
+            }
+          ]
         }
       },
       {
@@ -4410,7 +4452,14 @@
           "license": "MIT",
           "commercialSafe": true,
           "notes": "audio.cpp family: irodori_tts_v5 (1.19B RF-DiT on DACVAE 32-dim latents, 24 kHz, up to 60 s/pass). Strictly Japanese (ja). Official full FT, PEFT LoRA, Speaker Inversion (.speaker.safetensors), and MeanFlow distillation (MF export drops Voice caption). Session LoRA live-verified in audio.cpp (SIM 66.0%); no merge_lora.py support yet. Python path applies SilentCipher watermark.",
-          "polishNative": false
+          "polishNative": false,
+          "hfEstimatedSizeBytes": 4768445414,
+          "hfCompanionRepos": [
+            {
+              "repoId": "Aratako/Semantic-DACVAE-Japanese-32dim",
+              "estimatedSizeBytes": 429625596
+            }
+          ]
         }
       },
       {
@@ -4439,7 +4488,8 @@
           "trainingVramGb": 20,
           "license": "MIT",
           "commercialSafe": true,
-          "notes": "audio.cpp family: ace_step (LM planner 0.6B/1.7B/4B + 2B/4B XL Flow-Matching DiT, 48 kHz stereo, base/sft/turbo). Licensed/royalty-free/synthetic training data per model card. Inference <4 GB (turbo INT8/offload) to 16-20 GB (XL). Built-in 1-click LoRA (192 DiT linear layers; <5 GiB short clip, >=20 GB full songs). audio.cpp supports session LoRA/LoKr and merge_lora.py (--component dit_turbo_weights)."
+          "notes": "audio.cpp family: ace_step (LM planner 0.6B/1.7B/4B + 2B/4B XL Flow-Matching DiT, 48 kHz stereo, base/sft/turbo). Licensed/royalty-free/synthetic training data per model card. Inference <4 GB (turbo INT8/offload) to 16-20 GB (XL). Built-in 1-click LoRA (192 DiT linear layers; <5 GiB short clip, >=20 GB full songs). audio.cpp supports session LoRA/LoKr and merge_lora.py (--component dit_turbo_weights).",
+          "hfEstimatedSizeBytes": 6336680772
         }
       },
       {
@@ -4484,7 +4534,8 @@
           "trainingVramGb": null,
           "license": "ACE Music v1 Flash Community License Agreement",
           "commercialSafe": "conditional",
-          "notes": "audio.cpp family: ace_music (48 kHz stereo, up to 10 min, Qwen3.5-2B looped transformer + Flash DiT, editable ABC score, ~30 singing languages; PL unconfirmed). CONDITIONAL LICENSE: free commercial use <$500k/yr revenue, no hosted music-gen service, visible ACE Music attribution required. LM & DiT LoRA supported; audio.cpp supports session LM LoRA without merge_lora.py."
+          "notes": "audio.cpp family: ace_music (48 kHz stereo, up to 10 min, Qwen3.5-2B looped transformer + Flash DiT, editable ABC score, ~30 singing languages; PL unconfirmed). CONDITIONAL LICENSE: free commercial use <$500k/yr revenue, no hosted music-gen service, visible ACE Music attribution required. LM & DiT LoRA supported; audio.cpp supports session LM LoRA without merge_lora.py.",
+          "hfEstimatedSizeBytes": 3931435716
         }
       },
       {
@@ -4521,7 +4572,8 @@
           "trainingVramGb": null,
           "license": "CC-BY-NC-4.0 (weights); Apache-2.0 (code)",
           "commercialSafe": false,
-          "notes": "audio.cpp family: yue2 (3B AR+NAR + m-a-p/YuE2-Vae, 48 kHz stereo). Weights CC-BY-NC-4.0 (code Apache-2.0). TRAINING TRAP: official audio-to-token encoder is unreleased; ostris/ai-toolkit LoRA requires community tokenizer (Mothersuperior/yue2-mothersuperior-realaudio-tokenizer-v4). GGUF requires yue2-3b-q8_0.gguf (~4.26 GB) + yue2-vae-f16.gguf (~265 MB) + sidecars/. Separate AR/NAR session LoRAs + merge_lora.py (rounded_bf16_delta)."
+          "notes": "audio.cpp family: yue2 (3B AR+NAR + m-a-p/YuE2-Vae, 48 kHz stereo). Weights CC-BY-NC-4.0 (code Apache-2.0). TRAINING TRAP: official audio-to-token encoder is unreleased; ostris/ai-toolkit LoRA requires community tokenizer (Mothersuperior/yue2-mothersuperior-realaudio-tokenizer-v4). GGUF requires yue2-3b-q8_0.gguf (~4.26 GB) + yue2-vae-f16.gguf (~265 MB) + sidecars/. Separate AR/NAR session LoRAs + merge_lora.py (rounded_bf16_delta).",
+          "hfEstimatedSizeBytes": 7264150048
         }
       },
       {
@@ -4551,7 +4603,8 @@
           "license": "NVIDIA OneWay Noncommercial",
           "commercialSafe": false,
           "notes": "Audio understanding / ASR / Audio QA (up to 10 min input, outputs TEXT — does not synthesize audio). Strictly non-commercial NVIDIA OneWay Noncommercial (MIT LoRAs do not lift base license restrictions). GGUF Q4_K ~6.3 GB VRAM (BF16 15.4 GiB). Session LoRA (PEFT encoder/projector/decoder) + merge_lora.py supported in audio.cpp.",
-          "task": "audio_qa"
+          "task": "audio_qa",
+          "hfEstimatedSizeBytes": 17960740573
         }
       },
       {
