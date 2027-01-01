@@ -2336,7 +2336,21 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
         {/* Main 2-column workspace: setup left, scannable models right */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
           {/* LEFT COLUMN — Step 1: Voice source & test line */}
-          <section className="lg:col-span-5 rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3.5 space-y-3">
+          <section
+            className={`lg:col-span-5 rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3.5 space-y-3 transition-opacity ${
+              groupedModels.localReady.length === 0 ? 'opacity-60' : ''
+            }`}
+          >
+            {groupedModels.localReady.length === 0 && (
+              <div className="rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--control-bg)]/50 px-2.5 py-1.5 text-[10.5px] text-[var(--fg)] flex items-center gap-1.5">
+                <Download size={12} className="text-[var(--accent)] shrink-0" />
+                <span>
+                  {t('benchmarks.voiceArena.downloadHintShort', {
+                    defaultValue: 'Download at least 1 model on the right to enable live comparisons.',
+                  })}
+                </span>
+              </div>
+            )}
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11.5px] font-semibold text-[var(--fg-heading)]">
@@ -3070,7 +3084,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
             </div>
 
             {/* Grouped model cards */}
-            <div className="p-3.5 space-y-3 max-h-[21rem] overflow-y-auto">
+            <div className="p-3.5 pb-4 space-y-3 max-h-[21rem] overflow-y-auto">
               {/* Group 1: Local & ready */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-[var(--c-new)]">

@@ -136,9 +136,9 @@ export function computeScatterLayout(
   );
   const maxScore = 100;
 
-  const sqrtMax = Math.sqrt(Math.max(1, maxLat));
+  const expMax = Math.pow(Math.max(1, maxLat), 0.36);
   const getX = (lat: number): number =>
-    padL + (Math.sqrt(Math.max(0, Math.min(maxLat, lat))) / sqrtMax) * plotW;
+    padL + (Math.pow(Math.max(0, Math.min(maxLat, lat)), 0.36) / expMax) * plotW;
 
   const getY = (sc: number): number =>
     padT +

@@ -468,7 +468,7 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
                     </td>
                   )}
                   <td className="py-2 ps-4 pe-3 text-[11px] text-[var(--fg-dim)] max-w-0 w-full">
-                    <span className="block truncate" title={row.notes}>
+                    <span className="line-clamp-2 leading-snug" title={row.notes}>
                       {row.notes}
                     </span>
                   </td>

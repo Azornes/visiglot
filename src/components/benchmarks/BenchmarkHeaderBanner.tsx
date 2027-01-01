@@ -84,11 +84,13 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
               {activeSubTab !== 'voices' && (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-[var(--fg-dim)] tabular-nums">
                   <span data-testid="header-tested-badge" className="font-medium text-[var(--fg)]">
-                    {t('benchmarks.headerTestedBadge', {
-                      ocr: testedOcrCount,
-                      tr: testedTranslatorCount,
-                      defaultValue: `${testedOcrCount} OCR • ${testedTranslatorCount} Translators`,
-                    })}
+                    <bdi dir="ltr">
+                      {t('benchmarks.headerTestedBadge', {
+                        ocr: testedOcrCount,
+                        tr: testedTranslatorCount,
+                        defaultValue: `${testedOcrCount} OCR • ${testedTranslatorCount} Translators`,
+                      })}
+                    </bdi>
                   </span>
                   {availabilitySummary.totalNeedsKey > 0 && (
                     <>

@@ -96,7 +96,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
 }) => {
   const { t } = useTranslation();
   const [splitCompare, setSplitCompare] = useState<boolean>(true);
-  const [splitPercent, setSplitPercent] = useState<number>(48);
+  const [splitPercent, setSplitPercent] = useState<number>(26);
   const [showTechDetails, setShowTechDetails] = useState<boolean>(false);
   const [wcagSummary, setWcagSummary] = useState<WcagFrameReadabilitySummary | null>(null);
   const resolvedCustomScenes = customScenes ?? getUserCustomScenes();
@@ -635,8 +635,13 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                     data-testid="pixel-reference-mode-badge"
                     title={
                       pixelInpaintQuality.referenceMode === 'true_clean_bg'
-                        ? 'HUD ON/OFF Ground Truth'
-                        : 'Perimeter Reference'
+                        ? t('benchmarks.pixelRefCleanBgTooltip', {
+                            defaultValue:
+                              'Patch-to-clean-background reference (HUD ON/OFF GT) — differs from raw pre-mask OCR bleed shown in the top KPI.',
+                          })
+                        : t('benchmarks.pixelRefPerimeterTooltip', {
+                            defaultValue: 'Estimated from surrounding border pixels.',
+                          })
                     }
                     className={`px-1.5 py-0.5 rounded border text-[9.5px] font-semibold font-sans ${
                       pixelInpaintQuality.referenceMode === 'true_clean_bg'
@@ -645,7 +650,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                     }`}
                   >
                     {pixelInpaintQuality.referenceMode === 'true_clean_bg'
-                      ? 'Clean-BG Ref'
+                      ? 'Ref: Clean-BG'
                       : 'Perimeter Ref'}
                   </span>
                 </>

@@ -653,7 +653,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 </div>
                 <div className="flex flex-col min-w-0">
                   <span className="text-[10.5px] text-[var(--fg-dim)] tabular-nums">
-                    OCR · {heroOcrItem.taskScore}/100
+                    <bdi dir="ltr">OCR · {heroOcrItem.taskScore}/100</bdi>
                   </span>
                   <span className="text-[13px] font-bold text-[var(--fg-heading)] truncate">
                     {heroOcrItem.engine.name}
@@ -669,7 +669,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 </div>
                 <div className="flex flex-col min-w-0">
                   <span className="text-[10.5px] text-[var(--fg-dim)] tabular-nums">
-                    {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })} · {heroTranslatorItem.taskScore}/100
+                    {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })} ·{' '}
+                    <bdi dir="ltr">{heroTranslatorItem.taskScore}/100</bdi>
                   </span>
                   <span className="text-[13px] font-bold text-[var(--fg-heading)] truncate">
                     {heroTranslatorItem.engine.name}
@@ -790,7 +791,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     }
                     className="text-[10.5px] text-[var(--fg-dim)] tabular-nums"
                   >
-                    Pipeline E2E: ~{e2eCombo.estimatedWarmLatencyMs} ms
+                    <bdi dir="ltr">Pipeline E2E: ~{e2eCombo.estimatedWarmLatencyMs} ms</bdi>
                     {e2eCombo.source === 'measured_e2e'
                       ? ` (${t('benchmarks.measuredE2eLabel', { defaultValue: 'Measured E2E' })})`
                       : ` (${t('benchmarks.estimatedShort', { defaultValue: 'Est.' })})`}
@@ -838,7 +839,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   })}
                 </span>
                 <span className={`font-mono font-semibold tabular-nums ${tierBadgeCls}`}>
-                  {hudBudget.totalWarmMs} / {budgetCap} ms
+                  <bdi dir="ltr">{hudBudget.totalWarmMs} / {budgetCap} ms</bdi>
                 </span>
               </div>
               <div
@@ -867,12 +868,16 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[var(--fg-dim)] tabular-nums">
                 <span className="inline-flex items-center gap-1.5">
                   <span className={`w-1.5 h-1.5 rounded-full ${ocrBarCls}`} aria-hidden="true" />
-                  OCR: <strong className="font-mono text-[var(--fg)]">{hudBudget.ocrWarmMs} ms ({hudBudget.ocrSharePct}%)</strong>
+                  <bdi dir="ltr">
+                    OCR: <strong className="font-mono text-[var(--fg)]">{hudBudget.ocrWarmMs} ms ({hudBudget.ocrSharePct}%)</strong>
+                  </bdi>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className={`w-1.5 h-1.5 rounded-full ${trBarCls}`} aria-hidden="true" />
-                  {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}:{' '}
-                  <strong className="font-mono text-[var(--fg)]">{hudBudget.translatorWarmMs} ms ({hudBudget.translatorSharePct}%)</strong>
+                  <span>{t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}:</span>
+                  <strong className="font-mono text-[var(--fg)]">
+                    <bdi dir="ltr">{hudBudget.translatorWarmMs} ms ({hudBudget.translatorSharePct}%)</bdi>
+                  </strong>
                 </span>
                 {hudBudget.coldStartMs !== null && (
                   <span
@@ -880,7 +885,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       defaultValue: 'One-time model load time on first run after app start',
                     })}
                   >
-                    Cold: {(hudBudget.coldStartMs / 1000).toFixed(1)}s
+                    <bdi dir="ltr">Cold: {(hudBudget.coldStartMs / 1000).toFixed(1)}s</bdi>
                   </span>
                 )}
               </div>
@@ -1242,7 +1247,21 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                               : 'neutral',
                     },
                   ]}
-                  bestFor={engine.bestFor}
+                  bestFor={(() => {
+                    const keyId = engine.id.toLowerCase().replace(/:/g, '_');
+                    const mappedKey = keyId === 'baidu' ? 'baidu_ocr' : keyId;
+                    const benKey = `benchmarks.engineBenefits.${mappedKey}.b0`;
+                    const translated = t(benKey, { defaultValue: '' });
+                    if (translated && translated !== benKey) {
+                      return [translated, ...engine.bestFor.slice(1)];
+                    }
+                    const dynKey = `bundledMeta.${keyId}.b0`;
+                    const dynTranslated = t(dynKey, { defaultValue: '' });
+                    if (dynTranslated && dynTranslated !== dynKey) {
+                      return [dynTranslated, ...engine.bestFor.slice(1)];
+                    }
+                    return engine.bestFor;
+                  })()}
                   weaknesses={engine.weaknesses}
                   footerExtraActions={
                     consistency.missingCount > 0 || consistency.warningKind === 'device_mismatch' ? (
@@ -1636,7 +1655,20 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       verdictTone: engine.scores.hudLengthFit >= 90 ? 'good' : 'neutral',
                     },
                   ]}
-                  bestFor={engine.bestFor}
+                  bestFor={(() => {
+                    const keyId = engine.id.toLowerCase().replace(/:/g, '_');
+                    const benKey = `benchmarks.engineBenefits.${keyId}.b0`;
+                    const translated = t(benKey, { defaultValue: '' });
+                    if (translated && translated !== benKey) {
+                      return [translated, ...engine.bestFor.slice(1)];
+                    }
+                    const dynKey = `bundledMeta.${keyId}.b0`;
+                    const dynTranslated = t(dynKey, { defaultValue: '' });
+                    if (dynTranslated && dynTranslated !== dynKey) {
+                      return [dynTranslated, ...engine.bestFor.slice(1)];
+                    }
+                    return engine.bestFor;
+                  })()}
                   weaknesses={engine.weaknesses}
                   isDetailsOpen={isDetailsOpen}
                   onToggleDetails={() => toggleDetails(detailsKey)}

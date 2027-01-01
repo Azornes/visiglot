@@ -178,7 +178,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
               rankIndex
             )}`}
           >
-            #{rankIndex + 1}
+            <bdi dir="ltr">#{rankIndex + 1}</bdi>
           </span>
           <div className="w-7 h-7 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0 mt-0.5">
             <EngineIcon id={engineId} size={16} />
@@ -197,7 +197,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
                     : 'bg-amber-500/12 text-amber-300 border-amber-500/30'
                 }`}
               >
-                {costBadge.label}
+                <bdi dir="ltr">{costBadge.label}</bdi>
               </span>
               {isCurrent && (
                 <span className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
@@ -327,7 +327,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
                 data-testid={metric.valueTestId}
                 className="font-mono font-bold text-[var(--fg-heading)] tabular-nums leading-tight"
               >
-                {metric.value}
+                <bdi dir="ltr">{metric.value}</bdi>
               </span>
               {metric.verdict && (
                 <span className={`font-sans text-[10.5px] leading-tight truncate ${verdictColor}`}>

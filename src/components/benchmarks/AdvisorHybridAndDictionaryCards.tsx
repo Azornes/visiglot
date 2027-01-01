@@ -77,7 +77,7 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
                     })}
                   </span>
                 </div>
-                <p className="text-[11px] text-[var(--fg-dim)] truncate">
+                <p className="text-[11px] text-[var(--fg-dim)] line-clamp-2 leading-snug" title={hybridCombo.rationale}>
                   {hybridCombo.rationale}
                 </p>
               </div>

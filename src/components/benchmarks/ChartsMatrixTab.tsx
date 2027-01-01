@@ -421,6 +421,9 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {matrixMode === 'ocr' && (
             <div className="flex items-center gap-1 pe-2 border-e border-[var(--border)]">
+              <span className="text-[10px] font-semibold text-[var(--fg-dim)] me-0.5">
+                {t('benchmarks.filterHardwareLabel', { defaultValue: 'Hardware:' })}
+              </span>
               {(
                 [
                   { id: 'all', label: t('benchmarks.filterAll', { defaultValue: 'All' }) },
@@ -447,6 +450,11 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
           )}
 
           <div className="flex flex-wrap items-center gap-1">
+            {matrixMode === 'ocr' && (
+              <span className="text-[10px] font-semibold text-[var(--fg-dim)] me-0.5">
+                {t('benchmarks.filterStatusLabel', { defaultValue: 'Status:' })}
+              </span>
+            )}
             {filterChips.map((st) => (
               <button
                 key={st.id}
@@ -864,7 +872,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                           </div>
                           <span className="text-[10px] text-[var(--fg-dim)]">
                             {e.badge}
-                            {e.tested && e.syntheticScore !== undefined && (
+                            {tableViewMode === 'expert' && e.tested && e.syntheticScore !== undefined && (
                               <span className="ms-1.5 font-mono text-[9.5px] text-[var(--fg-dim)]">
                                 • Syntetyk {e.syntheticScore} pkt
                                 {e.realWorldScore !== null && e.realWorldScore !== undefined
