@@ -219,6 +219,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
             >
               <input
                 type="text"
+                dir="ltr"
                 data-testid="audiobook-range-input"
                 value={rangeSpec}
                 onChange={(e) => setRangeSpec(e.target.value)}

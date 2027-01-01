@@ -646,7 +646,7 @@ export const ChatView = memo(({
                 {isLoading ? (
                   <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                 ) : (
-                  <Send size={14} />
+                  <Send size={14} className="rtl:-scale-x-100" />
                 )}
                 <span>{t('chat.send')}</span>
               </button>

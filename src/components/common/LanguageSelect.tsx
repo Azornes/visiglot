@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import {
   SOURCE_LANGUAGES,
   TARGET_LANGUAGES,
+  getLanguageDisplayName,
   normalizeLanguageCode,
   type AppLanguage,
 } from '../../utils/languages';
@@ -34,7 +35,7 @@ export const LanguageSelect: React.FC<LanguageSelectProps> = ({
   selectClassName = '',
   disabled = false,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const normValue = normalizeLanguageCode(value);
 
   const baseList: AppLanguage[] = includeAuto ? SOURCE_LANGUAGES : TARGET_LANGUAGES;
@@ -45,19 +46,25 @@ export const LanguageSelect: React.FC<LanguageSelectProps> = ({
   }, [baseList, filterCodes, includeAuto]);
 
   const options = useMemo<SearchableSelectOption[]>(() => {
-    return filteredList.map((lang) => ({
-      value: lang.code,
-      label: lang.code === 'auto' ? t('common.autoDetectLabel', { defaultValue: 'Auto Detect' }) : lang.name,
-      description:
+    return filteredList.map((lang) => {
+      const localizedName =
         lang.code === 'auto'
-          ? t('common.autoDetectDesc', { defaultValue: 'Automatically detect source language' })
-          : lang.englishName !== lang.name
-          ? lang.englishName
-          : undefined,
-      icon: getLocaleFlagIcon(lang.code, 16, 'circle'),
-      keywords: [lang.code, lang.name, lang.englishName, 'auto', 'detect'],
-    }));
-  }, [filteredList, t]);
+          ? t('common.autoDetectLabel', { defaultValue: 'Auto Detect' })
+          : getLanguageDisplayName(lang.code, i18n.language);
+      return {
+        value: lang.code,
+        label: localizedName,
+        description:
+          lang.code === 'auto'
+            ? t('common.autoDetectDesc', { defaultValue: 'Automatically detect source language' })
+            : lang.englishName !== localizedName
+            ? lang.englishName
+            : undefined,
+        icon: getLocaleFlagIcon(lang.code, 16, 'circle'),
+        keywords: [lang.code, lang.name, lang.englishName, localizedName, 'auto', 'detect'],
+      };
+    });
+  }, [filteredList, t, i18n.language]);
 
   return (
     <SearchableSelect

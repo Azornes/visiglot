@@ -313,7 +313,7 @@
     "activeListLabel": "Active:",
     "addPreset": "Add",
     "directionLabel": "Direction:",
-    "emptyOcrHint": "Click RUN, press {{hotkey}}, or type text here.",
+    "emptyOcrHint": "Click Run recognition, press {{hotkey}}, or type text here.",
     "emptyOcrTitle": "Recognized text area is empty",
     "emptyTranslationTitle": "Translation will appear here",
     "filterAll": "All",
@@ -4264,7 +4264,8 @@
     "noKey": "NO KEY",
     "ultraFast": "FAST",
     "httpServer": "HTTP SERVER",
-    "fullPrivacy": "100% PRIVACY"
+    "fullPrivacy": "100% PRIVACY",
+    "webScraper": "WEB SCRAPER"
   },
   "audioRecorder": {
     "microphoneFallback": "Microphone {{index}}",

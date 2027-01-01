@@ -43,9 +43,9 @@ import { useModelDownloader } from '../../hooks/useModelDownloader';
 import { useOcrVoiceCapture } from './useOcrVoiceCapture';
 import { useOcrCapturePipeline } from './useOcrCapturePipeline';
 import { useHideUnreadyPool } from './useHideUnreadyPool';
-import { soundEffects } from '../../shared-ui';
+import { formatShortcutForDisplay, soundEffects } from '../../shared-ui';
 import { SearchableSelect } from '../common/SearchableSelect';
-import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
+import { getLanguageDisplayName, loadLanguagePresets, normalizeLanguageCode, type LanguagePreset } from '../../utils/languages';
 import { applyGlossaryPostProcess, type QuickGlossaryDraft } from '../../utils/glossary';
 import {
   resolveSelectedMultiOcrEngines,
@@ -1597,7 +1597,9 @@ export const OcrView = memo(({
                     </span>
                     <span className="text-[11.5px] max-w-xs leading-relaxed text-[var(--fg-dim)]">
                       {t('ocr.emptyOcrHint', {
-                        hotkey: settings.ui?.global_hotkey || 'Ctrl+Alt+Q',
+                        hotkey: formatShortcutForDisplay(
+                          settings.ui?.global_hotkey || 'Control+Alt+Q'
+                        ).join('+'),
                       })}
                     </span>
                   </div>
@@ -1918,10 +1920,10 @@ export const OcrView = memo(({
                       {t('ocr.directionLabel')}{' '}
                       <strong dir="ltr" className="text-[var(--accent)] inline-flex items-center gap-1.5 align-middle">
                         <LocaleFlagIcon code={settings.translation.source_language} size={14} variant="circle" />
-                        <span>{getLanguageDisplayName(settings.translation.source_language)}</span>
+                        <span>{getLanguageDisplayName(settings.translation.source_language, i18n.language)}</span>
                         <ArrowRight size={11} className="shrink-0" />
                         <LocaleFlagIcon code={settings.translation.target_language} size={14} variant="circle" />
-                        <span>{getLanguageDisplayName(settings.translation.target_language)}</span>
+                        <span>{getLanguageDisplayName(settings.translation.target_language, i18n.language)}</span>
                       </strong>
                     </span>
                   </div>
@@ -2005,22 +2007,22 @@ export const OcrView = memo(({
             <span
               dir="ltr"
               className="text-[10.5px] text-[var(--fg-dim)] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-              title={`${getLanguageDisplayName(settings.translation.source_language)} → ${getLanguageDisplayName(settings.translation.target_language)}`}
+              title={`${getLanguageDisplayName(settings.translation.source_language, i18n.language)} → ${getLanguageDisplayName(settings.translation.target_language, i18n.language)}`}
             >
               <LocaleFlagIcon code={settings.translation.source_language} size={12} variant="circle" />
               <span className="hidden 2xl:inline">
-                {getLanguageDisplayName(settings.translation.source_language)}
+                {getLanguageDisplayName(settings.translation.source_language, i18n.language)}
               </span>
               <span className="2xl:hidden font-mono uppercase text-[10px]">
-                {settings.translation.source_language}
+                {normalizeLanguageCode(settings.translation.source_language)}
               </span>
               <ArrowRight size={10} className="shrink-0" />
               <LocaleFlagIcon code={settings.translation.target_language} size={12} variant="circle" />
               <span className="hidden 2xl:inline">
-                {getLanguageDisplayName(settings.translation.target_language)}
+                {getLanguageDisplayName(settings.translation.target_language, i18n.language)}
               </span>
               <span className="2xl:hidden font-mono uppercase text-[10px]">
-                {settings.translation.target_language}
+                {normalizeLanguageCode(settings.translation.target_language)}
               </span>
             </span>
           </div>

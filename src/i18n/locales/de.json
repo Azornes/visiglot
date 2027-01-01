@@ -330,7 +330,7 @@
     "hudModeInPlace": "In-Place",
     "hudModeNoCoordsBadge": "Blase (keine Koord.)",
     "inputModeClipboard": "Zwischenablage",
-    "inputModeClipboardDesc": "Aus Windows-Zwischenablage",
+    "inputModeClipboardDesc": "Aus Zwischenablage",
     "inputModeClipboardTooltip": "Windows-Zwischenablage\nLiest Text oder Bilder aus der Zwischenablage und übersetzt beim Kopieren.",
     "inputModeGameHook": "Spiel / Text Hooker",
     "inputModeGameHookAttached": "Verbunden",
@@ -468,7 +468,7 @@
     "clipboardCapturedToast": "Zwischenablage: {{count}} Zeichen erfasst",
     "supportsInPlace": "Unterstützt In-Place",
     "gameProfilesLabel": "Profil:",
-    "gameProfileSelectPlaceholder": "Spiel-/Szenenprofil wählen...",
+    "gameProfileSelectPlaceholder": "Spielprofil wählen...",
     "gameProfileHasRoiTooltip": "Enthält gespeicherte ROI-Bereichskoordinaten",
     "gameProfileHasGlossaryTooltip": "Enthält Glossar-Schnappschuss",
     "gameProfileNamePlaceholder": "Profilname (z. B. Elden Ring)...",
@@ -4138,7 +4138,7 @@
     "active": "Aktiv",
     "and": "und",
     "autoDetectDesc": "Quellsprache automatisch erkennen",
-    "autoDetectLabel": "Automatisch erkennen",
+    "autoDetectLabel": "Automatisch",
     "copiedBang": "Kopiert!",
     "copyResultTooltip": "Dieses Ergebnis kopieren",
     "done": "Fertig",
@@ -4264,7 +4264,8 @@
     "noKey": "KEIN SCHLÜSSEL",
     "ultraFast": "SCHNELL",
     "httpServer": "HTTP-SERVER",
-    "fullPrivacy": "100% DATENSCHUTZ"
+    "fullPrivacy": "100% DATENSCHUTZ",
+    "webScraper": "WEB-SCRAPER"
   },
   "audioRecorder": {
     "microphoneFallback": "Mikrofon {{index}}",

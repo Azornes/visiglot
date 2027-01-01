@@ -41,6 +41,7 @@ const ENGINE_BADGE_KEY_MAP: Record<string, string> = {
   'SUPER SZYBKI': 'engineBadges.ultraFast',
   'SERWER HTTP': 'engineBadges.httpServer',
   '100% PRYWATNO\u015aCI': 'engineBadges.fullPrivacy',
+  'WEB SCRAPER': 'engineBadges.webScraper',
 };
 
 const ENGINE_LABEL_KEY_MAP: Record<string, string> = {

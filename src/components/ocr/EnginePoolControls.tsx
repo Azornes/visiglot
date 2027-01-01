@@ -55,8 +55,8 @@ export const EngineModeHeaderControls: React.FC<EngineModeHeaderControlsProps> =
       {hideUnready ? <EyeOff size={11} /> : <Eye size={11} />}
       <span>{hideUnready ? readyFilterLabel : allFilterLabel}</span>
       {hideUnready && hiddenCount > 0 && (
-        <span className="px-1 py-0 rounded-full bg-emerald-500/25 text-emerald-300 text-[9px] font-bold">
-          -{hiddenCount}
+        <span className="px-1.5 py-0 rounded-full bg-emerald-500/20 text-emerald-300 text-[9.5px] font-semibold tabular-nums">
+          <bdi dir="ltr">{hiddenCount}</bdi>
         </span>
       )}
     </button>

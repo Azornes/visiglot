@@ -15,6 +15,7 @@ import {
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
 import { CopyButton, soundEffects } from '../../shared-ui';
+import { normalizeLanguageCode } from '../../utils/languages';
 import {
   canonicalizeOcrId,
   getOcrDisplayName,
@@ -654,8 +655,8 @@ export function TranslationTestSection({
       runLabel={t('settings.translationTestRunLabel')}
       runDesc={t('settings.translationTestRunDesc', {
         provider: providerName,
-        from: fromLang.toUpperCase(),
-        to: toLang.toUpperCase(),
+        from: normalizeLanguageCode(fromLang).toUpperCase(),
+        to: normalizeLanguageCode(toLang).toUpperCase(),
       })}
       feedback={translationFeedback}
       notice={
@@ -832,8 +833,8 @@ export function SubtitlesTestSection({
       runDesc={t('settings.subtitlesTestRunDesc', {
         profile,
         provider: providerName,
-        from: fromLang.toUpperCase(),
-        to: toLang.toUpperCase(),
+        from: normalizeLanguageCode(fromLang).toUpperCase(),
+        to: normalizeLanguageCode(toLang).toUpperCase(),
       })}
       feedback={subtitlesFeedback}
       runControls={

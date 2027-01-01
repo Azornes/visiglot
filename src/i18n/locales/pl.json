@@ -4264,7 +4264,8 @@
     "noKey": "BRAK KLUCZA",
     "ultraFast": "SZYBKI",
     "httpServer": "SERWER HTTP",
-    "fullPrivacy": "100% PRYWATNOŚCI"
+    "fullPrivacy": "100% PRYWATNOŚCI",
+    "webScraper": "SKRYPT WEB"
   },
   "audioRecorder": {
     "microphoneFallback": "Mikrofon {{index}}",

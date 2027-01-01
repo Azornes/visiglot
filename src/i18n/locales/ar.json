@@ -4264,7 +4264,8 @@
     "noKey": "بدون مفتاح",
     "ultraFast": "سريع",
     "httpServer": "خادم HTTP",
-    "fullPrivacy": "خصوصية 100%"
+    "fullPrivacy": "خصوصية 100%",
+    "webScraper": "مستخرج ويب"
   },
   "audioRecorder": {
     "microphoneFallback": "ميكروفون {{index}}",

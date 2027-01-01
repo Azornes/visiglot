@@ -86,9 +86,28 @@ export function normalizeOptionalLanguageCode(code?: string): string {
   return normalized;
 }
 
-export function getLanguageDisplayName(code?: string): string {
+export function getLanguageDisplayName(code?: string, locale?: string): string {
   const norm = normalizeLanguageCode(code);
-  if (norm === 'auto') return 'Auto Detect';
+  if (norm === 'auto') {
+    if (!locale) return 'Auto Detect';
+    const base = locale.toLowerCase().split(/[-_]/)[0];
+    if (base === 'pl') return 'Wykryj automatycznie';
+    if (base === 'de') return 'Automatisch';
+    if (base === 'ar') return 'اكتشاف تلقائي';
+    return 'Auto Detect';
+  }
+  if (locale && !locale.toLowerCase().startsWith('pl')) {
+    try {
+      const display = new Intl.DisplayNames([locale], { type: 'language' }).of(norm);
+      if (display) {
+        return display.charAt(0).toUpperCase() + display.slice(1);
+      }
+    } catch {
+      // fall through to static metadata
+    }
+    const foundEn = SUPPORTED_APP_LANGUAGES.find((l) => l.code === norm);
+    return foundEn ? foundEn.englishName : code || '';
+  }
   const found = SUPPORTED_APP_LANGUAGES.find((l) => l.code === norm);
   return found ? found.name : code || '';
 }
