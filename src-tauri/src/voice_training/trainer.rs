@@ -291,7 +291,7 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             recommended_lora_scale: Some(1.0),
             recommended_learning_rate: Some(1e-4),
             notes: Some(
-                "MIT license. Native audio.cpp vibevoice.lora + vibevoice.lora_scale runtime and rankwise_f32 merge_lora.py supported. Uses 24 kHz clips with Qwen LLM LoRA + optional diffusion prediction_head and connectors (en/zh base)."
+                "MIT license. Native audio.cpp vibevoice.lora + vibevoice.lora_scale runtime (requires 'Speaker 1: ' prompt prefix — auto-injected by Visiglot — plus Qwen2.5-1.5B tokenizer files when loading raw safetensors). Train LM-only LoRA by default (train_diffusion_head=false, train_connectors=false) to avoid early-EOS collapse."
                     .to_string(),
             ),
         },
@@ -339,7 +339,7 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             recommended_lora_scale: Some(1.0),
             recommended_learning_rate: Some(1e-4),
             notes: Some(
-                "Non-commercial official base weights (CC-BY-NC-4.0). Native audio.cpp f5_tts.lora + merge_lora.py supported (24 kHz mono WAV, -1 dBFS, PEFT DiT Q/K/V LoRA)."
+                "Non-commercial official base weights (CC-BY-NC-4.0). Native audio.cpp f5_tts.lora + merge_lora.py supported (24 kHz mono WAV, -1 dBFS, PEFT DiT Q/K/V LoRA). For raw safetensors in audio.cpp, point directly to model_*.safetensors with f5_tts.vocos_path (auto-configured by Visiglot); use float32 for Python inference to avoid torchdiffeq bf16 errors."
                     .to_string(),
             ),
         },
@@ -363,7 +363,7 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             recommended_lora_scale: Some(1.0),
             recommended_learning_rate: Some(1e-5),
             notes: Some(
-                "Native Polish support! Native audio.cpp outetts.lora + merge_lora.py supported (24 kHz DAC.speech.v1.0 @ 150 tok/s, lr=1e-5, HF TRL/PEFT LLM LoRA). Marked non-commercial by default because 1B Llama weights are CC-BY-NC-SA-4.0 (0.6B Qwen variant is Apache-2.0)."
+                "Native Polish support! IMPORTANT for audio.cpp outetts.lora: audio.cpp requires OuteAI/Llama-OuteTTS-1.0-1B (LlamaForCausalLM, CC-BY-NC-SA-4.0) and rejects OuteTTS-1.0-0.6B (Qwen3ForCausalLM, Apache-2.0). Uses 24 kHz DAC.speech.v1.0 @ 150 tok/s, lr=1e-5, HF TRL/PEFT LLM LoRA."
                     .to_string(),
             ),
         },
@@ -387,7 +387,7 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             recommended_lora_scale: Some(1.0),
             recommended_learning_rate: Some(1e-4),
             notes: Some(
-                "Non-commercial research license. 80+ languages incl. Polish, 44.1 kHz. Native audio.cpp fish_audio.lora + tools/lora/prepare_fish_audio_adapter.py supported. Note: upstream removed training scripts in v3 — use a legacy commit/fork."
+                "Non-commercial research license. 80+ languages incl. Polish, 44.1 kHz. Native audio.cpp fish_audio.lora requires model_audio_cpp.safetensors.index.json + codec.safetensors (or GGUF) and fused wqkv adapter keys converted via tools/lora/prepare_fish_audio_adapter.py (HF Qwen3 q/k/v_proj keys must be mapped first). Upstream removed training scripts in v3."
                     .to_string(),
             ),
         },
@@ -1077,12 +1077,16 @@ class TrainConfig:
                 "train_clips": clip_count,
                 "lora_r": rank,
                 "lora_alpha": alpha,
-                "train_diffusion_head": true,
-                "train_connectors": true,
+                "train_diffusion_head": false,
+                "train_connectors": false,
                 "learning_rate": lr,
                 "epochs": epochs,
+                "notes": [
+                    "LM-only LoRA is default to avoid early-EOS collapse observed when jointly training diffusion_head + connectors.",
+                    "audio.cpp VibeVoice requires prompts prefixed with 'Speaker 1: ' (auto-injected by Visiglot) and Qwen2.5-1.5B tokenizer files alongside raw safetensors."
+                ],
                 "commandTemplate": format!(
-                    "python -m src.finetune_vibevoice_lora --model_name_or_path {} --lora_r {} --lora_alpha {} --lora_dropout 0.05 --train_diffusion_head True --train_connectors --output_dir {} --bf16 True",
+                    "python -m src.finetune_vibevoice_lora --model_name_or_path {} --lora_r {} --lora_alpha {} --lora_dropout 0.05 --train_diffusion_head False --train_connectors False --output_dir {} --bf16 True",
                     yaml_quote(cfg.base_model_path.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("microsoft/VibeVoice-1.5B")),
                     rank,
                     alpha,
@@ -1144,6 +1148,10 @@ lora:
                 "lora": { "r": rank, "alpha": alpha, "target_modules": ["to_q", "to_k", "to_v"] },
                 "learning_rate": lr,
                 "epochs": epochs,
+                "notes": [
+                    "For raw safetensors in audio.cpp, point directly to model_*.safetensors and set f5_tts.vocos_path (auto-configured by Visiglot).",
+                    "Use float32 for Python inference to avoid torchdiffeq.odeint bf16 timestep assertion errors."
+                ],
                 "commandTemplate": format!(
                     "python train_f5_lora.py --config f5_tts_lora.json --output_dir {}",
                     yaml_quote(cfg.output_dir.trim())
@@ -1173,6 +1181,7 @@ lora:
                 "epochs": epochs,
                 "lora": { "r": rank, "alpha": alpha, "dropout": 0.05 },
                 "notes": [
+                    "audio.cpp outetts requires OuteAI/Llama-OuteTTS-1.0-1B (LlamaForCausalLM); OuteTTS-1.0-0.6B (Qwen3ForCausalLM) is rejected.",
                     "OuteTTS 1.0 requires a 64-token recent repetition-penalty window at inference.",
                     "0.6B Qwen variant is Apache-2.0; 1B Llama variant is CC-BY-NC-SA-4.0."
                 ]
@@ -1199,7 +1208,7 @@ lora:
                 "postProcess": if is_drama {
                     "Export drama3-tower-qkv-o-v1 folder (adapter.json + F32 MLX [in,r]/[r,out] adapter.safetensors, 52 tensors, <=128 MB; lora_id = SHA-256 of adapter.json bytes) for fish_drama3.lora or lora_root (streaming)."
                 } else {
-                    "Run tools/lora/prepare_fish_audio_adapter.py --input <ckpt> --output <adapter.safetensors> --alpha <alpha> before loading in audio.cpp."
+                    "Run tools/lora/prepare_fish_audio_adapter.py --input <ckpt> --output <adapter.safetensors> --alpha <alpha> before loading in audio.cpp. HF Qwen3 adapters (q_proj/k_proj/v_proj) must fuse into wqkv and base weights need model_audio_cpp.safetensors.index.json + codec.safetensors (or GGUF)."
                 },
                 "upstreamNote": if is_drama {
                     "fishaudio/fish-speech removed training scripts in v3; Option A CPU-offloaded FP8 bsgemm-moe backbone + GPU 13L Drama3Tower LoRA fits in ~3.9 GB VRAM with ~30 GB compressed FP8 experts in host RAM (~66 GB peak RSS)."
@@ -2831,6 +2840,13 @@ mod tests {
         assert_eq!(vox1_spec.config_filename, "voxcpm1_lora.yaml");
         assert!(vox1_spec.config_content.contains("out_sample_rate: 16000"));
         assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "outetts-1.0".to_string(), ..cfg.clone() }).config_content.contains("DAC.speech.v1.0"));
+        assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "outetts-1.0".to_string(), ..cfg.clone() }).config_content.contains("LlamaForCausalLM"));
+        let vv_spec = build_engine_launch_spec(&TrainingConfig { engine_id: "vibevoice".to_string(), ..cfg.clone() });
+        assert!(vv_spec.config_content.contains("\"train_diffusion_head\": false"));
+        assert!(vv_spec.config_content.contains("\"train_connectors\": false"));
+        assert!(vv_spec.config_content.contains("--train_diffusion_head False --train_connectors False"));
+        assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "f5-tts".to_string(), ..cfg.clone() }).config_content.contains("f5_tts.vocos_path"));
+        assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "fish-s2-pro".to_string(), ..cfg.clone() }).config_content.contains("wqkv"));
         assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "yue2".to_string(), ..cfg.clone() }).config_content.contains("yue2.ar_lora"));
         assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "ace-music-v1-flash".to_string(), ..cfg.clone() }).config_content.contains("hoppouai-flash-lm-lora.safetensors"));
 
