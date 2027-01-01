@@ -495,10 +495,10 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
                   <th className="py-2 px-2">{t('benchmarks.labs.colEngine', { defaultValue: 'Engine' })}</th>
                   <th className="py-2 px-2">{t('benchmarks.labs.colOutput', { defaultValue: 'Output' })}</th>
                   <th className="py-2 px-2">{t('benchmarks.labs.colScore', { defaultValue: 'Score' })}</th>
-                  <th className="py-2 px-2">chrF++</th>
-                  <th className="py-2 px-2">{t('benchmarks.labs.colTerms', { defaultValue: 'Terms' })}</th>
-                  <th className="py-2 px-2">ASS</th>
-                  <th className="py-2 px-2">{t('benchmarks.metricHudFit', { defaultValue: 'HUD Fit' })}</th>
+                  <th className="py-2 px-2 text-end">chrF++</th>
+                  <th className="py-2 px-2 text-end">{t('benchmarks.labs.colTerms', { defaultValue: 'Terms' })}</th>
+                  <th className="py-2 px-2 text-end">ASS</th>
+                  <th className="py-2 px-2 text-end">{t('benchmarks.metricHudFit', { defaultValue: 'HUD Fit' })}</th>
                   <th className="py-2 px-2">{t('benchmarks.labs.colLlmJudge', { defaultValue: 'LLM Judge' })}</th>
                 </tr>
               </thead>
@@ -564,10 +564,10 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
                           {ev.compositeScore} {t('benchmarks.ptsUnit', { defaultValue: 'pts' })}
                         </span>
                       </td>
-                      <td className="py-2 px-2 font-mono text-[11px] tabular-nums">{ev.chrfScore}%</td>
-                      <td className="py-2 px-2 font-mono text-[11px] tabular-nums">{ev.termHitRatePct}%</td>
-                      <td className="py-2 px-2 font-mono text-[11px] tabular-nums">{ev.tagPreservationPct}%</td>
-                      <td className="py-2 px-2 font-mono text-[11px] tabular-nums">
+                      <td className="py-2 px-2 font-mono text-[11px] tabular-nums text-end">{ev.chrfScore}%</td>
+                      <td className="py-2 px-2 font-mono text-[11px] tabular-nums text-end">{ev.termHitRatePct}%</td>
+                      <td className="py-2 px-2 font-mono text-[11px] tabular-nums text-end">{ev.tagPreservationPct}%</td>
+                      <td className="py-2 px-2 font-mono text-[11px] tabular-nums text-end whitespace-nowrap">
                         {ev.lengthRatio}x ({ev.hudFitScore}%)
                       </td>
                       <td className="py-2 px-2">
