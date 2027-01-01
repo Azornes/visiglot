@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from '../../../i18n';
 import { api } from '../../../api/tauri';
 import { logger } from '../../../services/logger';
-import { SettingSection, soundEffects } from '../../../shared-ui';
+import { soundEffects } from '../../../shared-ui';
 import {
   buildCatalogFallbackItems,
   buildDefaultInventoryRequests,
@@ -18,7 +18,7 @@ import {
   type ModelCapabilityFilter,
   type ModelInventoryGroup,
 } from '../../../utils/modelCenter';
-import { ModelFoldersControl } from '../ModelFoldersControl';
+import { ModelCenterStorageBar } from './modelCenter/ModelCenterStorageBar';
 import type {
   AudioCppDownloadProgress,
   AudioCppStatusResponse,
@@ -37,8 +37,6 @@ import {
 } from './modelCenter/modelCenterHelpers';
 import { ModelCenterHeader } from './modelCenter/ModelCenterHeader';
 import { ModelCenterRuntimeSection } from './modelCenter/ModelCenterRuntimeSection';
-import { ModelCenterCacheSection } from './modelCenter/ModelCenterCacheSection';
-import { ModelCenterStorageBar } from './modelCenter/ModelCenterStorageBar';
 import { ModelCenterInventorySection } from './modelCenter/ModelCenterInventorySection';
 import { ModelCenterModals, type ModelCenterDeleteTarget } from './modelCenter/ModelCenterModals';
 
@@ -89,7 +87,6 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<ModelCenterDeleteTarget | null>(null);
   const [confirmPruneCache, setConfirmPruneCache] = useState(false);
   const [setupLogsCollapsed, setSetupLogsCollapsed] = useState(false);
-  const [cacheEntriesCollapsed, setCacheEntriesCollapsed] = useState(true);
   const [showRequirementsReport, setShowRequirementsReport] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [expandedVariants, setExpandedVariants] = useState<Record<string, boolean>>({});
@@ -816,46 +813,18 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
       <ModelCenterStorageBar
         t={t}
         overview={storageOverview}
+        cacheSummary={cacheSummary}
+        globalModelsDir={globalModelsDir}
+        extraModelsDirs={extraModelsDirs}
+        huggingfaceCacheDir={huggingfaceCacheDir}
+        onUpdateStoragePaths={onUpdateStoragePaths ? handleStoragePatch : undefined}
+        onScanNow={() => void refreshAll(true)}
+        isScanning={isLoading}
+        onRequestPruneCache={() => setConfirmPruneCache(true)}
+        pruneBusy={actionBusyKey === 'prune-cache'}
         onStorageChanged={() => void refreshAll(true)}
         onFeedback={setFeedback}
       />
-
-      {/* Model Folders & Hugging Face Cache Configuration */}
-      {onUpdateStoragePaths && (
-        <SettingSection
-          title={t('modelCenter.storageLocationsTitle')}
-          description={t('modelCenter.storageLocationsDesc')}
-        >
-          <ModelFoldersControl
-            globalModelsDir={globalModelsDir}
-            extraModelsDirs={extraModelsDirs}
-            huggingfaceCacheDir={huggingfaceCacheDir}
-            detectedHfCacheRoot={cacheSummary?.cacheRoot ?? null}
-            onGlobalModelsDirChange={(dir) => {
-              void handleStoragePatch({ global_models_dir: dir });
-            }}
-            onExtraModelsDirsChange={(dirs) => {
-              void handleStoragePatch({ extra_models_dirs: dirs });
-            }}
-            onHuggingfaceCacheDirChange={(dir) => {
-              void handleStoragePatch({ huggingface_cache_dir: dir });
-            }}
-            onScanNow={() => void refreshAll(true)}
-            isScanning={isLoading}
-          />
-        </SettingSection>
-      )}
-
-      {(cacheSummary || (runtimeStatus?.loadedModelDetails?.length ?? 0) > 0) && (
-        <ModelCenterCacheSection
-          t={t}
-          cacheSummary={cacheSummary}
-          actionBusyKey={actionBusyKey}
-          cacheEntriesCollapsed={cacheEntriesCollapsed}
-          onToggleCacheEntriesCollapsed={() => setCacheEntriesCollapsed((prev) => !prev)}
-          onRequestPruneCache={() => setConfirmPruneCache(true)}
-        />
-      )}
 
       <ModelCenterInventorySection
         t={t}
