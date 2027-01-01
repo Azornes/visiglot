@@ -5660,10 +5660,10 @@
     "plWarnUndertrainedPl": "Zu wenige Epochen für polnisches Vokabular — empfohlen ≥ {{value}} Epochen.",
     "plWarnLowRankPl": "LoRA-Rang zu niedrig für Polnisch — empfohlen r={{value}}.",
     "plWarnWrongScriptTokenizer": "Dieser Motor nutzt einen nicht-polnischen Tokenizer und ist für Polnisch ungeeignet.",
-    "plPitfallQwen3EosLr": "LR bei 2e-6 und Skala nahe 0.30 halten. 2e-5 zerstört das EOS-Stoppen.",
-    "plPitfallChatterboxVocab": "Basisvokabular ist nur EN (704). Erweiterung auf PL (2454) braucht ≥10 Epochen (140+ Schritte).",
+    "plPitfallQwen3EosLr": "LR bei 2e-6 und Skala nahe 0.30 halten (~212 Schritte / 0.24 h). 2e-5 zerstört EOS; 1.066 Schritte (1.21 h) übertrainieren PL.",
+    "plPitfallChatterboxVocab": "Basisvokabular ist nur EN (704). PL-Erweiterung (2454) skaliert stark: 1.21 h / 5 Ep. (335 Schritte) senkt WER 77.8% → 22.2% (SIM 79.5%).",
     "plPitfallCosyvoice3Steps": "Zero-Shot-PL ist unverständlich (100% WER). Bei r=32 erreichen 318 Schritte (0.24 h) 11.1% WER auf S1; 1.066 Schritte (1.21 h) senken schweres S2 von 150% → 87.5% → 43.8% WER (CER 26.5%).",
-    "plPitfallVoxcpm1Steps": "Braucht 100+ Schritte, um PL-WER von 77.8% auf 44.4% zu senken; VoxCPM2 ist für PL deutlich stärker.",
+    "plPitfallVoxcpm1Steps": "Optimum liegt bei ~100 Schritten / 0.24 h (77.8% → 44.4% WER). 400 Schritte übertrainieren (66.7% WER, SIM 61.8%); für PL lieber VoxCPM2.",
     "plPitfallNonLatinJa": "Japanischer Tokenizer (modernbert-ja-310m) — nur für japanische Stimmen verwenden.",
     "plPitfallEnBaseOnly": "Englisch-fokussierte Basis — starkes Stimm-Cloning, schwächere polnische Aussprache."
   }

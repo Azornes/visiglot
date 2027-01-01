@@ -5660,10 +5660,10 @@
     "plWarnUndertrainedPl": "Za mało epok na adaptację polskiego słownika — zalecane ≥ {{value}} epok.",
     "plWarnLowRankPl": "Za niski rank LoRA dla polskiego — zalecane r={{value}}.",
     "plWarnWrongScriptTokenizer": "Ten silnik ma niepolski tokenizer i nie jest zalecany do języka polskiego.",
-    "plPitfallQwen3EosLr": "Trzymaj LR na 2e-6 i skalę ok. 0.30. Wyższe LR (2e-5) psuje zatrzymywanie EOS.",
-    "plPitfallChatterboxVocab": "Baza zna tylko EN (704 tokeny). Rozszerzenie pod PL (2454) wymaga ≥10 epok (140+ kroków).",
+    "plPitfallQwen3EosLr": "Trzymaj LR na 2e-6 i skalę ok. 0.30 (~212 kr. na 0.24 h). LR 2e-5 psuje EOS; 1066 kr. (1.21 h) przetrenowuje PL.",
+    "plPitfallChatterboxVocab": "Baza zna tylko EN (704). Rozszerzenie pod PL (2454) dobrze się skaluje: 1.21 h / 5 ep (335 kr.) zbija WER 77.8% → 22.2% (SIM 79.5%).",
     "plPitfallCosyvoice3Steps": "Zero-shot PL jest niezrozumiały (100% WER). Przy r=32 już 318 kroków (0.24 h) zbija S1 do 11.1% WER, a 1066 kroków (1.21 h) zbija trudny S2 ze 150% → 87.5% → 43.8% WER (CER 26.5%).",
-    "plPitfallVoxcpm1Steps": "Wymaga 100+ kroków, by zejść z 77.8% do 44.4% WER; VoxCPM2 radzi sobie znacznie lepiej z PL.",
+    "plPitfallVoxcpm1Steps": "Optimum to ~100 kr. na 0.24 h (77.8% → 44.4% WER). 400 kr. przetrenowuje (66.7% WER, SIM 61.8%); do PL lepszy jest VoxCPM2.",
     "plPitfallNonLatinJa": "Japoński tokenizer (modernbert-ja-310m) — używaj wyłącznie do języka japońskiego.",
     "plPitfallEnBaseOnly": "Baza skupiona na EN — świetne klonowanie barwy, słabsza polska dykcja."
   }

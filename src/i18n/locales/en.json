@@ -5660,10 +5660,10 @@
     "plWarnUndertrainedPl": "Too few epochs for Polish vocabulary adaptation — recommended ≥ {{value}} epochs.",
     "plWarnLowRankPl": "LoRA rank too low for Polish adaptation — recommended r={{value}}.",
     "plWarnWrongScriptTokenizer": "This engine uses a non-Polish tokenizer and is not recommended for Polish voices.",
-    "plPitfallQwen3EosLr": "Keep LR at 2e-6 and scale near 0.30. Raising LR to 2e-5 breaks EOS stopping.",
-    "plPitfallChatterboxVocab": "Base vocab is EN-only (704 tokens). Extending to PL (2454) needs ≥10 epochs (140+ steps).",
+    "plPitfallQwen3EosLr": "Keep LR at 2e-6 and scale near 0.30 (~212 steps on 0.24 h). 2e-5 breaks EOS; 1,066 steps (1.21 h) overfits PL.",
+    "plPitfallChatterboxVocab": "Base vocab is EN-only (704). Extending to PL (2454) scales well: 1.21 h / 5 ep (335 steps) cuts WER 77.8% → 22.2% (SIM 79.5%).",
     "plPitfallCosyvoice3Steps": "Zero-shot PL is unintelligible (100% WER). At r=32, 318 steps (0.24 h) hit 11.1% WER on S1, and scaling to 1,066 steps (1.21 h) cuts hard S2 WER from 150% → 87.5% → 43.8% (CER 26.5%).",
-    "plPitfallVoxcpm1Steps": "Needs 100+ steps to cut PL WER from 77.8% down to 44.4%; VoxCPM2 is much stronger for PL.",
+    "plPitfallVoxcpm1Steps": "Sweet spot is ~100 steps on 0.24 h (77.8% → 44.4% WER). 400 steps overfits (66.7% WER, SIM 61.8%); prefer VoxCPM2 for PL.",
     "plPitfallNonLatinJa": "Japanese tokenizer (modernbert-ja-310m) — use for Japanese voices only.",
     "plPitfallEnBaseOnly": "English-focused base model — great timbre cloning, weaker Polish pronunciation."
   }
