@@ -265,9 +265,11 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
                   defaultValue: 'Difference vs #1',
                 })}
               >
-                {rankComparison.isTiedScore
-                  ? t('benchmarks.tiedScoreShort', { defaultValue: '= pts' })
-                  : `${rankComparison.scoreDelta > 0 ? '+' : ''}${formatDeltaPoints(rankComparison.scoreDelta)} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`}
+                <bdi dir="ltr">
+                  {rankComparison.isTiedScore
+                    ? t('benchmarks.tiedScoreShort', { defaultValue: '= pts' })
+                    : `${rankComparison.scoreDelta > 0 ? '+' : ''}${formatDeltaPoints(rankComparison.scoreDelta)} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`}
+                </bdi>
                 {Math.abs(rankComparison.latencyDeltaMs) >= 15 && (
                   <>
                     {' · '}

@@ -3232,7 +3232,25 @@
       "testHybridBtn": "2-Stufen-Hybrid testen",
       "testOcrBtn": "OCR testen",
       "testTranslatorBtn": "Übersetzer testen",
-      "translatorEnginesGroup": "Übersetzungs-Engines"
+      "translatorEnginesGroup": "Übersetzungs-Engines",
+      "hybridRationaleTemplate": "Stufe 1 (PP-DocLayout-S) trennt Sprechblasen, Spalten und UI-Karten sauber ab; Stufe 2 ({{name}}) liest jeden Ausschnitt mit weniger Halluzinationen.",
+      "bucket": {
+        "needs_user_config": {
+          "title": "Bereit nach Einrichtung (API-Schlüssel / lokaler Pfad)",
+          "subtitle": "Funktioniert direkt nach Eingabe von API-Schlüssel, Token oder Modellpfad in den Einstellungen.",
+          "actionHint": "Einrichtung erforderlich"
+        },
+        "needs_web_session": {
+          "title": "WebView-/Browser-Anmeldung erforderlich",
+          "subtitle": "Kostenloser Webzugriff nach einmaliger Anmeldung im integrierten Browserfenster.",
+          "actionHint": "In WebView anmelden"
+        },
+        "upstream_blocked": {
+          "title": "Anbieterseitig blockiert oder nicht verfügbar (extern)",
+          "subtitle": "Externes Anbieterproblem: WAF/CAPTCHA, entfernte Endpunkte oder Laufzeitfehler.",
+          "actionHint": "Anbieterblock / Fehler"
+        }
+      }
     },
     "avgShort": "Ø",
     "awaitingTestLabel": "Wartet auf Test:",
@@ -3330,7 +3348,10 @@
       "abSlightEdgeB": "Unentschieden (leichter Vorteil B)",
       "abBleedLabel": "Durchscheinen (A → B)",
       "abOverflowLabel": "Überlauf (A → B)",
-      "abReferenceScopeNote": "Simulation auf idealen Referenzrahmen zum Vergleich der Visiglot-Layout-Presets unabhängig von den obigen OCR-Rahmenfehlern."
+      "abReferenceScopeNote": "Simulation auf idealen Referenzrahmen zum Vergleich der Visiglot-Layout-Presets unabhängig von den obigen OCR-Rahmenfehlern.",
+      "refCleanBg": "Ref.: Sauberer HG",
+      "refPerimeter": "Ref.: Randbereich",
+      "orderLabel": "Reihenfolge"
     },
     "labs": {
       "accuracyWerLabel": "Genauigkeit (100-WER)",
@@ -4035,7 +4056,70 @@
     },
     "notApplicableShort": "k. A.",
     "colEmptyFp": "Hintergr. sauber",
-    "configureBtn": "Konfigurieren"
+    "configureBtn": "Konfigurieren",
+    "runnerLangsUnit": "9 Spr.",
+    "errorCat": {
+      "pending": {
+        "badge": "Test ausstehend",
+        "hint": "Auf diesem PC noch nicht getestet",
+        "action": "Klicken Sie auf „Testen“, um die reale Leistung auf diesem PC zu messen."
+      },
+      "cloudflare_captcha": {
+        "badge": "Cloudflare / CAPTCHA",
+        "hint": "Bot-Schutz oder Bestätigung erforderlich",
+        "action": "Von Cloudflare/WAF blockiert oder Browser-Bestätigung erforderlich."
+      },
+      "missing_config": {
+        "badge": "Einrichtung nötig",
+        "hint": "API-Schlüssel, Token oder eigener Server fehlt",
+        "action": "API-Schlüssel, eigene Server-URL oder Pfad in den Einstellungen eintragen."
+      },
+      "rate_limit": {
+        "badge": "Ratenlimit (429)",
+        "hint": "Temporäre Drosselung (HTTP 429)",
+        "action": "Temporäres Ratenlimit (HTTP 429); bitte einige Minuten warten."
+      },
+      "script_bug": {
+        "badge": "Skript-/API-Fehler",
+        "hint": "Endpunktänderung oder 404 (Plugin-Update nötig)",
+        "action": "Endpunkt oder Seitenstruktur geändert; Plugin-Update nötig."
+      },
+      "runtime_error": {
+        "badge": "Testfehler",
+        "hint": "Keine Antwort oder Verbindungsfehler",
+        "action": "Keine Antwort erhalten oder Netzwerk-/Zeitüberschreitungsfehler."
+      }
+    },
+    "heatmapCol": {
+      "en": "EN→PL",
+      "ja": "JA→PL",
+      "zh": "ZH→PL",
+      "ko": "KO→PL",
+      "de": "DE→PL",
+      "other_eu": "AR/RU/SV",
+      "hud": "HUD UI",
+      "subs": "ASS-Untertitel",
+      "en_hud": "EN HUD",
+      "ja_manga": "JA Manga",
+      "cjk_zhko": "ZH/KO CJK",
+      "dark_ui": "Dunkles UI",
+      "shadow_3d": "3D-Schatten",
+      "rw_png": "Echte PNG",
+      "empty_fp": "Sauberer HG"
+    },
+    "ocrBadge": {
+      "pp_ocrv6_tiny": "ULTRASCHNELL ONNX",
+      "pp_ocrv6": "LOKAL ONNX",
+      "pp_ocrv6_medium": "PRÄZISION ONNX",
+      "windows_ocr": "SYSTEM WINRT",
+      "rapid_ocr": "LOKAL .DLL",
+      "pp_doclayout": "KI-LAYOUT .DLL",
+      "mirage_ocr": "KI-VLM .DLL",
+      "google_vision_ocr": "API-SCHLÜSSEL",
+      "baidu": "API-SCHLÜSSEL",
+      "tesseract": "KLASSISCH CLI",
+      "capture2text": "CLI-WERKZEUG"
+    }
   },
   "common": {
     "copied": "Kopiert",

@@ -690,15 +690,16 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                     }`}
                   >
                     {pixelInpaintQuality.referenceMode === 'true_clean_bg'
-                      ? 'Ref: Clean-BG'
-                      : 'Perimeter Ref'}
+                      ? t('benchmarks.inspector.refCleanBg', { defaultValue: 'Ref: Clean-BG' })
+                      : t('benchmarks.inspector.refPerimeter', { defaultValue: 'Perimeter Ref' })}
                   </span>
                 </>
               )}
               {inspectorEvaluation.readingOrderAccuracyPct !== null &&
                 inspectorEvaluation.readingOrderAccuracyPct !== undefined && (
                   <span data-testid="reading-order-badge" className="text-sky-400 font-semibold">
-                    Order: {inspectorEvaluation.readingOrderAccuracyPct}%
+                    {t('benchmarks.inspector.orderLabel', { defaultValue: 'Order' })}:{' '}
+                    <bdi dir="ltr">{inspectorEvaluation.readingOrderAccuracyPct}%</bdi>
                   </span>
                 )}
             </div>
@@ -1121,7 +1122,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             </span>
             <div className="flex items-baseline justify-between gap-2 mt-0.5">
               <span className="font-bold text-[var(--fg-heading)]">
-                {abReport.metricsA.avgGhostingPct}% → {abReport.metricsB.avgGhostingPct}%
+                <bdi dir="ltr">{abReport.metricsA.avgGhostingPct}% → {abReport.metricsB.avgGhostingPct}%</bdi>
               </span>
               <span
                 data-testid="ab-delta-ghosting"
@@ -1133,8 +1134,10 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                       : 'text-[var(--fg-dim)]'
                 }`}
               >
-                ({abReport.deltaGhostingPct >= 0 ? '+' : ''}
-                {abReport.deltaGhostingPct}%)
+                <bdi dir="ltr">
+                  ({abReport.deltaGhostingPct >= 0 ? '+' : ''}
+                  {abReport.deltaGhostingPct}%)
+                </bdi>
               </span>
             </div>
           </div>
@@ -1145,7 +1148,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             </span>
             <div className="flex items-baseline justify-between gap-2 mt-0.5">
               <span className="font-bold text-[var(--fg-heading)]">
-                {abReport.metricsA.avgTypographyScore} → {abReport.metricsB.avgTypographyScore}{' '}
+                <bdi dir="ltr">{abReport.metricsA.avgTypographyScore} → {abReport.metricsB.avgTypographyScore}</bdi>{' '}
                 {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
               </span>
               <span
@@ -1158,8 +1161,11 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                       : 'text-[var(--fg-dim)]'
                 }`}
               >
-                ({abReport.deltaTypographyScore >= 0 ? '+' : ''}
-                {abReport.deltaTypographyScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })})
+                <bdi dir="ltr">
+                  ({abReport.deltaTypographyScore >= 0 ? '+' : ''}
+                  {abReport.deltaTypographyScore})
+                </bdi>{' '}
+                {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
               </span>
             </div>
           </div>
@@ -1170,7 +1176,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             </span>
             <div className="flex items-baseline justify-between gap-2 mt-0.5">
               <span className="font-bold text-[var(--fg-heading)]">
-                {abReport.metricsA.avgOverflowPct}% → {abReport.metricsB.avgOverflowPct}%
+                <bdi dir="ltr">{abReport.metricsA.avgOverflowPct}% → {abReport.metricsB.avgOverflowPct}%</bdi>
               </span>
               <span
                 data-testid="ab-delta-overflow"
@@ -1182,8 +1188,10 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                       : 'text-[var(--fg-dim)]'
                 }`}
               >
-                ({abReport.deltaOverflowPct >= 0 ? '+' : ''}
-                {abReport.deltaOverflowPct}%)
+                <bdi dir="ltr">
+                  ({abReport.deltaOverflowPct >= 0 ? '+' : ''}
+                  {abReport.deltaOverflowPct}%)
+                </bdi>
               </span>
             </div>
           </div>
@@ -1194,7 +1202,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             </span>
             <div className="flex items-baseline justify-between gap-2 mt-0.5">
               <span className="font-bold text-[var(--fg-heading)]">
-                {abReport.metricsA.estimatedPsnrDb} → {abReport.metricsB.estimatedPsnrDb} dB
+                <bdi dir="ltr">{abReport.metricsA.estimatedPsnrDb} → {abReport.metricsB.estimatedPsnrDb} dB</bdi>
               </span>
               <span
                 data-testid="ab-delta-psnr"
@@ -1206,8 +1214,10 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                       : 'text-[var(--fg-dim)]'
                 }`}
               >
-                ({abReport.deltaPsnrDb >= 0 ? '+' : ''}
-                {abReport.deltaPsnrDb} dB)
+                <bdi dir="ltr">
+                  ({abReport.deltaPsnrDb >= 0 ? '+' : ''}
+                  {abReport.deltaPsnrDb} dB)
+                </bdi>
               </span>
             </div>
           </div>

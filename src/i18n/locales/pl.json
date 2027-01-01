@@ -3232,7 +3232,25 @@
       "testHybridBtn": "Testuj Hybrydę 2-Stage",
       "testOcrBtn": "Testuj OCR",
       "testTranslatorBtn": "Testuj tłumacza",
-      "translatorEnginesGroup": "Silniki tłumaczenia"
+      "translatorEnginesGroup": "Silniki tłumaczenia",
+      "hybridRationaleTemplate": "Etap 1 (PP-DocLayout-S) wycina dymki, kolumny i karty UI bez sklejania sąsiednich bloków; Etap 2 ({{name}}) odczytuje każdy kadr z mniejszą liczbą halucynacji.",
+      "bucket": {
+        "needs_user_config": {
+          "title": "Gotowe po konfiguracji (Klucz API / Lokalna ścieżka)",
+          "subtitle": "Zadziałają od razu po podaniu klucza API, tokenu lub ścieżki modelu w Ustawieniach.",
+          "actionHint": "Wymaga Twojej konfiguracji"
+        },
+        "needs_web_session": {
+          "title": "Wymaga logowania w sesji WebView / Przeglądarce",
+          "subtitle": "Darmowy dostęp przez sesję webową po jednorazowym zalogowaniu w oknie wbudowanym.",
+          "actionHint": "Zaloguj w WebView"
+        },
+        "upstream_blocked": {
+          "title": "Zablokowane lub wyłączone po stronie dostawcy (zewnętrzne)",
+          "subtitle": "Nie z Twojej winy: bramki WAF/CAPTCHA, brak publicznych serwerów lub błędy odpowiedzi.",
+          "actionHint": "Awaria/WAF dostawcy"
+        }
+      }
     },
     "avgShort": "śr.",
     "awaitingTestLabel": "Oczekuje na test:",
@@ -3330,7 +3348,10 @@
       "abSlightEdgeB": "Remis (lekka przewaga B)",
       "abBleedLabel": "Przebicie (A → B)",
       "abOverflowLabel": "Przepełnienie (A → B)",
-      "abReferenceScopeNote": "Symulacja presetów układu Visiglot na idealnych ramkach referencyjnych (niezależnie od błędów ramek wybranego silnika OCR powyżej)."
+      "abReferenceScopeNote": "Symulacja presetów układu Visiglot na idealnych ramkach referencyjnych (niezależnie od błędów ramek wybranego silnika OCR powyżej).",
+      "refCleanBg": "Ref: Czyste tło",
+      "refPerimeter": "Ref: Obrys",
+      "orderLabel": "Kolejność"
     },
     "labs": {
       "accuracyWerLabel": "Dokładność (100-WER)",
@@ -4035,7 +4056,70 @@
     },
     "notApplicableShort": "nd.",
     "colEmptyFp": "Czyste tło",
-    "configureBtn": "Skonfiguruj"
+    "configureBtn": "Skonfiguruj",
+    "runnerLangsUnit": "9 jęz.",
+    "errorCat": {
+      "pending": {
+        "badge": "Oczekuje na test",
+        "hint": "Jeszcze nie przetestowano na Twoim PC",
+        "action": "Kliknij przycisk „Testuj”, aby zmierzyć rzeczywistą wydajność."
+      },
+      "cloudflare_captcha": {
+        "badge": "Cloudflare / CAPTCHA",
+        "hint": "Zabezpieczenie antybotowe lub wymagana weryfikacja",
+        "action": "Zablokowane przez Cloudflare/WAF lub wymaga weryfikacji w przeglądarce."
+      },
+      "missing_config": {
+        "badge": "Wymaga konfiguracji",
+        "hint": "Brak klucza API, tokenu lub własnego serwera",
+        "action": "Wpisz klucz API, adres własnej instancji lub ścieżkę w Ustawieniach Visiglot."
+      },
+      "rate_limit": {
+        "badge": "Limit zapytań (429)",
+        "hint": "Tymczasowa blokada częstotliwości zapytań",
+        "action": "Serwis nałożył tymczasowy limit (HTTP 429); odczekaj kilka minut."
+      },
+      "script_bug": {
+        "badge": "Błąd skryptu / API",
+        "hint": "Zmiana protokołu strony lub 404 (wymaga aktualizacji wtyczki)",
+        "action": "Serwis zmienił strukturę strony lub endpoint; skrypt wymaga aktualizacji."
+      },
+      "runtime_error": {
+        "badge": "Błąd testu na PC",
+        "hint": "Brak odpowiedzi lub błąd połączenia",
+        "action": "Silnik nie zwrócił odpowiedzi lub wystąpił błąd sieci / timeout."
+      }
+    },
+    "heatmapCol": {
+      "en": "EN→PL",
+      "ja": "JA→PL",
+      "zh": "ZH→PL",
+      "ko": "KO→PL",
+      "de": "DE→PL",
+      "other_eu": "AR/RU/SV",
+      "hud": "HUD UI",
+      "subs": "Napisy ASS",
+      "en_hud": "EN HUD",
+      "ja_manga": "JA Manga",
+      "cjk_zhko": "ZH/KO CJK",
+      "dark_ui": "Ciemne UI",
+      "shadow_3d": "Cień 3D",
+      "rw_png": "RW PNG",
+      "empty_fp": "Czyste tło"
+    },
+    "ocrBadge": {
+      "pp_ocrv6_tiny": "ULTRASZYBKI ONNX",
+      "pp_ocrv6": "LOKALNY ONNX",
+      "pp_ocrv6_medium": "PRECYZJA ONNX",
+      "windows_ocr": "SYSTEMOWY WINRT",
+      "rapid_ocr": "LOKALNY .DLL",
+      "pp_doclayout": "AI UKŁAD .DLL",
+      "mirage_ocr": "AI VLM .DLL",
+      "google_vision_ocr": "KLUCZ API",
+      "baidu": "KLUCZ API",
+      "tesseract": "KLASYCZNY CLI",
+      "capture2text": "NARZĘDZIE CLI"
+    }
   },
   "common": {
     "copied": "Skopiowano",

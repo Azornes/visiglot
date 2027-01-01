@@ -299,10 +299,16 @@ export const AdvisorPendingEnginesSection: React.FC<AdvisorPendingEnginesSection
                         })}
                       </span>
                       <h4 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                        {meta.title}
+                        {t(`benchmarks.advisor.bucket.${bucketId}.title`, {
+                          defaultValue: meta.title,
+                        })}
                       </h4>
                     </div>
-                    <span className="text-[11px] text-[var(--fg-dim)]">{meta.subtitle}</span>
+                    <span className="text-[11px] text-[var(--fg-dim)]">
+                      {t(`benchmarks.advisor.bucket.${bucketId}.subtitle`, {
+                        defaultValue: meta.subtitle,
+                      })}
+                    </span>
                   </div>
                   {bucketId === 'needs_user_config' && onNavigateSettings && (
                     <button
@@ -320,16 +326,19 @@ export const AdvisorPendingEnginesSection: React.FC<AdvisorPendingEnginesSection
 
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
                   {items.map(({ kind, engine }) => {
+                    const actionHintText = t(`benchmarks.advisor.bucket.${bucketId}.actionHint`, {
+                      defaultValue: meta.actionHint,
+                    });
                     const classification = engine.errorClassification || {
                       category: 'pending' as const,
-                      label: meta.actionHint,
+                      label: actionHintText,
                       badgeLabel:
                         kind === 'ocr'
                           ? 'OCR'
                           : t('benchmarks.translatorLabel', { defaultValue: 'Translator' }),
-                      shortHint: meta.actionHint,
+                      shortHint: actionHintText,
                       description: engine.pendingReason || meta.subtitle,
-                      actionHint: meta.actionHint,
+                      actionHint: actionHintText,
                       colorClass: 'text-[var(--fg-dim)]',
                       borderClass: 'border-[var(--border)]',
                       bgClass: 'bg-[var(--control-bg)]/40',

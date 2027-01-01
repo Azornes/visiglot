@@ -3232,7 +3232,25 @@
       "testHybridBtn": "Test 2-Stage Hybrid",
       "testOcrBtn": "Test OCR",
       "testTranslatorBtn": "Test Translator",
-      "translatorEnginesGroup": "Translator Engines"
+      "translatorEnginesGroup": "Translator Engines",
+      "hybridRationaleTemplate": "Stage 1 (PP-DocLayout-S) isolates bubbles, columns, and UI cards without merging neighbors; Stage 2 ({{name}}) reads each cropped box with fewer hallucinations.",
+      "bucket": {
+        "needs_user_config": {
+          "title": "Ready after setup (API key / local path)",
+          "subtitle": "Will work right after adding an API key, token, or model path in Settings.",
+          "actionHint": "Requires your setup"
+        },
+        "needs_web_session": {
+          "title": "Requires WebView / browser login",
+          "subtitle": "Free web access after signing in once inside the built-in browser window.",
+          "actionHint": "Sign in via WebView"
+        },
+        "upstream_blocked": {
+          "title": "Blocked or unavailable upstream (external)",
+          "subtitle": "External provider issue: WAF/CAPTCHA gates, dead endpoints, or runtime errors.",
+          "actionHint": "Upstream block / error"
+        }
+      }
     },
     "avgShort": "avg",
     "awaitingTestLabel": "Awaiting test:",
@@ -3330,7 +3348,10 @@
       "abSlightEdgeB": "Tie (slight edge B)",
       "abBleedLabel": "Bleed (A → B)",
       "abOverflowLabel": "Overflow (A → B)",
-      "abReferenceScopeNote": "Simulated on ideal ground-truth boxes to compare Visiglot layout presets independently of the selected OCR engine errors shown above."
+      "abReferenceScopeNote": "Simulated on ideal ground-truth boxes to compare Visiglot layout presets independently of the selected OCR engine errors shown above.",
+      "refCleanBg": "Ref: Clean-BG",
+      "refPerimeter": "Perimeter Ref",
+      "orderLabel": "Order"
     },
     "labs": {
       "accuracyWerLabel": "Accuracy (100-WER)",
@@ -4035,7 +4056,70 @@
     },
     "notApplicableShort": "n/a",
     "colEmptyFp": "Bg clean",
-    "configureBtn": "Configure"
+    "configureBtn": "Configure",
+    "runnerLangsUnit": "9 langs",
+    "errorCat": {
+      "pending": {
+        "badge": "Pending test",
+        "hint": "Not yet tested on this PC",
+        "action": "Click \"Test\" to measure real performance on this PC."
+      },
+      "cloudflare_captcha": {
+        "badge": "Cloudflare / CAPTCHA",
+        "hint": "Anti-bot protection or verification required",
+        "action": "Blocked by Cloudflare/WAF or requires browser verification."
+      },
+      "missing_config": {
+        "badge": "Requires setup",
+        "hint": "Missing API key, token, or custom server",
+        "action": "Enter the API key, custom server URL, or path in Visiglot Settings."
+      },
+      "rate_limit": {
+        "badge": "Rate limit (429)",
+        "hint": "Temporary request throttle (HTTP 429)",
+        "action": "Temporary rate limit (HTTP 429); wait a few minutes and retry."
+      },
+      "script_bug": {
+        "badge": "Script / API error",
+        "hint": "Endpoint change or 404 (plugin update needed)",
+        "action": "The endpoint or page structure changed; plugin update required."
+      },
+      "runtime_error": {
+        "badge": "Test error",
+        "hint": "No response or connection error",
+        "action": "No response returned, or a network/timeout error occurred."
+      }
+    },
+    "heatmapCol": {
+      "en": "EN→PL",
+      "ja": "JA→PL",
+      "zh": "ZH→PL",
+      "ko": "KO→PL",
+      "de": "DE→PL",
+      "other_eu": "AR/RU/SV",
+      "hud": "HUD UI",
+      "subs": "ASS Subs",
+      "en_hud": "EN HUD",
+      "ja_manga": "JA Manga",
+      "cjk_zhko": "ZH/KO CJK",
+      "dark_ui": "Dark UI",
+      "shadow_3d": "3D Shadow",
+      "rw_png": "Real PNG",
+      "empty_fp": "Clean BG"
+    },
+    "ocrBadge": {
+      "pp_ocrv6_tiny": "ULTRAFAST ONNX",
+      "pp_ocrv6": "LOCAL ONNX",
+      "pp_ocrv6_medium": "PRECISION ONNX",
+      "windows_ocr": "SYSTEM WINRT",
+      "rapid_ocr": "LOCAL .DLL",
+      "pp_doclayout": "AI LAYOUT .DLL",
+      "mirage_ocr": "AI VLM .DLL",
+      "google_vision_ocr": "API KEY",
+      "baidu": "API KEY",
+      "tesseract": "CLASSIC CLI",
+      "capture2text": "CLI TOOL"
+    }
   },
   "common": {
     "copied": "Copied",

@@ -648,7 +648,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
               data-testid="live-scenes-count"
               className="text-[19px] font-mono font-bold text-[var(--fg-heading)] tabular-nums"
             >
-              {testedTranslatorCount} / {TRANSLATOR_ENGINE_BENCHMARKS.length}
+              <bdi dir="ltr">{testedTranslatorCount} / {TRANSLATOR_ENGINE_BENCHMARKS.length}</bdi>
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
               {t('benchmarks.pendingCount', { defaultValue: 'Pending' })}: {pendingTranslatorCount}
@@ -660,7 +660,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
               {t('benchmarks.runnerTestedOcrCard', { defaultValue: 'TESTED OCR ENGINES' })}
             </span>
             <span className="text-[19px] font-mono font-bold text-[var(--fg-heading)] tabular-nums">
-              {testedOcrCount} / {OCR_ENGINE_BENCHMARKS.length}
+              <bdi dir="ltr">{testedOcrCount} / {OCR_ENGINE_BENCHMARKS.length}</bdi>
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
               {t('benchmarks.runnerWaitingPc', {
@@ -681,7 +681,9 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
               })}
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
-              {TRANSLATION_BENCHMARK_CORPUS.length} × 9 lang • chrF++ • HUD Fit
+              <bdi dir="ltr">
+                {TRANSLATION_BENCHMARK_CORPUS.length} × {t('benchmarks.runnerLangsUnit', { defaultValue: '9 langs' })} • chrF++ • HUD Fit
+              </bdi>
             </span>
           </div>
 
@@ -694,7 +696,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
                 count: VISUAL_BENCHMARK_SCENES.length,
                 defaultValue: `${VISUAL_BENCHMARK_SCENES.length} scenes`,
               })}{' '}
-              ({liveSummary.layoutSolverAvgMs} ms)
+              <bdi dir="ltr">({liveSummary.layoutSolverAvgMs} ms)</bdi>
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
               {t('benchmarks.runnerLayoutCardSub', {

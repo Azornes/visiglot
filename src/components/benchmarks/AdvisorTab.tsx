@@ -531,7 +531,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 title={fullTitle}
                 aria-label={fullTitle}
                 onClick={() => onSelectUseCase(uc.id)}
-                className={`px-2.5 py-1.5 rounded-lg border text-left transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-lg border text-start transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
                   isSelected
                     ? 'bg-[var(--accent)]/12 border-[var(--accent)]/60 text-[var(--fg-heading)] font-semibold'
                     : 'bg-[var(--control-bg)]/50 border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] font-medium'

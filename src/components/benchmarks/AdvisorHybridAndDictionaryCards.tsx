@@ -48,6 +48,13 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
   const { t } = useTranslation();
   const [isHybridExpanded, setIsHybridExpanded] = useState(false);
 
+  const rationaleText = hybridCombo
+    ? t('benchmarks.advisor.hybridRationaleTemplate', {
+        name: hybridCombo.recognizerName,
+        defaultValue: hybridCombo.rationale,
+      })
+    : '';
+
   return (
     <>
       {hybridCombo && (showHybridShowcase || layoutDetectors.length > 0) && (
@@ -66,7 +73,7 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
                     {t('benchmarks.advisor.hybridBadge', { defaultValue: '2-STAGE HYBRID' })}
                   </span>
                   <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                    PP-DocLayout-S + {hybridCombo.recognizerName}
+                    <bdi dir="ltr">PP-DocLayout-S + {hybridCombo.recognizerName}</bdi>
                   </span>
                   <span className="text-[10.5px] font-mono tabular-nums text-[var(--fg-dim)]">
                     {t('benchmarks.advisor.hybridStats', {
@@ -77,8 +84,8 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
                     })}
                   </span>
                 </div>
-                <p className="text-[11px] text-[var(--fg-dim)] line-clamp-2 leading-snug" title={hybridCombo.rationale}>
-                  {hybridCombo.rationale}
+                <p className="text-[11px] text-[var(--fg-dim)] line-clamp-2 leading-snug" title={rationaleText}>
+                  {rationaleText}
                 </p>
               </div>
             </div>

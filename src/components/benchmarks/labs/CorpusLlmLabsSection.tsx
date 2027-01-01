@@ -423,7 +423,7 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
           )}
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-start border-collapse">
               <thead>
                 <tr className="border-b border-[var(--border)] text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
                   <th className="py-2 px-2">{t('benchmarks.labs.colEngine', { defaultValue: 'Engine' })}</th>

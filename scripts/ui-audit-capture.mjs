@@ -341,22 +341,19 @@ function buildCaptureScript({ url, moduleName, shots, locale, theme, opts, runDi
     await page.setViewportSize({ width: vpWidth, height: vpHeight });
 
     const seedState = async () => {
-      await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+      await page.goto(baseUrl, { waitUntil: 'networkidle' });
       await page.evaluate(async ({ loc, th }) => {
         localStorage.clear();
-        localStorage.setItem('i18nextLng', loc);
-        localStorage.setItem('visiglot_locale', loc);
         const isLight = th === 'light';
         try {
           if (window.__TAURI_INTERNALS__?.invoke) {
             const settings = await window.__TAURI_INTERNALS__.invoke('get_settings');
             if (settings && settings.ui) {
-              settings.ui.language = loc;
+              settings.ui.app_language = loc;
               settings.ui.theme = isLight ? 'light' : 'dark';
               if (isLight) settings.ui.light_theme_preset = 'paper';
               else settings.ui.dark_theme_preset = 'midnight';
               await window.__TAURI_INTERNALS__.invoke('save_settings', { settings });
-              return;
             }
           }
         } catch {}
@@ -365,16 +362,30 @@ function buildCaptureScript({ url, moduleName, shots, locale, theme, opts, runDi
           const parsed = raw ? JSON.parse(raw) : {};
           parsed.ui = {
             ...(parsed.ui || {}),
-            language: loc,
+            app_language: loc,
             theme: isLight ? 'light' : 'dark',
             ...(isLight ? { light_theme_preset: 'paper' } : { dark_theme_preset: 'midnight' }),
           };
           localStorage.setItem('visiglot_browser_settings_v1', JSON.stringify(parsed));
         } catch {}
+        localStorage.setItem('i18nextLng', loc);
+        localStorage.setItem('visiglot_locale', loc);
+        localStorage.setItem('ocr_translator_locale', loc);
       }, { loc: locale, th: theme });
       await page.reload({ waitUntil: 'networkidle' });
       await page.locator('aside').first().waitFor({ state: 'visible', timeout: 15000 });
-      await page.waitForTimeout(350);
+      await page.waitForFunction(
+        (loc) => {
+          const expectedDir = loc === 'ar' ? 'rtl' : 'ltr';
+          return (
+            document.documentElement.getAttribute('dir') === expectedDir &&
+            (document.documentElement.getAttribute('lang') || '').toLowerCase().startsWith(loc)
+          );
+        },
+        locale,
+        { timeout: 10000 }
+      ).catch(() => {});
+      await page.waitForTimeout(550);
     };
 
     const collectDomTelemetry = async () => {

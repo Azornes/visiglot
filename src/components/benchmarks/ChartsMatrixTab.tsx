@@ -126,10 +126,12 @@ const MetricBarCell: React.FC<{ value: number; suffix?: string }> = ({
 }) => (
   <div className="flex flex-col gap-0.5 min-w-[46px]">
     <span className={`font-mono text-[11.5px] font-semibold tabular-nums ${getScoreTextClass(value)}`}>
-      {value}
-      {suffix}
+      <bdi dir="ltr">
+        {value}
+        {suffix}
+      </bdi>
     </span>
-    <div className="w-12 h-1 rounded-full bg-[var(--control-bg)] overflow-hidden">
+    <div className="w-12 h-1 rounded-full bg-[var(--control-bg)] overflow-hidden flex justify-start">
       <div
         className={`h-full rounded-full ${getScoreBarColorClass(value)}`}
         style={{ width: `${Math.min(100, Math.max(4, value))}%` }}
@@ -154,7 +156,7 @@ const OverallScoreBadge: React.FC<{
     title={title}
     className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums whitespace-nowrap ${getScoreBadgeClass(score)} ${className}`.trim()}
   >
-    {Number.isInteger(score) ? score.toFixed(1) : score}
+    <bdi dir="ltr">{Number.isInteger(score) ? score.toFixed(1) : score}</bdi>
     {suffix}
   </span>
 );
@@ -173,7 +175,7 @@ const WarmLatencyCell: React.FC<{
   >
     <div className="flex flex-col leading-tight">
       <span className={compact ? 'font-bold' : 'font-mono font-bold text-[var(--fg-heading)]'}>
-        {warmMs} ms
+        <bdi dir="ltr">{warmMs} ms</bdi>
       </span>
       <span className={`${compact ? 'text-[9.5px]' : 'text-[10px]'} text-[var(--fg-dim)] whitespace-nowrap`}>
         {detail}
@@ -892,7 +894,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             )}
                           </div>
                           <span className="text-[10px] text-[var(--fg-dim)] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                            <span>{e.badge}</span>
+                            <span>{t(`benchmarks.ocrBadge.${e.id.replace(/:/g, '_')}`, { defaultValue: e.badge })}</span>
                             {e.tested && consistency.missingCount > 0 && (
                               <button
                                 type="button"
@@ -1395,7 +1397,12 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                           <td className="py-2 px-2">
                             <OverallScoreBadge score={e.overallScore} />
                           </td>
-                          <td className="py-2 px-2"><MetricBarCell value={e.supportedQualityScore} suffix=" pkt" /></td>
+                          <td className="py-2 px-2">
+                            <MetricBarCell
+                              value={e.supportedQualityScore}
+                              suffix={` ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`}
+                            />
+                          </td>
                           <td className="py-2 px-2 font-mono text-[11px] tabular-nums text-sky-400 font-semibold">
                             {e.scores.reliabilityScore}% ({e.testedSamplesCount}/{e.totalSamplesCount})
                           </td>
@@ -1531,7 +1538,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 <th className="py-1.5 px-2 text-center">{t('benchmarks.colOverall', { defaultValue: 'Overall' })}</th>
                 {heatmapMatrix.columns.map((col) => (
                   <th key={col.key} className="py-1.5 px-2 text-center whitespace-nowrap">
-                    {col.label}
+                    {t(`benchmarks.heatmapCol.${col.key}`, { defaultValue: col.label })}
                   </th>
                 ))}
               </tr>

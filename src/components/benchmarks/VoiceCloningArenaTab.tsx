@@ -1345,21 +1345,21 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
               : row.key === 'qwen3-tts-1.7b-voicedesign'
                 ? t('benchmarks.voiceArena.roleHintQwenDesign', { defaultValue: 'Prompt-designed voices (no ref cloning)' })
                 : null;
-      const capabilitySummary = [
-        showPlInlineDot ? 'PL' : null,
-        row.supportsZeroShotClone ? t('benchmarks.voiceArena.capClone', { defaultValue: 'Clone' }) : null,
+      const capabilityTokens: Array<{ text: string; ltr?: boolean }> = [
+        showPlInlineDot ? { text: 'PL', ltr: true } : null,
+        row.supportsZeroShotClone
+          ? { text: t('benchmarks.voiceArena.capClone', { defaultValue: 'Clone' }) }
+          : null,
         row.supportsRuntimeLora
-          ? t('benchmarks.voiceArena.capRuntimeLoraShort', { defaultValue: 'LoRA' })
+          ? { text: t('benchmarks.voiceArena.capRuntimeLoraShort', { defaultValue: 'LoRA' }), ltr: true }
           : row.supportsMergeLora
-            ? t('benchmarks.voiceArena.capMergeLora', { defaultValue: 'Merge LoRA' })
+            ? { text: t('benchmarks.voiceArena.capMergeLora', { defaultValue: 'Merge LoRA' }) }
             : null,
-        row.category !== 'tts' ? row.category.toUpperCase() : null,
-        row.vramGb !== null ? `${row.vramGb.toFixed(0)} GB VRAM` : null,
-        !row.installed && row.diskGb !== null ? `${row.diskGb.toFixed(1)} GB` : null,
-        row.sampleRate !== null ? `${(row.sampleRate / 1000).toFixed(1)} kHz` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ');
+        row.category !== 'tts' ? { text: row.category.toUpperCase(), ltr: true } : null,
+        row.vramGb !== null ? { text: `${row.vramGb.toFixed(0)} GB VRAM`, ltr: true } : null,
+        !row.installed && row.diskGb !== null ? { text: `${row.diskGb.toFixed(1)} GB`, ltr: true } : null,
+        row.sampleRate !== null ? { text: `${(row.sampleRate / 1000).toFixed(1)} kHz`, ltr: true } : null,
+      ].filter((x): x is { text: string; ltr?: boolean } => x !== null);
 
       return (
         <div
@@ -1430,7 +1430,14 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   })()}
                 </div>
                 <div className="text-[10.5px] text-[var(--fg-dim)] flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-                  <span>{capabilitySummary}</span>
+                  <span>
+                    {capabilityTokens.map((tok, idx) => (
+                      <React.Fragment key={`${tok.text}-${idx}`}>
+                        {idx > 0 && <span aria-hidden="true"> · </span>}
+                        {tok.ltr ? <bdi dir="ltr">{tok.text}</bdi> : tok.text}
+                      </React.Fragment>
+                    ))}
+                  </span>
                   <span aria-hidden="true" className="opacity-35">·</span>
                   <span
                     className={`inline-flex items-center gap-1 font-medium ${licenseBadgeTone(row.licenseTier)}`}
@@ -2772,6 +2779,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
               </div>
               <textarea
                 data-testid="voice-arena-prompt-textarea"
+                dir="auto"
                 rows={3}
                 value={promptText}
                 onChange={(e) => setPromptText(e.target.value)}

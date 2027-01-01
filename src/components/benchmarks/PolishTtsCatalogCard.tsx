@@ -443,10 +443,10 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
                     </span>
                   </td>
                   <td className="py-2 px-3 text-end font-mono tabular-nums text-[var(--fg)] whitespace-nowrap">
-                    {row.vramGb !== null ? `${row.vramGb.toFixed(1)} GB` : '—'}
+                    <bdi dir="ltr">{row.vramGb !== null ? `${row.vramGb.toFixed(1)} GB` : '—'}</bdi>
                   </td>
                   <td className="py-2 px-3 text-end font-mono tabular-nums text-[var(--fg-dim)] whitespace-nowrap">
-                    {row.sizeGb !== null ? `${row.sizeGb.toFixed(2)} GB` : '—'}
+                    <bdi dir="ltr">{row.sizeGb !== null ? `${row.sizeGb.toFixed(2)} GB` : '—'}</bdi>
                   </td>
                   {hasMeasuredResults && (
                     <td className="py-2 px-3 whitespace-nowrap font-mono text-[10.5px]">
@@ -473,7 +473,7 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
                     </td>
                   )}
                   <td className="py-2 ps-4 pe-3 text-[11px] text-[var(--fg-dim)] max-w-0 w-full">
-                    <span className="line-clamp-2 leading-snug" title={row.notes}>
+                    <span dir="ltr" className="line-clamp-2 leading-snug text-start" title={row.notes}>
                       {row.notes}
                     </span>
                   </td>

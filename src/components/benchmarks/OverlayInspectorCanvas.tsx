@@ -545,6 +545,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
   return (
     <div
       ref={containerRef}
+      dir="ltr"
       className="relative w-full overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] shadow-xs"
     >
       <canvas

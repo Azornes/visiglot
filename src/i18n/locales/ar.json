@@ -3232,7 +3232,25 @@
       "testHybridBtn": "اختبار الهجين ثنائي المراحل",
       "testOcrBtn": "اختبار OCR",
       "testTranslatorBtn": "اختبار المترجم",
-      "translatorEnginesGroup": "محركات الترجمة"
+      "translatorEnginesGroup": "محركات الترجمة",
+      "hybridRationaleTemplate": "المرحلة 1 (PP-DocLayout-S) تعزل الفقاعات والأعمدة وبطاقات الواجهة دون دمج الكتل المتجاورة؛ المرحلة 2 ({{name}}) تقرأ كل إطار بدقة أعلى وهلوسات أقل.",
+      "bucket": {
+        "needs_user_config": {
+          "title": "جاهز بعد الإعداد (مفتاح API / مسار محلي)",
+          "subtitle": "سيعمل فوراً بعد إدخال مفتاح API أو الرمز أو مسار النموذج في الإعدادات.",
+          "actionHint": "يتطلب إعداداً منك"
+        },
+        "needs_web_session": {
+          "title": "يتطلب تسجيل الدخول عبر WebView / المتصفح",
+          "subtitle": "وصول مجاني عبر الويب بعد تسجيل الدخول مرة واحدة في النافذة المدمجة.",
+          "actionHint": "سجّل الدخول عبر WebView"
+        },
+        "upstream_blocked": {
+          "title": "محظور أو غير متاح من المزود (خارجي)",
+          "subtitle": "مشكلة خارجية من المزود: حماية WAF/CAPTCHA أو خوادم غير متاحة أو أخطاء اتصال.",
+          "actionHint": "حظر أو عطل خارجي"
+        }
+      }
     },
     "avgShort": "متوسط",
     "awaitingTestLabel": "بانتظار الاختبار:",
@@ -3295,7 +3313,7 @@
     "inspector": {
       "abPatchPsnrLabel": "نسبة PSNR للرقعة (A → B)",
       "abScopeCurrent": "المشهد الحالي",
-      "abScopeHudScenes": "{{count}} مشاهد HUD",
+      "abScopeHudScenes": "{{count}} مشهداً (HUD)",
       "abTextLayoutLabel": "تخطيط النص (A → B)",
       "abTie": "تعادل (≈0 نقطة)",
       "abVariantAAria": "إعدادات Visiglot البديل A",
@@ -3330,7 +3348,10 @@
       "abSlightEdgeB": "تعادل (تفوق طفيف لـ B)",
       "abBleedLabel": "التسرّب (A → B)",
       "abOverflowLabel": "الفائض (A → B)",
-      "abReferenceScopeNote": "محاكاة على الإطارات المرجعية المثالية لمقارنة إعدادات تخطيط Visiglot بشكل مستقل عن أخطاء محرك OCR الموضحة أعلاه."
+      "abReferenceScopeNote": "محاكاة على الإطارات المرجعية المثالية لمقارنة إعدادات تخطيط Visiglot بشكل مستقل عن أخطاء محرك OCR الموضحة أعلاه.",
+      "refCleanBg": "المرجع: خلفية نظيفة",
+      "refPerimeter": "المرجع: المحيط",
+      "orderLabel": "الترتيب"
     },
     "labs": {
       "accuracyWerLabel": "الدقة (100-WER)",
@@ -4035,7 +4056,70 @@
     },
     "notApplicableShort": "غ.م.",
     "colEmptyFp": "خلفية نظيفة",
-    "configureBtn": "إعداد"
+    "configureBtn": "إعداد",
+    "runnerLangsUnit": "9 لغات",
+    "errorCat": {
+      "pending": {
+        "badge": "بانتظار الاختبار",
+        "hint": "لم يُختبر على هذا الحاسوب بعد",
+        "action": "انقر زر «اختبار» لقياس الأداء الفعلي على هذا الحاسوب."
+      },
+      "cloudflare_captcha": {
+        "badge": "Cloudflare / CAPTCHA",
+        "hint": "حماية ضد الروبوتات أو يلزم تحقق",
+        "action": "محجوب بواسطة Cloudflare/WAF أو يتطلب تحققاً في المتصفح."
+      },
+      "missing_config": {
+        "badge": "يتطلب إعداداً",
+        "hint": "مفتاح API أو الرمز أو الخادم المخصص مفقود",
+        "action": "أدخل مفتاح API أو عنوان الخادم المخصص أو المسار في إعدادات Visiglot."
+      },
+      "rate_limit": {
+        "badge": "حد الطلبات (429)",
+        "hint": "تقييد مؤقت لعدد الطلبات (HTTP 429)",
+        "action": "تقييد مؤقت لعدد الطلبات (HTTP 429)؛ انتظر بضع دقائق وأعد المحاولة."
+      },
+      "script_bug": {
+        "badge": "خطأ في السكربت / API",
+        "hint": "تغيّر البروتوكول أو 404 (يلزم تحديث الإضافة)",
+        "action": "تغيّر هيكل الصفحة أو نقطة النهاية؛ يلزم تحديث الإضافة."
+      },
+      "runtime_error": {
+        "badge": "خطأ اختبار",
+        "hint": "لا توجد استجابة أو خطأ اتصال",
+        "action": "لم يرجع المحرك استجابة أو حدث خطأ اتصال / مهلة."
+      }
+    },
+    "heatmapCol": {
+      "en": "EN→PL",
+      "ja": "JA→PL",
+      "zh": "ZH→PL",
+      "ko": "KO→PL",
+      "de": "DE→PL",
+      "other_eu": "AR/RU/SV",
+      "hud": "واجهة HUD",
+      "subs": "ترجمات ASS",
+      "en_hud": "EN HUD",
+      "ja_manga": "JA مانغا",
+      "cjk_zhko": "ZH/KO CJK",
+      "dark_ui": "واجهة داكنة",
+      "shadow_3d": "ظل ثلاثي",
+      "rw_png": "PNG حقيقي",
+      "empty_fp": "خلفية نظيفة"
+    },
+    "ocrBadge": {
+      "pp_ocrv6_tiny": "ONNX فائق السرعة",
+      "pp_ocrv6": "ONNX محلي",
+      "pp_ocrv6_medium": "ONNX عالي الدقة",
+      "windows_ocr": "نظام WINRT",
+      "rapid_ocr": "DLL محلي",
+      "pp_doclayout": "تخطيط AI (.DLL)",
+      "mirage_ocr": "نموذج VLM (.DLL)",
+      "google_vision_ocr": "مفتاح API",
+      "baidu": "مفتاح API",
+      "tesseract": "CLI كلاسيكي",
+      "capture2text": "أداة CLI"
+    }
   },
   "common": {
     "copied": "تم النسخ",

@@ -29,19 +29,26 @@ export interface PendingStatusBadgeProps {
 }
 
 export const PendingStatusBadge: React.FC<PendingStatusBadgeProps> = ({ engine }) => {
+  const { t } = useTranslation();
   const classification = classifyBenchmarkError(engine.pendingReason, engine.failedOnUserPc);
+  const localizedBadge = t(`benchmarks.errorCat.${classification.category}.badge`, {
+    defaultValue: classification.badgeLabel,
+  });
+  const localizedHint = t(`benchmarks.errorCat.${classification.category}.hint`, {
+    defaultValue: classification.shortHint,
+  });
   if (!engine.failedOnUserPc && classification.category === 'pending') {
     const rawReason = (engine.pendingReason || '').trim();
     const isRedundant = /^oczekuje na przetestowanie/i.test(rawReason);
     return (
       <div
         className="flex items-center gap-2 text-[11px] text-amber-300 bg-amber-500/8 border border-amber-500/20 rounded-lg px-2.5 py-1 max-w-full"
-        title={rawReason || classification.description}
+        title={rawReason || localizedHint}
       >
         <Clock size={12} className="shrink-0 text-amber-400" />
         <span className="font-medium truncate">
           {!rawReason || isRedundant
-            ? classification.shortHint
+            ? localizedHint
             : rawReason}
         </span>
       </div>
@@ -55,7 +62,7 @@ export const PendingStatusBadge: React.FC<PendingStatusBadgeProps> = ({ engine }
           ? 'bg-[var(--control-bg)]/55 border border-[var(--border)] text-[var(--fg-dim)]'
           : `${classification.bgClass} border ${classification.borderClass} ${classification.colorClass}`
       }`}
-      title={engine.pendingReason || classification.description}
+      title={engine.pendingReason || localizedHint}
     >
       {classification.iconName === 'key' && <KeyRound size={12} className="shrink-0 text-amber-300/80" />}
       {classification.iconName === 'shield' && <ShieldAlert size={12} className="shrink-0" />}
@@ -63,8 +70,8 @@ export const PendingStatusBadge: React.FC<PendingStatusBadgeProps> = ({ engine }
       {classification.iconName === 'bug' && <Bug size={12} className="shrink-0" />}
       {classification.iconName === 'alert' && <AlertCircle size={12} className="shrink-0" />}
       {classification.iconName === 'clock' && <Clock size={12} className="shrink-0" />}
-      <span className="font-semibold shrink-0">{classification.badgeLabel}:</span>
-      <span className="text-[var(--fg)] truncate font-normal">{classification.shortHint}</span>
+      <span className="font-semibold shrink-0">{localizedBadge}:</span>
+      <span className="text-[var(--fg)] truncate font-normal">{localizedHint}</span>
     </div>
   );
 };
@@ -217,6 +224,15 @@ export const PendingEngineCard: React.FC<PendingEngineCardProps> = ({
   onShowToast,
 }) => {
   const { t } = useTranslation();
+  const localizedBadge = t(`benchmarks.errorCat.${classification.category}.badge`, {
+    defaultValue: classification.badgeLabel,
+  });
+  const localizedHint = t(`benchmarks.errorCat.${classification.category}.hint`, {
+    defaultValue: classification.shortHint,
+  });
+  const localizedAction = t(`benchmarks.errorCat.${classification.category}.action`, {
+    defaultValue: classification.actionHint,
+  });
 
   return (
     <div
@@ -280,10 +296,10 @@ export const PendingEngineCard: React.FC<PendingEngineCardProps> = ({
           {classification.iconName === 'bug' && <Bug size={10} />}
           {classification.iconName === 'alert' && <AlertCircle size={10} />}
           {classification.iconName === 'clock' && <Clock size={10} />}
-          <span>{classification.badgeLabel}</span>
+          <span>{localizedBadge}</span>
         </span>
         <span className="text-[10px] text-[var(--fg-dim)] leading-tight">
-          {classification.shortHint}
+          {localizedHint}
         </span>
       </div>
 
@@ -294,7 +310,7 @@ export const PendingEngineCard: React.FC<PendingEngineCardProps> = ({
             <span className="font-bold text-[var(--fg-heading)] shrink-0">
               {t('benchmarks.diagnosis', { defaultValue: 'Diagnosis:' })}
             </span>
-            <span className="leading-snug text-[var(--fg)]">{classification.actionHint}</span>
+            <span className="leading-snug text-[var(--fg)]">{localizedAction}</span>
           </div>
           {engine.pendingReason && (
             <div className="mt-0.5 pt-1 border-t border-[var(--border)]/40 flex items-center justify-between gap-2">
