@@ -147,7 +147,7 @@ export const ModelCenterHeader: React.FC<ModelCenterHeaderProps> = ({
             {t('modelCenter.kpiInstalled')}
           </div>
           <div className="text-lg font-semibold text-[var(--fg-heading)] mt-0.5 tabular-nums">
-            {stats.installedCount} / {stats.totalCount}
+            <bdi dir="ltr">{stats.installedCount} / {stats.totalCount}</bdi>
           </div>
         </div>
         <div className="p-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)]">
@@ -164,7 +164,7 @@ export const ModelCenterHeader: React.FC<ModelCenterHeaderProps> = ({
             {t('modelCenter.kpiDiskUsed')}
           </div>
           <div className="text-lg font-semibold text-[var(--fg-heading)] mt-0.5 tabular-nums">
-            {formatModelBytes(cacheSummary?.totalBytes ?? stats.totalDiskBytes)}
+            <bdi dir="ltr">{formatModelBytes(cacheSummary?.totalBytes ?? stats.totalDiskBytes)}</bdi>
           </div>
         </div>
         <div className="p-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] flex flex-col justify-between">
@@ -177,7 +177,7 @@ export const ModelCenterHeader: React.FC<ModelCenterHeaderProps> = ({
               cudaFreeGb && cudaTotalGb ? 'text-lg' : 'text-sm leading-7'
             }`}
           >
-            {vramText}
+            {cudaFreeGb && cudaTotalGb ? <bdi dir="ltr">{vramText}</bdi> : vramText}
           </div>
         </div>
       </div>

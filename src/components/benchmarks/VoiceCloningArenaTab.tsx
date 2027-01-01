@@ -188,7 +188,8 @@ function showcaseWerToneClass(wer: number): string {
 
 export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.memo(
   ({ settings, onUpdateSettings, onShowToast, onOpenModelCenter }) => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const isPolishUi = (i18n.language || '').toLowerCase().startsWith('pl');
 
     const [trainingEngines, setTrainingEngines] = useState<VoiceTrainingEngineDescriptor[]>([]);
     const [installedModels, setInstalledModels] = useState<string[]>([]);
@@ -209,8 +210,10 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
     const [showMeasureOptions, setShowMeasureOptions] = useState(false);
 
     // Test script & QA parameters
-    const [language, setLanguage] = useState('pl');
-    const [promptText, setPromptText] = useState(PL_BENCHMARK_SENTENCE);
+    const [language, setLanguage] = useState(() => (isPolishUi ? 'pl' : 'en'));
+    const [promptText, setPromptText] = useState(() =>
+      isPolishUi ? PL_BENCHMARK_SENTENCE : EN_REFERENCE_BENCHMARK_SENTENCE
+    );
     const [seedText, setSeedText] = useState('42');
     const [verifyWithWhisper, setVerifyWithWhisper] = useState(false);
     const [measureSpeakerSimilarity, setMeasureSpeakerSimilarity] = useState(true);

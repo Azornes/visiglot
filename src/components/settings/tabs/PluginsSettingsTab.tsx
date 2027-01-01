@@ -324,10 +324,10 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
               }
               className="text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1.5 font-medium"
             >
-              <ArrowLeft size={13} />
+              <ArrowLeft size={13} className="rtl:rotate-180" />
               <span>{t('plugin.backToPluginSettings')}</span>
             </button>
-            <ChevronRight size={13} className="text-[var(--fg-dim)]/50 shrink-0" />
+            <ChevronRight size={13} className="text-[var(--fg-dim)]/50 shrink-0 rtl:rotate-180" />
             <span className="font-semibold text-[var(--fg-heading)]">{activePluginDetail.name}</span>
           </div>
 
@@ -921,6 +921,7 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                         <div className="flex flex-wrap @[640px]:grid @[640px]:grid-cols-[minmax(0,1fr)_98px_84px_140px] @[640px]:items-center gap-x-2 gap-y-1">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span
+                              dir="ltr"
                               className="text-[13.5px] font-semibold text-[var(--fg-heading)] truncate"
                               title={plugin.name}
                             >
@@ -977,7 +978,7 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                               className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] whitespace-nowrap truncate max-w-full"
                               title={plugin.originBadge}
                             >
-                              {plugin.originBadge}
+                              <bdi dir="ltr">{plugin.originBadge}</bdi>
                             </span>
                           </div>
 
@@ -1054,10 +1055,10 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                             selectedPluginName: plugin.name,
                           })
                         }
-                        className="p-1 text-[var(--fg-dim)]/40 group-hover:text-[var(--fg)] transition-all group-hover:translate-x-0.5 cursor-pointer"
+                        className="p-1 text-[var(--fg-dim)]/40 group-hover:text-[var(--fg)] transition-all group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 cursor-pointer"
                         title={t('plugin.showDetailsTooltip')}
                       >
-                        <ChevronRight size={16} />
+                        <ChevronRight size={16} className="rtl:rotate-180" />
                       </button>
                     </div>
                   </div>

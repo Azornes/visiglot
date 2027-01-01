@@ -161,7 +161,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
           label={t('settings.llmProviderPresetLabel')}
           description={t('settings.llmProviderPresetDesc')}
           control={
-            <div className="flex items-stretch gap-2 w-full sm:w-[26rem]">
+            <div className="flex items-stretch gap-2 w-full sm:w-[30rem]">
               <SearchableSelect
                 id="llm-provider-preset"
                 value={formData.llm?.provider_preset || 'openai'}
@@ -261,10 +261,11 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
           control={
             <input
               type="text"
+              dir="ltr"
               value={formData.llm?.api_url || ''}
               onChange={(e) => updateSetting('llm', 'api_url', e.target.value)}
               placeholder="https://api.openai.com/v1"
-              className="form-input text-xs w-full sm:w-[26rem] h-[34px] font-mono"
+              className="form-input text-xs w-full sm:w-[30rem] h-[34px] font-mono"
             />
           }
         />
@@ -278,7 +279,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
               onChange={(val) => updateSetting('llm', 'api_key', val)}
               placeholder={t('settings.llmApiKeyPlaceholder')}
               ariaLabel={t('settings.llmApiKeyLabel')}
-              className="w-full sm:w-[26rem]"
+              className="w-full sm:w-[30rem]"
             />
           }
         />
