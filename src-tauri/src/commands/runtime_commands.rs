@@ -13,10 +13,12 @@ use crate::runtime_models::native_inventory::{
     resolve_gguf_download_spec_with_quant, resolve_hf_hub_cache_root, resolve_hf_repo_id,
 };
 use crate::runtime_models::{
-    self, ModelInventoryRequest, ModelLoadRequest, ModelManagementRequest, NativeHfDownloadState,
-    PythonBackendJobStart, PythonBackendJobStatus, PythonBackendRuntimeStatus, PythonBackendStatus,
+    self, MigrationPlanParams, ModelInventoryRequest, ModelLoadRequest, ModelManagementRequest,
+    ModelMigrationResult, ModelStorageOverview, NativeHfDownloadState, PythonBackendJobStart,
+    PythonBackendJobStatus, PythonBackendRuntimeStatus, PythonBackendStatus,
     PythonModelCacheSummary, PythonModelCatalogItem, PythonModelInventoryItem,
-    PythonModelOperationResult, PythonSetupStatus,
+    PythonModelOperationResult, PythonSetupStatus, build_storage_overview,
+    delete_duplicate_copy_checked, execute_model_migration, is_path_within_allowed_roots,
 };
 use crate::runtime_utils::{background_command, command_succeeds};
 use crate::speech::{
@@ -308,6 +310,138 @@ pub(crate) async fn prune_runtime_model_cache(
 ) -> Result<PythonModelCacheSummary, String> {
     let (search_dirs, hf_hub_root) = resolve_search_dirs_and_hf(settings_manager.inner());
     native_prune_hf_cache(&models, &search_dirs, hf_hub_root.as_deref())
+}
+
+fn resolve_effective_storage_roots(
+    settings_manager: &SettingsManager,
+) -> (PathBuf, bool, PathBuf, bool, Vec<PathBuf>, Vec<PathBuf>) {
+    let resolved = resolve_settings_paths(settings_manager);
+    let using_default_models = resolved.custom_models.is_none();
+    let active_models_dir = resolved
+        .custom_models
+        .clone()
+        .unwrap_or_else(|| resolved.app_data_dir.join("models"));
+    let using_default_hf = resolved.hf_cache_dir.is_none();
+    let active_hf_cache_dir = crate::runtime_models::native_inventory::default_writable_hf_hub_cache_root(
+        resolved.hf_cache_dir.as_deref(),
+        &resolved.app_data_dir,
+    );
+    let (search_dirs, _) = resolve_search_dirs_and_hf(settings_manager);
+    (
+        active_models_dir,
+        using_default_models,
+        active_hf_cache_dir,
+        using_default_hf,
+        resolved.extra_models,
+        search_dirs,
+    )
+}
+
+#[tauri::command]
+pub(crate) async fn runtime_storage_overview(
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> Result<ModelStorageOverview, String> {
+    let (active_models_dir, using_default_models, active_hf_dir, using_default_hf, extra, search_dirs) =
+        resolve_effective_storage_roots(settings_manager.inner());
+    tokio::task::spawn_blocking(move || {
+        build_storage_overview(
+            &active_models_dir,
+            using_default_models,
+            &active_hf_dir,
+            using_default_hf,
+            &extra,
+            &search_dirs,
+        )
+    })
+    .await
+    .map_err(|e| format!("Storage overview task failed: {e}"))
+}
+
+#[tauri::command]
+pub(crate) async fn reveal_model_location(
+    settings_manager: State<'_, Arc<SettingsManager>>,
+    path: String,
+) -> Result<bool, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Model path is empty.".to_string());
+    }
+    let (active_models_dir, _, active_hf_dir, _, extra, search_dirs) =
+        resolve_effective_storage_roots(settings_manager.inner());
+    let mut allowed = vec![active_models_dir, active_hf_dir];
+    allowed.extend(extra);
+    allowed.extend(search_dirs);
+
+    let candidate = PathBuf::from(trimmed);
+    let target = if candidate.is_file() {
+        candidate.parent().map(Path::to_path_buf).unwrap_or(candidate)
+    } else {
+        candidate
+    };
+    if !is_path_within_allowed_roots(&target, &allowed) {
+        return Err("Refusing to open path outside Visiglot model directories.".to_string());
+    }
+    crate::commands::reveal_path_in_explorer(&target)?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub(crate) async fn delete_duplicate_model_copy(
+    settings_manager: State<'_, Arc<SettingsManager>>,
+    path: String,
+) -> Result<u64, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Duplicate path is empty.".to_string());
+    }
+    let (active_models_dir, _, active_hf_dir, _, extra, search_dirs) =
+        resolve_effective_storage_roots(settings_manager.inner());
+    let mut allowed = vec![active_models_dir, active_hf_dir];
+    allowed.extend(extra);
+    allowed.extend(search_dirs);
+    let target = PathBuf::from(trimmed);
+    tokio::task::spawn_blocking(move || delete_duplicate_copy_checked(&target, &allowed))
+        .await
+        .map_err(|e| format!("Delete duplicate task failed: {e}"))?
+}
+
+#[tauri::command]
+pub(crate) async fn migrate_model_storage(
+    app: tauri::AppHandle,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+    target_root: String,
+    move_gguf: bool,
+    move_hf: bool,
+    remove_source: bool,
+) -> Result<ModelMigrationResult, String> {
+    let (source_models_dir, _, source_hf_cache_dir, using_default_hf, _, _) =
+        resolve_effective_storage_roots(settings_manager.inner());
+    let params = MigrationPlanParams {
+        source_models_dir,
+        source_hf_cache_dir,
+        using_default_hf_cache_dir: using_default_hf,
+        target_root: PathBuf::from(target_root.trim()),
+        move_gguf,
+        move_hf,
+        remove_source,
+    };
+    let app_for_task = app.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        execute_model_migration(&params, Some(&app_for_task))
+    })
+    .await
+    .map_err(|e| format!("Model migration task failed: {e}"))??;
+
+    // Persist new locations immediately after verified copy succeeds.
+    let mut cfg = settings_manager.get();
+    if let Some(ref new_models) = result.new_models_dir {
+        cfg.global_models_dir = new_models.clone();
+    }
+    if let Some(ref new_hf) = result.new_hf_cache_dir {
+        cfg.huggingface_cache_dir = new_hf.clone();
+    }
+    settings_manager.save(cfg)?;
+    Ok(result)
 }
 
 #[tauri::command]

@@ -3,9 +3,11 @@ use std::path::PathBuf;
 pub mod native_hf_downloader;
 pub mod native_inventory;
 mod protocol_types;
+pub mod storage;
 
 pub use native_hf_downloader::{NativeHfDownloadState, new_hf_download_state};
 pub use protocol_types::*;
+pub use storage::*;
 
 pub(crate) fn find_catalog_path() -> Result<PathBuf, String> {
     let mut candidates = Vec::new();

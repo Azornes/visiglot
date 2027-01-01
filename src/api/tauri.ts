@@ -467,6 +467,38 @@ export const api = {
     return await invokeTyped('prune_runtime_model_cache', { models });
   },
 
+  async getRuntimeStorageOverview(): Promise<import('../types').ModelStorageOverview> {
+    return await invokeTyped('runtime_storage_overview');
+  },
+
+  async revealModelLocation(path: string): Promise<boolean> {
+    return await invokeTyped('reveal_model_location', { path });
+  },
+
+  async deleteDuplicateModelCopy(path: string): Promise<number> {
+    return await invokeTyped('delete_duplicate_model_copy', { path });
+  },
+
+  async migrateModelStorage(params: {
+    targetRoot: string;
+    moveGguf: boolean;
+    moveHf: boolean;
+    removeSource: boolean;
+  }): Promise<import('../types').ModelMigrationResult> {
+    return await invokeTyped('migrate_model_storage', params);
+  },
+
+  async onModelMigrationProgress(
+    callback: (progress: import('../types').ModelMigrationProgress) => void
+  ): Promise<UnlistenFn> {
+    return await listen<import('../types').ModelMigrationProgress>(
+      'model-storage://migrate-progress',
+      (event) => {
+        callback(event.payload);
+      }
+    );
+  },
+
   async getRuntimeModelCatalog(): Promise<import('../types').RuntimeModelCatalogItem[]> {
     return await invokeTyped('runtime_model_catalog');
   },

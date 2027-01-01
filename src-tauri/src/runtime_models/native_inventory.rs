@@ -598,7 +598,10 @@ pub(crate) fn snapshot_has_files(snapshot: &Path) -> bool {
     false
 }
 
-fn inspect_hf_repo_dir(repo_dir: &Path, folder_name: &str) -> Option<ScannedHfCacheEntry> {
+pub(crate) fn inspect_hf_repo_dir(
+    repo_dir: &Path,
+    folder_name: &str,
+) -> Option<ScannedHfCacheEntry> {
     let encoded = folder_name.strip_prefix("models--")?;
     if !encoded.contains("--") {
         return None;
@@ -713,6 +716,59 @@ fn load_catalog() -> CatalogFile {
         models: HashMap::new(),
         backends: HashMap::new(),
     })
+}
+
+pub(crate) fn load_catalog_hf_repo_map() -> HashMap<String, Vec<String>> {
+    let catalog = load_catalog();
+    let mut map: HashMap<String, Vec<String>> = HashMap::new();
+    for entries in catalog.models.values() {
+        for entry in entries {
+            if let Some(model_id) = entry.model_id.as_deref().map(str::trim)
+                && is_valid_hf_repo_id(model_id)
+            {
+                let key = model_id.to_lowercase();
+                let candidates = map.entry(key).or_default();
+                let val_lower = entry.value.trim().to_ascii_lowercase();
+                if !val_lower.is_empty()
+                    && !val_lower.ends_with("-gguf")
+                    && !candidates.contains(&val_lower)
+                {
+                    candidates.push(val_lower);
+                }
+                if let Some((_, repo_leaf)) = model_id.split_once('/') {
+                    let leaf_lower = repo_leaf.trim().to_ascii_lowercase();
+                    if !leaf_lower.is_empty()
+                        && !leaf_lower.ends_with("-gguf")
+                        && !candidates.contains(&leaf_lower)
+                    {
+                        candidates.push(leaf_lower);
+                    }
+                }
+            }
+            if let Some(caps) = entry.model_capabilities.as_ref()
+                && let Some(companions) = caps.get("hfCompanionRepos").and_then(|v| v.as_array())
+            {
+                for comp in companions {
+                    if let Some(repo_id) = comp.get("repoId").and_then(|v| v.as_str()).map(str::trim)
+                        && is_valid_hf_repo_id(repo_id)
+                    {
+                        let key = repo_id.to_lowercase();
+                        let candidates = map.entry(key).or_default();
+                        if let Some((_, repo_leaf)) = repo_id.split_once('/') {
+                            let leaf_lower = repo_leaf.trim().to_ascii_lowercase();
+                            if !leaf_lower.is_empty()
+                                && !leaf_lower.ends_with("-gguf")
+                                && !candidates.contains(&leaf_lower)
+                            {
+                                candidates.push(leaf_lower);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    map
 }
 
 fn is_valid_hf_repo_id(reference: &str) -> bool {

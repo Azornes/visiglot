@@ -1366,6 +1366,62 @@ export interface RuntimeModelCacheSummary {
   deletedBytes?: number;
 }
 
+export interface StorageDiskInfo {
+  root: string;
+  freeBytes: number;
+  totalBytes: number;
+  isSystemDrive: boolean;
+  modelsBytes: number;
+  hfBytes: number;
+}
+
+export interface DuplicateModelCopy {
+  path: string;
+  sizeBytes: number;
+  kind: 'hf_cache' | 'local_repo' | string;
+  complete: boolean;
+  suggestedDelete: boolean;
+}
+
+export interface DuplicateModelGroup {
+  repoId: string;
+  totalReclaimableBytes: number;
+  copies: DuplicateModelCopy[];
+}
+
+export interface ModelStorageOverview {
+  activeModelsDir: string;
+  usingDefaultModelsDir: boolean;
+  activeHfCacheDir: string;
+  usingDefaultHfCacheDir: boolean;
+  extraModelsDirs: string[];
+  modelsDirSizeBytes: number;
+  hfCacheSizeBytes: number;
+  totalReclaimableDuplicateBytes: number;
+  disks: StorageDiskInfo[];
+  duplicates: DuplicateModelGroup[];
+}
+
+export interface ModelMigrationProgress {
+  phase: string;
+  currentItem: string;
+  copiedBytes: number;
+  totalBytes: number;
+  filesCopied: number;
+  totalFiles: number;
+  done: boolean;
+  error?: string | null;
+}
+
+export interface ModelMigrationResult {
+  newModelsDir?: string | null;
+  newHfCacheDir?: string | null;
+  filesCopied: number;
+  bytesCopied: number;
+  bytesRemoved: number;
+  warnings: string[];
+}
+
 export interface RuntimeModelOperationResult {
   backend: string;
   configuredReference: string;

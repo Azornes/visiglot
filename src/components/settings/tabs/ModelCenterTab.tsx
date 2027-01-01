@@ -23,6 +23,7 @@ import type {
   AudioCppDownloadProgress,
   AudioCppStatusResponse,
   CudaGpuInfo,
+  ModelStorageOverview,
   PythonBackendRuntimeStatus,
   PythonSetupStatus,
   RuntimeModelCacheSummary,
@@ -37,6 +38,7 @@ import {
 import { ModelCenterHeader } from './modelCenter/ModelCenterHeader';
 import { ModelCenterRuntimeSection } from './modelCenter/ModelCenterRuntimeSection';
 import { ModelCenterCacheSection } from './modelCenter/ModelCenterCacheSection';
+import { ModelCenterStorageBar } from './modelCenter/ModelCenterStorageBar';
 import { ModelCenterInventorySection } from './modelCenter/ModelCenterInventorySection';
 import { ModelCenterModals, type ModelCenterDeleteTarget } from './modelCenter/ModelCenterModals';
 
@@ -73,6 +75,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
   const [catalog, setCatalog] = useState<RuntimeModelCatalogItem[]>(() => buildCatalogFallbackItems());
   const [inventory, setInventory] = useState<RuntimeModelInventoryItem[]>([]);
   const [cacheSummary, setCacheSummary] = useState<RuntimeModelCacheSummary | null>(null);
+  const [storageOverview, setStorageOverview] = useState<ModelStorageOverview | null>(null);
 
   const [filter, setFilter] = useState<ModelCapabilityFilter>('all');
   const [commercialSafeOnly, setCommercialSafeOnly] = useState(false);
@@ -137,12 +140,14 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
 
       const reqs = buildDefaultInventoryRequests(resolvedCatalog);
       try {
-        const [inv, cache] = await Promise.all([
+        const [inv, cache, storage] = await Promise.all([
           api.getRuntimeModelInventory(reqs),
           api.getRuntimeModelCacheSummary(reqs).catch(() => null),
+          api.getRuntimeStorageOverview().catch(() => null),
         ]);
         setInventory(inv);
         setCacheSummary(cache);
+        setStorageOverview(storage);
       } catch {
         // Build static fallback view from catalog when runtime status is unavailable
         setInventory(
@@ -806,6 +811,13 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
         onStopNativeBackend={handleStopNativeBackend}
         onStartAudiocppSetup={handleStartAudiocppSetup}
         onStopAudiocpp={handleStopAudiocpp}
+      />
+
+      <ModelCenterStorageBar
+        t={t}
+        overview={storageOverview}
+        onStorageChanged={() => void refreshAll(true)}
+        onFeedback={setFeedback}
       />
 
       {/* Model Folders & Hugging Face Cache Configuration */}

@@ -57,7 +57,9 @@ import type {
   ModelListResult,
   ModelLoadRequest,
   ModelManagementRequest,
+  ModelMigrationResult,
   ModelStatus,
+  ModelStorageOverview,
   MossFormerEnhanceResult,
   MossFormerStemOutput,
   MultiOcrResult,
@@ -101,7 +103,7 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 221 as const;
+export const IPC_COMMAND_COUNT = 225 as const;
 
 export interface IpcCommandMap {
   voice_training_list_engines: { args: Record<string, never>; return: unknown[] };
@@ -249,6 +251,10 @@ export interface IpcCommandMap {
   runtime_model_inventory: { args: { models: ModelInventoryRequest[] }; return: RuntimeModelInventoryItem[] };
   runtime_model_cache_summary: { args: { models: ModelInventoryRequest[] }; return: RuntimeModelCacheSummary };
   prune_runtime_model_cache: { args: { models: ModelInventoryRequest[] }; return: RuntimeModelCacheSummary };
+  runtime_storage_overview: { args: Record<string, never>; return: ModelStorageOverview };
+  reveal_model_location: { args: { path: string }; return: boolean };
+  delete_duplicate_model_copy: { args: { path: string }; return: number };
+  migrate_model_storage: { args: { targetRoot: string; moveGguf: boolean; moveHf: boolean; removeSource: boolean }; return: ModelMigrationResult };
   runtime_model_catalog: { args: Record<string, never>; return: RuntimeModelCatalogItem[] };
   start_runtime_model_download: { args: { request: ModelManagementRequest }; return: RuntimeBackendJobStart };
   install_transcribe_runtime: { args: Record<string, never>; return: boolean };
@@ -477,6 +483,10 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'runtime_model_inventory',
   'runtime_model_cache_summary',
   'prune_runtime_model_cache',
+  'runtime_storage_overview',
+  'reveal_model_location',
+  'delete_duplicate_model_copy',
+  'migrate_model_storage',
   'runtime_model_catalog',
   'start_runtime_model_download',
   'install_transcribe_runtime',

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ChevronRight,
   Download,
+  FolderOpen,
   Loader2,
   Play,
   Square,
@@ -11,6 +12,8 @@ import {
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { ProgressBar } from '../../../../shared-ui';
+import { api } from '../../../../api/tauri';
+import { logger } from '../../../../services/logger';
 import {
   computeDownloadFraction,
   computeModelGrade,
@@ -103,6 +106,16 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
       ? catalogMeta.modelCapabilities.hfEstimatedSizeBytes
       : null;
   const hfCompanionRepos = catalogMeta?.modelCapabilities?.hfCompanionRepos ?? [];
+  const getDriveLabel = (filePath?: string | null): string | null => {
+    if (!filePath) return null;
+    const match = filePath.replace(/^\\\\\?\\/, '').match(/^([A-Za-z]:)/);
+    return match ? match[1].toUpperCase() : null;
+  };
+  const handleRevealPath = (filePath: string) => {
+    void api.revealModelLocation(filePath).catch((err) => {
+      logger.error('ModelCenterInventoryRow', 'Failed opening model location', err);
+    });
+  };
   const renderHfTrainingRow = (inline: boolean) => {
     if (!item.hfCacheRepoId) return null;
     return (
@@ -123,15 +136,33 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
               {item.hfCacheRepoId}
             </code>
             {item.hfCacheDownloaded ? (
-              <span
-                className="text-[10px] px-1.5 py-0.5 rounded-full font-medium tabular-nums"
-                style={{
-                  backgroundColor: 'color-mix(in srgb, var(--c-processing) 15%, transparent)',
-                  color: 'var(--c-processing)',
-                }}
-              >
-                {formatModelBytes(item.hfCacheSizeBytes)}
-              </span>
+              <>
+                {getDriveLabel(item.hfCacheLocation) && (
+                  <span className="text-[10px] px-1 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-mono shrink-0">
+                    {getDriveLabel(item.hfCacheLocation)}
+                  </span>
+                )}
+                <span
+                  className="text-[10px] px-1.5 py-0.5 rounded-full font-medium tabular-nums"
+                  style={{
+                    backgroundColor: 'color-mix(in srgb, var(--c-processing) 15%, transparent)',
+                    color: 'var(--c-processing)',
+                  }}
+                >
+                  {formatModelBytes(item.hfCacheSizeBytes)}
+                </span>
+                {item.hfCacheLocation && (
+                  <button
+                    type="button"
+                    onClick={() => handleRevealPath(item.hfCacheLocation!)}
+                    title={t('modelCenter.openLocationBtn')}
+                    aria-label={t('modelCenter.openLocationBtn')}
+                    className="p-0.5 rounded text-[var(--fg-dim)] hover:text-[var(--accent)] hover:bg-[var(--panel-hover)] cursor-pointer shrink-0"
+                  >
+                    <FolderOpen size={11} />
+                  </button>
+                )}
+              </>
             ) : (
               hfEstimatedSizeBytes != null && (
                 <span
@@ -488,7 +519,7 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
         {/* MODEL column */}
         <div className="min-w-0 flex flex-col gap-0.5">
           <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-1 min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setDetailsOpen((prev) => !prev)}
@@ -499,7 +530,7 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
                 title={
                   detailsOpen ? t('modelCenter.detailsHide') : t('modelCenter.detailsShow')
                 }
-                className="flex items-center gap-1 min-w-0 text-start cursor-pointer group/title"
+                className="flex items-center gap-1 min-w-0 shrink-0 max-w-full text-start cursor-pointer group/title"
               >
                 <ChevronRight
                   size={13}
@@ -512,7 +543,7 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
                 </span>
               </button>
 
-              <div className="flex items-center gap-1 min-w-0 shrink-0 flex-wrap">
+              <div className="flex items-center gap-1 min-w-0 flex-wrap">
                 {catalogMeta?.recommended && (
                   <span
                     className="inline-flex items-center text-[var(--accent)]"
@@ -650,9 +681,9 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
                 {catalogMeta?.license &&
                   (licenseTier === 'non-commercial' || licenseTier === 'conditional') && (
                     <span
-                      className="text-[10px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap leading-none"
+                      className="text-[10px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap leading-none max-w-[180px] truncate"
                       style={licenseStyle}
-                      title={licenseTitle}
+                      title={`${catalogMeta.license} — ${licenseTitle}`}
                     >
                       {catalogMeta.license}
                     </span>
@@ -752,6 +783,30 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
                 <code className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)] truncate max-w-[260px]">
                   {chosenQuantObj.filename} ({formatModelBytes(chosenQuantObj.sizeBytes)})
                 </code>
+              </span>
+            )}
+            {item.downloaded && item.location && (
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                {getDriveLabel(item.location) && (
+                  <span className="text-[10px] px-1 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-mono shrink-0">
+                    {getDriveLabel(item.location)}
+                  </span>
+                )}
+                <code
+                  className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)] truncate max-w-[320px]"
+                  title={item.location}
+                >
+                  {item.location}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => handleRevealPath(item.location!)}
+                  title={t('modelCenter.openLocationBtn')}
+                  aria-label={t('modelCenter.openLocationBtn')}
+                  className="p-0.5 rounded text-[var(--fg-dim)] hover:text-[var(--accent)] hover:bg-[var(--panel-hover)] cursor-pointer shrink-0"
+                >
+                  <FolderOpen size={11} />
+                </button>
               </span>
             )}
             {item.hfCacheDownloaded && item.hfCacheLocation && (
