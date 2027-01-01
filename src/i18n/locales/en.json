@@ -2147,7 +2147,7 @@
     "speechGgufMaybeIncompatible": "Unverified architecture",
     "aboutSetupWizardBtn": "Run Setup Wizard",
     "aboutWhatsNewBtn": "What's New",
-    "aboutCheckUpdateBtn": "Check for Updates",
+    "aboutCheckUpdateBtn": "Check installer update",
     "aboutCheckingUpdate": "Checking...",
     "aboutInstallUpdateBtn": "Install v{{version}}",
     "aboutUpdateUnconfigured": "In-app updater is ready, but no signing public key (VISIGLOT_UPDATER_PUBKEY) is configured for this build.",

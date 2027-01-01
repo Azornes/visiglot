@@ -311,7 +311,7 @@ const SubtitleTableRow = memo(
           }
           onContextMenu={(e) => onRowContextMenu(entry.index, 'translated', e)}
           dir="auto"
-          className="pe-1 truncate select-text content-font"
+          className="px-2 truncate select-text content-font"
         >
           {editingField === 'translated' ? (
             <input

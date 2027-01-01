@@ -776,7 +776,8 @@ export function SettingsTabRenderer({
           onResetToDefaults={handleReset}
           logsTooltipText={t('tooltips.logsDiagnostics')}
           appName="Visiglot Desktop"
-          environmentLabel="Visiglot Desktop (Tauri 2 + Rust)"
+          appVersion={VISIGLOT_APP_VERSION}
+          environmentLabel={`Visiglot v${VISIGLOT_APP_VERSION} (Tauri 2 + Rust)`}
         />
       </KeepAliveTabPanel>
 

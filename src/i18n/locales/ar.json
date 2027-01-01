@@ -2147,7 +2147,7 @@
     "speechGgufMaybeIncompatible": "معمارية غير متحقق منها",
     "aboutSetupWizardBtn": "تشغيل معالج الإعداد",
     "aboutWhatsNewBtn": "ما الجديد",
-    "aboutCheckUpdateBtn": "التحقق من التحديثات",
+    "aboutCheckUpdateBtn": "التحقق من تحديث المثبّت",
     "aboutCheckingUpdate": "جارٍ التحقق...",
     "aboutInstallUpdateBtn": "تثبيت v{{version}}",
     "aboutUpdateUnconfigured": "محدّث التطبيق جاهز، لكن لم يتم تكوين مفتاح التوقيع العام (VISIGLOT_UPDATER_PUBKEY) لهذا الإصدار.",
