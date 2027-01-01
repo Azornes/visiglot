@@ -3323,7 +3323,7 @@
       "legendOcrBounds": "إطار OCR الضيق",
       "legendRenderBox": "مربع النص المحسوب",
       "legendOverMerge": "تحذير: دمج زائد للكتل",
-      "legendBleedZone": "تسرّب النص الأصلي (وسم للكتلة المحددة أو >6% عند عدم التحديد)",
+      "legendBleedZone": "تسرّب النص الأصلي (≤1% نظيف · 1–6% طفيف · >6% وسم؛ الكتلة المحددة تعرض % دائمًا)",
       "legendCleanZone": "ترميم نظيف (≤1%)",
       "ghostColShort": "تسرّب",
       "abMinorGainHint": "تحسّن طفيف دون عتبة الفوز المرجّحة البالغة 0.8 نقطة",
@@ -4033,7 +4033,9 @@
       "noModelsInstalledYet": "لا توجد نماذج TTS مثبتة على هذا الحاسوب بعد. قم بتنزيل نموذج من الكتالوج أدناه أو مركز النماذج.",
       "runSingleBtn": "توليد عينة (1)"
     },
-    "notApplicableShort": "غ.م."
+    "notApplicableShort": "غ.م.",
+    "colEmptyFp": "خلفية نظيفة",
+    "configureBtn": "إعداد"
   },
   "common": {
     "copied": "تم النسخ",

@@ -1239,8 +1239,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
             </div>
           }
         >
-          <ChartsMatrixTab
+        <ChartsMatrixTab
           matrixMode={matrixMode}
+          onNavigateSettings={onNavigateSettings}
           onChangeMatrixMode={(mode) => {
             setMatrixMode(mode);
             setSortColumn('overallScore');

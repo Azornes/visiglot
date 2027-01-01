@@ -1355,6 +1355,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
             : null,
         row.category !== 'tts' ? row.category.toUpperCase() : null,
         row.vramGb !== null ? `${row.vramGb.toFixed(0)} GB VRAM` : null,
+        !row.installed && row.diskGb !== null ? `${row.diskGb.toFixed(1)} GB` : null,
         row.sampleRate !== null ? `${(row.sampleRate / 1000).toFixed(1)} kHz` : null,
       ]
         .filter(Boolean)
@@ -1464,7 +1465,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   title={t('benchmarks.voiceArena.unavailableReasonTip', {
                     defaultValue: 'Requires training or separate runtime; unavailable for live synthesis in this mode.',
                   })}
-                  className="text-[10px] px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] whitespace-nowrap"
+                  className="text-[10.5px] font-medium text-[var(--fg-dim)] italic whitespace-nowrap"
                 >
                   {t(`benchmarks.voiceArena.compat.${compat.reasonKey}`, {
                     defaultValue: t('benchmarks.voiceArena.trainingOnlyBadge', { defaultValue: 'Unavailable' }),
@@ -2989,7 +2990,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                       placeholder={t('benchmarks.voiceArena.searchPlaceholder', {
                         defaultValue: 'Filter...',
                       })}
-                      className="ps-6 pe-2 py-1 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[11px] text-[var(--fg)] w-36"
+                      className="ps-6 pe-2 py-1 rounded-md border border-[var(--border-strong)] bg-[var(--control-bg)] text-[11px] text-[var(--fg)] w-48"
                     />
                   </div>
                 </div>
@@ -3120,7 +3121,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
             </div>
 
             {/* Grouped model cards */}
-            <div className="p-3.5 pb-4 space-y-3 max-h-[21rem] overflow-y-auto">
+            <div className="p-3.5 pb-4 space-y-3 max-h-[26rem] overflow-y-auto">
               {/* Group 1: Local & ready */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-[var(--c-new)]">
@@ -3306,7 +3307,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                     data-testid="voice-arena-run-btn"
                     disabled={selectedRunnableCount === 0 || !promptText.trim()}
                     onClick={() => void handleRunSelected()}
-                    className="px-3.5 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11.5px] font-semibold flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11.5px] font-semibold flex items-center gap-1.5 disabled:opacity-100 disabled:bg-[var(--control-bg)] disabled:text-[var(--fg-dim)] disabled:border disabled:border-[var(--border-strong)] cursor-pointer disabled:cursor-not-allowed"
                   >
                     <Play size={12} />
                     <span>

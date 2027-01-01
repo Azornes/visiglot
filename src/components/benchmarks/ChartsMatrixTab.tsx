@@ -117,6 +117,7 @@ export interface ChartsMatrixTabProps {
     engineAId: string,
     engineBId?: string
   ) => void;
+  onNavigateSettings?: () => void;
 }
 
 const MetricBarCell: React.FC<{ value: number; suffix?: string }> = ({
@@ -233,6 +234,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
   onToggleIncludeSimulated,
   onInspectEngine,
   onOpenHeadToHeadDiff,
+  onNavigateSettings,
 }) => {
   const { t } = useTranslation();
   const [tableViewMode, setTableViewMode] = useState<'simple' | 'expert'>('simple');
@@ -745,7 +747,9 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     >
                       Sep.
                     </th>
-                    <th className="py-2 px-2">FP Empty</th>
+                    <th className="py-2 px-2 whitespace-nowrap">
+                      {t('benchmarks.colEmptyFp', { defaultValue: 'Bg clean' })}
+                    </th>
                     <th
                       className={sortThClass('warmP50Ms')}
                       onClick={() => onSort('warmP50Ms')}
@@ -1017,8 +1021,12 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                           <td className="py-2 px-2 font-mono text-[11px] tabular-nums whitespace-nowrap">
                             {(e.emptyFrameTestedCount ?? 0) > 0 && e.emptyFrameCleanScore !== null ? (
                               <span
-                                className={`whitespace-nowrap ${
-                                  (e.falsePositiveCount ?? 0) === 0 ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'
+                                className={`whitespace-nowrap font-bold ${
+                                  (e.emptyFrameCleanScore ?? 0) >= 75
+                                    ? 'text-emerald-400'
+                                    : (e.emptyFrameCleanScore ?? 0) >= 55
+                                      ? 'text-amber-400'
+                                      : 'text-red-400'
                                 }`}
                               >
                                 {e.emptyFrameCleanScore}% ({e.falsePositiveCount} FP)
@@ -1045,7 +1053,11 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     )}
 
                     <td
-                      className="py-2 px-2 text-end min-w-[155px] whitespace-nowrap sticky end-0 z-10 bg-[var(--panel)] border-s border-[var(--border)]/45"
+                      className={`py-2 px-2 text-end min-w-[155px] whitespace-nowrap sticky end-0 z-10 border-s border-[var(--border)]/45 ${
+                        isCompared
+                          ? 'bg-[color-mix(in_srgb,var(--accent)_10%,var(--panel))]'
+                          : 'bg-[var(--panel)]'
+                      }`}
                       onClick={(ev) => ev.stopPropagation()}
                     >
                       <div className="inline-flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
@@ -1059,16 +1071,29 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             label={t('benchmarks.diagnosis', { defaultValue: 'Diagnostics' }).replace(':', '')}
                           />
                         )}
-                        <BenchmarkTestButton
-                          engineId={e.id}
-                          testingEngineId={testingEngineId}
-                          isStopping={isStopping}
-                          isBatchRunning={isBatchRunning}
-                          testActionLabel={getTestActionLabel(e)}
-                          onTest={() => onTestSingleOcr(e.id)}
-                          onStopTest={onStopTest}
-                          data-testid={`test-ocr-${e.id}`}
-                        />
+                        {!e.tested &&
+                        onNavigateSettings &&
+                        classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category === 'missing_config' ? (
+                          <button
+                            type="button"
+                            data-testid={`test-ocr-${e.id}`}
+                            onClick={onNavigateSettings}
+                            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[10.5px] font-semibold text-[var(--fg-heading)] cursor-pointer transition-colors whitespace-nowrap"
+                          >
+                            {t('benchmarks.configureBtn', { defaultValue: 'Configure' })}
+                          </button>
+                        ) : (
+                          <BenchmarkTestButton
+                            engineId={e.id}
+                            testingEngineId={testingEngineId}
+                            isStopping={isStopping}
+                            isBatchRunning={isBatchRunning}
+                            testActionLabel={getTestActionLabel(e)}
+                            onTest={() => onTestSingleOcr(e.id)}
+                            onStopTest={onStopTest}
+                            data-testid={`test-ocr-${e.id}`}
+                          />
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1413,7 +1438,11 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     )}
 
                     <td
-                      className="py-2 px-2 text-end min-w-[155px] whitespace-nowrap sticky end-0 z-10 bg-[var(--panel)] border-s border-[var(--border)]/45"
+                      className={`py-2 px-2 text-end min-w-[155px] whitespace-nowrap sticky end-0 z-10 border-s border-[var(--border)]/45 ${
+                        isCompared
+                          ? 'bg-[color-mix(in_srgb,var(--accent)_10%,var(--panel))]'
+                          : 'bg-[var(--panel)]'
+                      }`}
                       onClick={(ev) => ev.stopPropagation()}
                     >
                       <div className="inline-flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
@@ -1427,16 +1456,29 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             label={t('benchmarks.diagnosis', { defaultValue: 'Diagnostics' }).replace(':', '')}
                           />
                         )}
-                        <BenchmarkTestButton
-                          engineId={e.id}
-                          testingEngineId={testingEngineId}
-                          isStopping={isStopping}
-                          isBatchRunning={isBatchRunning}
-                          testActionLabel={getTestActionLabel(e)}
-                          onTest={() => onTestSingleTranslator(e.id)}
-                          onStopTest={onStopTest}
-                          data-testid={`test-translator-${e.id}`}
-                        />
+                        {!e.tested &&
+                        onNavigateSettings &&
+                        classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category === 'missing_config' ? (
+                          <button
+                            type="button"
+                            data-testid={`test-translator-${e.id}`}
+                            onClick={onNavigateSettings}
+                            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[10.5px] font-semibold text-[var(--fg-heading)] cursor-pointer transition-colors whitespace-nowrap"
+                          >
+                            {t('benchmarks.configureBtn', { defaultValue: 'Configure' })}
+                          </button>
+                        ) : (
+                          <BenchmarkTestButton
+                            engineId={e.id}
+                            testingEngineId={testingEngineId}
+                            isStopping={isStopping}
+                            isBatchRunning={isBatchRunning}
+                            testActionLabel={getTestActionLabel(e)}
+                            onTest={() => onTestSingleTranslator(e.id)}
+                            onStopTest={onStopTest}
+                            data-testid={`test-translator-${e.id}`}
+                          />
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1522,7 +1564,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             ? 'bg-sky-500/18 text-sky-300 border-sky-500/35'
                             : val >= 55
                               ? 'bg-amber-500/18 text-amber-300 border-amber-500/35'
-                              : 'bg-rose-500/20 text-rose-300 border-rose-500/40';
+                              : 'bg-rose-500/20 text-rose-200 border-rose-500/40';
                     return (
                       <td key={col.key} className="py-1.5 px-1.5 text-center">
                         <span

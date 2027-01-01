@@ -775,7 +775,7 @@ export function buildLanguageDomainHeatmapWithContext(
     { key: 'dark_ui', label: 'Ciemne UI' },
     { key: 'shadow_3d', label: 'Cień 3D' },
     { key: 'rw_png', label: 'RW PNG' },
-    { key: 'empty_fp', label: 'Puste FP' },
+    { key: 'empty_fp', label: 'Czyste tło' },
   ];
   const trustedOcr = filterTrustedProfiles(
     ctx.ocrBenchmarks.filter((o) => o.tested && o.role !== 'layout_detector'),

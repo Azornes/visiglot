@@ -1064,7 +1064,11 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
         <div
           data-testid="tested-ocr-column"
           className={`bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3 ${
-            podiumLayout.shouldStretchColumns && showAllOcr === showAllTranslators ? 'h-full' : ''
+            podiumLayout.shouldStretchColumns && showAllOcr === showAllTranslators
+              ? 'h-full'
+              : !showAllOcr && showAllTranslators
+                ? 'lg:sticky lg:top-4 lg:self-start'
+                : ''
           }`}
         >
           <div className="flex items-center justify-between border-b border-[var(--border)] pb-2.5">
@@ -1431,7 +1435,11 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
         <div
           data-testid="tested-translator-column"
           className={`bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3 ${
-            podiumLayout.shouldStretchColumns && showAllOcr === showAllTranslators ? 'h-full' : ''
+            podiumLayout.shouldStretchColumns && showAllOcr === showAllTranslators
+              ? 'h-full'
+              : showAllOcr && !showAllTranslators
+                ? 'lg:sticky lg:top-4 lg:self-start'
+                : ''
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">

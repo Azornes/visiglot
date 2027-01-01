@@ -3323,7 +3323,7 @@
       "legendOcrBounds": "Enger OCR-Rahmen",
       "legendRenderBox": "Berechneter Textrahmen",
       "legendOverMerge": "Warnung: verschmolzene Blöcke",
-      "legendBleedZone": "Original-Durchscheinen (Markierung für gewählten Block oder >6% ohne Auswahl)",
+      "legendBleedZone": "Original-Durchscheinen (≤1% sauber · 1–6% schwach · >6% Markierung; gewählter Block zeigt exakt %)",
       "legendCleanZone": "Sauberes Inpainting (≤1%)",
       "ghostColShort": "Durchsch.",
       "abMinorGainHint": "Geringe Verbesserung unter der 0,8-Pkt.-Gewinnschwelle",
@@ -4033,7 +4033,9 @@
       "noModelsInstalledYet": "Auf diesem PC sind noch keine TTS-Modelle installiert. Laden Sie ein Modell aus dem Katalog oder dem Modellzentrum herunter.",
       "runSingleBtn": "Probe erzeugen (1)"
     },
-    "notApplicableShort": "k. A."
+    "notApplicableShort": "k. A.",
+    "colEmptyFp": "Hintergr. sauber",
+    "configureBtn": "Konfigurieren"
   },
   "common": {
     "copied": "Kopiert",

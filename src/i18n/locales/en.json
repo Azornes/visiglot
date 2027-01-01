@@ -3323,7 +3323,7 @@
       "legendOcrBounds": "OCR tight box",
       "legendRenderBox": "Solved render box",
       "legendOverMerge": "Over-merge warning",
-      "legendBleedZone": "Original text bleed (pill shown for selected block, or >6% when none selected)",
+      "legendBleedZone": "Original text bleed (≤1% clean · 1–6% trace · >6% pill; selected block always shows exact %)",
       "legendCleanZone": "Clean inpainting (≤1%)",
       "ghostColShort": "Bleed",
       "abMinorGainHint": "Minor improvement below the 0.8 pt weighted winner threshold",
@@ -4033,7 +4033,9 @@
       "noModelsInstalledYet": "No TTS models are installed on this PC yet. Download a model from the catalog below or Model Center.",
       "runSingleBtn": "Generate sample (1)"
     },
-    "notApplicableShort": "n/a"
+    "notApplicableShort": "n/a",
+    "colEmptyFp": "Bg clean",
+    "configureBtn": "Configure"
   },
   "common": {
     "copied": "Copied",

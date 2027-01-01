@@ -346,14 +346,15 @@ function buildCaptureScript({ url, moduleName, shots, locale, theme, opts, runDi
         localStorage.clear();
         localStorage.setItem('i18nextLng', loc);
         localStorage.setItem('visiglot_locale', loc);
-        const themeId = th === 'light' ? 'paper' : 'midnight';
+        const isLight = th === 'light';
         try {
           if (window.__TAURI_INTERNALS__?.invoke) {
             const settings = await window.__TAURI_INTERNALS__.invoke('get_settings');
             if (settings && settings.ui) {
               settings.ui.language = loc;
-              if (th === 'light') settings.ui.theme = 'paper';
-              else if (settings.ui.theme === 'paper') settings.ui.theme = 'midnight';
+              settings.ui.theme = isLight ? 'light' : 'dark';
+              if (isLight) settings.ui.light_theme_preset = 'paper';
+              else settings.ui.dark_theme_preset = 'midnight';
               await window.__TAURI_INTERNALS__.invoke('save_settings', { settings });
               return;
             }
@@ -362,7 +363,12 @@ function buildCaptureScript({ url, moduleName, shots, locale, theme, opts, runDi
         try {
           const raw = localStorage.getItem('visiglot_browser_settings_v1');
           const parsed = raw ? JSON.parse(raw) : {};
-          parsed.ui = { ...(parsed.ui || {}), language: loc, ...(th === 'light' ? { theme: themeId } : {}) };
+          parsed.ui = {
+            ...(parsed.ui || {}),
+            language: loc,
+            theme: isLight ? 'light' : 'dark',
+            ...(isLight ? { light_theme_preset: 'paper' } : { dark_theme_preset: 'midnight' }),
+          };
           localStorage.setItem('visiglot_browser_settings_v1', JSON.stringify(parsed));
         } catch {}
       }, { loc: locale, th: theme });

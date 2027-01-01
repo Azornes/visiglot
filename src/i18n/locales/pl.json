@@ -2830,7 +2830,7 @@
     "headerNeedsKeyTooltip": "Silniki wymagające skonfigurowania klucza API w Ustawieniach przed pomiarem",
     "headerBlockedBadge": "Zablokowane: {{count}}",
     "headerBlockedTooltip": "Darmowe scrapery chwilowo blokowane przez dostawcę (WAF/limity/region)",
-    "headerPendingBadge": "Oczekuje: {{count}}",
+    "headerPendingBadge": "Do testu: {{count}}",
     "headerPendingTooltip": "Dostępne silniki czekające na pierwszy pomiar na tym PC",
     "realMeasurementRunning": "Wykonywanie prawdziwego pomiaru...",
     "includeSimulatedToggle": "Uwzględnij symulacje przeglądarkowe (Mock)",
@@ -3037,7 +3037,7 @@
     "runnerSamplesCount": "{{count}} ocen",
     "runnerScenesCount": "{{count}} scen",
     "runnerWaitingPc": "Oczekuje na PC: {{count}}",
-    "runnerCustomShotTitle": "Przetestuj własny zrzut ekranu (Upload / Ctrl+V)",
+    "runnerCustomShotTitle": "Przetestuj własny zrzut ekranu (Wgraj / Ctrl+V)",
     "runnerCustomShotSubtitle": "Sprawdź czas i odczyt OCR na swoim obrazie z gry lub mangi",
     "runnerUploadShotBtn": "Wybierz plik zrzutu",
     "runnerPasteShotBtn": "Wklej ze schowka",
@@ -3247,7 +3247,7 @@
       "heatmapLayoutDetectorNote": "Bez {{count}} detektora układu (tylko ramki)",
       "heatmapUnitHint": "Ogółem: pkt · Kolumny: % trafności"
     },
-    "cloneBadge": "Klon {{engine}} ({{pct}}%)",
+    "cloneBadge": "Zbieżność z {{engine}}: {{pct}}%",
     "cloneTooltip": "{{pct}}% identycznych wyników względem {{engine}} (możliwy alias lub wspólny backend).",
     "compareRadarAria": "Porównaj {{name}} na wykresie radarowym",
     "contrastiveShort": "Kontr.",
@@ -3323,7 +3323,7 @@
       "legendOcrBounds": "Ciasna ramka OCR",
       "legendRenderBox": "Docelowa ramka tekstu",
       "legendOverMerge": "Ostrzeżenie: scalone bloki",
-      "legendBleedZone": "Przebicie oryginału (etykieta dla zaznaczonego bloku lub >6% bez zaznaczenia)",
+      "legendBleedZone": "Przebicie oryginału (≤1% czyste · 1–6% śladowe · >6% etykieta; zaznaczony blok zawsze pokazuje %)",
       "legendCleanZone": "Czysty inpainting (≤1%)",
       "ghostColShort": "Przebicie",
       "abMinorGainHint": "Drobna poprawa poniżej progu 0,8 pkt wymaganego do wskazania zwycięzcy",
@@ -3745,7 +3745,7 @@
       "provUntestedBadge": "Nieprzetestowane",
       "provSimLabel": "Symulacja przeglądarkowa / Estymacja",
       "provSimBadge": "Symulacja",
-      "provUserPcLabel": "Pomiar na żywo na tym PC (natywny Tauri)",
+      "provUserPcLabel": "Lokalny (Tauri)",
       "provUserPcBadge": "Twój PC",
       "provBaselineCanvasLabel": "Baza referencyjna (zestaw wizualny Canvas)",
       "provBaselineCanvasBadge": "Ref Canvas",
@@ -3786,7 +3786,7 @@
       "glossary_rpg_aetheria_title": "Egzekwowanie glosariusza RPG: Kroniki Aetherii",
       "fuzzy_cache_rpg_jitter_12_title": "Drgania OCR i rozmyta pamięć tłumaczeń (12 klatek)",
       "layoutPreset_default": "Domyślny zbalansowany",
-      "layoutPreset_wide_inpaint": "Szerokie pole In-Paint",
+      "layoutPreset_wide_inpaint": "Szerokie pole inpainting",
       "layoutPreset_compact_font": "Kompaktowy gęsty font",
       "layoutPreset_solid_hud_mask": "Pełna maska HUD o wysokim kontraście"
     },
@@ -3941,7 +3941,7 @@
       "plTierWeakBase": "Słaba baza PL",
       "plTierEosCollapse": "Ryzyko pętli EOS",
       "plTierUntested": "Nietestowane",
-      "plScalingTitle": "Gotowość PL i skalowanie LoRA",
+      "plScalingTitle": "Gotowość PL (TTS)",
       "plScalingHint": "Automatycznie wykrywa modele ze słabą polską wymową lub pętlą EOS na podstawie próbek i pomiarów na żywo.",
       "plScalingFilterClear": "Wszystkie",
       "plMeasuredDelta": "WER PL {{from}}% → {{to}}% ({{steps}} kr., SIM {{sim}}%)",
@@ -4033,7 +4033,9 @@
       "noModelsInstalledYet": "Brak zainstalowanych modeli TTS na tym PC. Pobierz model z katalogu poniżej lub Centrum Modeli.",
       "runSingleBtn": "Generuj próbkę (1)"
     },
-    "notApplicableShort": "nd."
+    "notApplicableShort": "nd.",
+    "colEmptyFp": "Czyste tło",
+    "configureBtn": "Skonfiguruj"
   },
   "common": {
     "copied": "Skopiowano",

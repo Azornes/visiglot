@@ -1133,8 +1133,8 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                       : 'text-[var(--fg-dim)]'
                 }`}
               >
-                Δ {abReport.deltaGhostingPct >= 0 ? '+' : ''}
-                {abReport.deltaGhostingPct}%
+                ({abReport.deltaGhostingPct >= 0 ? '+' : ''}
+                {abReport.deltaGhostingPct}%)
               </span>
             </div>
           </div>
@@ -1158,8 +1158,8 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                       : 'text-[var(--fg-dim)]'
                 }`}
               >
-                Δ {abReport.deltaTypographyScore >= 0 ? '+' : ''}
-                {abReport.deltaTypographyScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
+                ({abReport.deltaTypographyScore >= 0 ? '+' : ''}
+                {abReport.deltaTypographyScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })})
               </span>
             </div>
           </div>
@@ -1182,8 +1182,8 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                       : 'text-[var(--fg-dim)]'
                 }`}
               >
-                Δ {abReport.deltaOverflowPct >= 0 ? '+' : ''}
-                {abReport.deltaOverflowPct}%
+                ({abReport.deltaOverflowPct >= 0 ? '+' : ''}
+                {abReport.deltaOverflowPct}%)
               </span>
             </div>
           </div>
@@ -1206,8 +1206,8 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                       : 'text-[var(--fg-dim)]'
                 }`}
               >
-                Δ {abReport.deltaPsnrDb >= 0 ? '+' : ''}
-                {abReport.deltaPsnrDb} dB
+                ({abReport.deltaPsnrDb >= 0 ? '+' : ''}
+                {abReport.deltaPsnrDb} dB)
               </span>
             </div>
           </div>
