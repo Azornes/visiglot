@@ -27,6 +27,22 @@ export interface BuildSettingsNavGroupsParams {
   nativePluginsCount: number;
 }
 
+const LLM_PRESET_BADGE_LABELS: Record<string, string> = {
+  openai: 'OpenAI',
+  groq: 'Groq',
+  deepseek: 'DeepSeek',
+  openrouter: 'OpenRouter',
+  ollama: 'Ollama',
+  lm_studio: 'LM Studio',
+  custom: 'Custom',
+};
+
+function formatLlmPresetBadge(preset?: string): string {
+  const key = (preset || '').trim().toLowerCase();
+  if (!key) return 'AI';
+  return LLM_PRESET_BADGE_LABELS[key] || preset!;
+}
+
 export function buildSettingsNavGroups({
   t,
   enabledOcrCount,
@@ -91,7 +107,10 @@ export function buildSettingsNavGroups({
           id: 'tts' as const,
           label: t('nav.settingsTabs.tts', { defaultValue: 'Speech Synthesis (TTS)' }),
           icon: Volume2,
-          badge: ttsBadge,
+          badge:
+            ttsBadge === 'System'
+              ? t('settings.badgeSystem', { defaultValue: 'System' })
+              : ttsBadge,
           keywords: ['tts', 'synthesis', 'voice', 'audio', 'sound', 'piper', 'pocket', 'web speech', 'openai'],
         },
         {
@@ -110,7 +129,7 @@ export function buildSettingsNavGroups({
           id: 'llm' as const,
           label: t('nav.settingsTabs.llm', { defaultValue: 'LLM & AI Models' }),
           icon: Bot,
-          badge: (llmProviderPreset || 'AI').toUpperCase(),
+          badge: formatLlmPresetBadge(llmProviderPreset),
           keywords: ['llm', 'ai', 'openai', 'ollama', 'groq', 'vision', 'audio', 'tts', 'lm studio', 'prompt'],
         },
         {

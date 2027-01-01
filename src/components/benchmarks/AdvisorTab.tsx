@@ -506,12 +506,12 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 </span>
               </div>
             )}
-            <span className="text-[11px] text-[var(--fg-dim)]">
+            <span className="text-[11px] text-[var(--fg-dim)] min-w-0 max-w-full break-words">
               {t('benchmarks.activeConfigLabel', {
                 defaultValue: 'Active in app:',
               })}{' '}
               <strong className="text-[var(--fg-heading)] font-semibold" title={`${activeOcrId} + ${activeTranslatorId}`}>
-                {activeOcrDisplayName} + {activeTranslatorDisplayName}
+                <bdi dir="ltr">{activeOcrDisplayName} + {activeTranslatorDisplayName}</bdi>
               </strong>
             </span>
           </div>
@@ -795,7 +795,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     }
                     className="text-[10.5px] text-[var(--fg-dim)] tabular-nums"
                   >
-                    <bdi dir="ltr">Pipeline E2E: ~{e2eCombo.estimatedWarmLatencyMs} ms</bdi>
+                    <bdi dir="ltr">{t('benchmarks.pipelineE2eShort', { defaultValue: 'Pipeline E2E' })}: ~{e2eCombo.estimatedWarmLatencyMs} ms</bdi>
                     {e2eCombo.source === 'measured_e2e'
                       ? ` (${t('benchmarks.measuredE2eLabel', { defaultValue: 'Measured E2E' })})`
                       : ` (${t('benchmarks.estimatedShort', { defaultValue: 'Est.' })})`}
@@ -885,11 +885,15 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 </span>
                 {hudBudget.coldStartMs !== null && (
                   <span
+                    className="inline-flex items-center gap-1"
                     title={t('benchmarks.coldStartTooltip', {
                       defaultValue: 'One-time model load time on first run after app start',
                     })}
                   >
-                    <bdi dir="ltr">{t('benchmarks.coldShort', { defaultValue: 'Cold' })}: {(hudBudget.coldStartMs / 1000).toFixed(1)}s</bdi>
+                    <span>{t('benchmarks.coldShort', { defaultValue: 'Cold' })}:</span>
+                    <bdi dir="ltr" className="font-mono text-[var(--fg)]">
+                      {(hudBudget.coldStartMs / 1000).toFixed(1)} {t('benchmarks.secondsShort', { defaultValue: 's' })}
+                    </bdi>
                   </span>
                 )}
               </div>
@@ -1033,7 +1037,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
         {globalFreshness?.mostlyStale && (
           <div
             data-testid="global-freshness-banner"
-            className="text-[10.5px] text-[var(--fg-dim)] inline-flex flex-wrap items-center gap-1.5"
+            className="text-[10.5px] text-[var(--fg)] inline-flex flex-wrap items-center gap-1.5"
           >
             <AlertTriangle size={12} className="text-amber-400 shrink-0" />
             <span>
@@ -1143,7 +1147,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   testId: `ocr-device-bucket-${engine.id}`,
                   label:
                     engine.deviceBucket === 'cloud'
-                      ? 'Cloud'
+                      ? t('benchmarks.catCloud', { defaultValue: 'Cloud' })
                       : t('benchmarks.measuredOnDevice', {
                           device: engine.deviceBucket.toUpperCase(),
                           defaultValue: `Measured: ${engine.deviceBucket.toUpperCase()}`,
@@ -1541,7 +1545,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       ? t('benchmarks.catOffline', { defaultValue: 'Offline' })
                       : engine.category === 'api_key'
                         ? t('benchmarks.catApiKey', { defaultValue: 'API key' })
-                        : 'Cloud',
+                        : t('benchmarks.catCloud', { defaultValue: 'Cloud' }),
                   tone: 'muted',
                 },
               ];
@@ -1638,9 +1642,14 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       label: t('benchmarks.metricTranslationQuality', {
                         defaultValue: 'Translation quality',
                       }),
-                      value: `${engine.supportedQualityScore} ${t('benchmarks.ptsShort', {
-                        defaultValue: 'pts',
-                      })}`,
+                      value: (
+                        <>
+                          <bdi dir="ltr">{engine.supportedQualityScore}</bdi>{' '}
+                          <span className="font-sans font-medium text-[var(--fg-dim)]">
+                            {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
+                          </span>
+                        </>
+                      ),
                       verdict: t(qualVerdict.labelKey, { defaultValue: qualVerdict.defaultLabel }),
                       verdictTone:
                         qualVerdict.tier === 'high'

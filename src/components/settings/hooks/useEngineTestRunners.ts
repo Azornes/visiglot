@@ -199,8 +199,10 @@ export function useTranslatorEngineTest({
   setFeedback: setExternalFeedback,
   t,
 }: UseTranslatorEngineTestOptions) {
-  const [transText, setTransText] = useState(
-    'Hello! This is a live translation test in Visiglot.'
+  const [transText, setTransText] = useState(() =>
+    t('settings.translationTestDefaultSample', {
+      defaultValue: 'Hello! This is a live translation test in Visiglot.',
+    })
   );
   const [localBusy, setLocalBusy] = useState(false);
   const [localFeedback, setLocalFeedback] = useState<TestFeedbackState | null>(null);

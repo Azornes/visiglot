@@ -270,8 +270,6 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
       className={isNativeDragOver ? 'rounded-2xl ring-2 ring-[var(--accent)]/45' : undefined}
     >
       <DropzoneCard
-      title={t('plugin.pluginTitle')}
-      description={t('plugin.pluginHeaderDesc')}
       headerHint={t('plugin.dropHint')}
       headerHintTitle={t('plugin.dropzoneBrowse')}
       accept=".dll,.js,.json"

@@ -1740,11 +1740,11 @@ export const OcrView = memo(({
 
         {/* Right Card: Translated Text */}
         <div className="dense-card !overflow-visible flex flex-col h-full">
-          <div className="dense-card-header flex-wrap gap-y-1.5">
-            <div className="dense-card-title flex-wrap">
+          <div className="dense-card-header gap-x-2">
+            <div className="dense-card-title min-w-0">
               <Sparkles size={14} color="var(--accent)" className="shrink-0" />
               <h3 className="text-xs font-semibold whitespace-nowrap">{t('ocr.translatedTextTitle')}</h3>
-              <span className="text-[11px] text-[var(--fg-dim)] font-mono whitespace-nowrap">
+              <span className="text-[11px] text-[var(--fg-dim)] font-mono whitespace-nowrap hidden xl:inline">
                 {t('ocr.wordCharStats', {
                   words: getTextStats(translatedText).words,
                   chars: translatedText.length,
@@ -1766,7 +1766,7 @@ export const OcrView = memo(({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
               {lastTmHit && ocrText.trim() && (
                 <button
                   type="button"
@@ -1777,7 +1777,7 @@ export const OcrView = memo(({
                   title={t('ocr.tmForceRetranslateTooltip')}
                 >
                   <RotateCcw size={11} className="text-[var(--accent)] shrink-0" />
-                  <span>{t('ocr.tmForceRetranslateBtn')}</span>
+                  <span className="hidden 2xl:inline">{t('ocr.tmForceRetranslateBtn')}</span>
                 </button>
               )}
               {/* Explain Nuances in AI Assistant */}
@@ -1795,11 +1795,12 @@ export const OcrView = memo(({
                     })
                   }
                   disabled={!ocrText.trim()}
-                  className="font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs whitespace-nowrap shrink-0 disabled:opacity-40"
+                  className="font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs whitespace-nowrap shrink-0 disabled:opacity-45"
                   title={t('chat.explainInAiTooltip')}
+                  aria-label={t('chat.explainInAiBtn')}
                 >
-                  <Bot size={11} className="text-[var(--accent)] shrink-0" />
-                  <span>{t('chat.explainInAiBtn')}</span>
+                  <Bot size={12} className="text-[var(--accent)] shrink-0" />
+                  <span className="hidden 2xl:inline">{t('chat.explainInAiBtn')}</span>
                 </button>
               )}
 
@@ -1821,11 +1822,12 @@ export const OcrView = memo(({
                     });
                   }}
                   disabled={!ocrText.trim() && !translatedText.trim()}
-                  className="font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs whitespace-nowrap shrink-0 disabled:opacity-40"
+                  className="font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs whitespace-nowrap shrink-0 disabled:opacity-45"
                   title={t('quickGlossary.buttonTooltip')}
+                  aria-label={t('quickGlossary.buttonLabel')}
                 >
-                  <BookOpen size={11} className="text-[var(--accent)] shrink-0" />
-                  <span>{t('quickGlossary.buttonLabel')}</span>
+                  <BookOpen size={12} className="text-[var(--accent)] shrink-0" />
+                  <span className="hidden 2xl:inline">{t('quickGlossary.buttonLabel')}</span>
                 </button>
               )}
 

@@ -160,7 +160,7 @@ export const GameProfilesBar: React.FC<GameProfilesBarProps> = React.memo(({
       >
         {/* Compact Profile Selector */}
         <div
-          className="relative flex items-center min-w-0 max-w-[136px] xl:max-w-[162px] overflow-hidden"
+          className="relative flex items-center min-w-0 max-w-[180px] xl:max-w-[210px] overflow-hidden"
           title={activeProfileTooltip}
         >
           <Gamepad2

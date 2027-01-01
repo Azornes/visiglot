@@ -291,6 +291,8 @@ const MODULE_REGISTRY = {
       waitSelector: 'main',
       modes: ['fold', 'full'],
       setupJs: `
+        const lang = ((await page.evaluate(() => document.documentElement.lang || 'en')) || 'en').slice(0, 2);
+        const statsTag = lang === 'pl' ? 'Statystyki' : lang === 'de' ? 'Werte' : lang === 'ar' ? 'إحصائيات' : 'Stats';
         const nowIso = new Date().toISOString();
         const prevIso = new Date(Date.now() - 86400000 * 2).toISOString();
         const seeded = [
@@ -314,7 +316,7 @@ const MODULE_REGISTRY = {
             source_lang: 'en',
             target_lang: 'pl',
             is_favorite: false,
-            tags: ['Statystyki'],
+            tags: [statsTag],
           },
           {
             id: 'audit-hist-3',

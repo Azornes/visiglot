@@ -446,7 +446,7 @@ export const ChatView = memo(({
             data-testid="chat-threads-sidebar"
             className="w-56 shrink-0 border-e border-[var(--border)] bg-[var(--panel)]/50 flex flex-col p-2.5 gap-2 overflow-hidden"
           >
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-dim)] px-0.5">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg)]/80 px-0.5">
               {t('chat.threadsHeading', { defaultValue: 'Threads' })}
             </div>
             <button
@@ -505,7 +505,7 @@ export const ChatView = memo(({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[11.5px]">{th.title}</div>
-                      <div className="text-[10px] opacity-80 truncate">
+                      <div className="text-[10px] text-[var(--fg-dim)] truncate">
                         {t('chat.messagesCountShort', {
                           count: th.messages.length,
                           defaultValue: '{{count}} msg',

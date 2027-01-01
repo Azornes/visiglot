@@ -57,15 +57,23 @@ const DEFAULT_DYNAMIC_TRANSLATORS: DynamicExtensionInfo[] = BUNDLED_DYNAMIC_TRAN
   id: m.id,
   name: m.name,
   version: '1.0.0',
-  description: m.specialization,
+  get description() {
+    return m.specialization;
+  },
   author: 'Visiglot Extensions',
   enabled: true,
   priority: 50,
   path: `extensions/translators/${m.id}`,
   executionType: m.category === 'llm' ? 'llm' : m.category === 'api_key' ? 'api' : 'scraper',
-  specialization: m.specialization,
-  bestFor: m.bestFor,
-  weaknesses: m.weaknesses,
+  get specialization() {
+    return m.specialization;
+  },
+  get bestFor() {
+    return m.bestFor;
+  },
+  get weaknesses() {
+    return m.weaknesses;
+  },
 }));
 
 const DEFAULT_DYNAMIC_OCR: DynamicExtensionInfo[] = BUNDLED_DYNAMIC_OCR_META.map((m) => ({

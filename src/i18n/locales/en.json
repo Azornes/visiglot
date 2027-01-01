@@ -468,7 +468,7 @@
     "clipboardCapturedToast": "Clipboard: captured {{count}} chars",
     "supportsInPlace": "Supports In-Place",
     "gameProfilesLabel": "Profile:",
-    "gameProfileSelectPlaceholder": "Select game / scene profile...",
+    "gameProfileSelectPlaceholder": "Scene profile...",
     "gameProfileHasRoiTooltip": "Includes saved ROI capture bounds",
     "gameProfileHasGlossaryTooltip": "Includes glossary snapshot",
     "gameProfileNamePlaceholder": "Profile name (e.g. Elden Ring)...",
@@ -1218,7 +1218,7 @@
     "send": "Send",
     "clearChat": "Clear chat",
     "templates": "Templates:",
-    "templateDonghua": "Donghua: Cultivation Tiers",
+    "templateDonghua": "Donghua: cultivation tiers",
     "templateDonghuaPrompt": "Explain and translate Chinese cultivation tiers (Qi Condensation, Foundation Establishment, Core Formation, Nascent Soul).",
     "templateGrammar": "Dialogue grammar check",
     "templateGrammarPrompt": "Check the following sentence for natural flow in the target language: ",
@@ -2278,7 +2278,9 @@
     "ttsIsolatedVcCmdLabel": "External CLI command template",
     "ttsIsolatedVcLicenseAckLabel": "I verified the license of my external VC tool (required in Commercial-Safe Mode)",
     "llmMultimodalBadge": "Multimodal AI",
-    "llmApiBaseUrlLabel": "API Base URL"
+    "llmApiBaseUrlLabel": "API Base URL",
+    "badgeSystem": "System",
+    "translationTestDefaultSample": "Hello! This is a live translation test in Visiglot."
   },
   "tooltips": {
     "tesseractPath": "Path to tesseract.exe",
@@ -4138,7 +4140,10 @@
       "CustomLLM": "LLM models with glossary or local Ollama (requires setup)",
       "opus_mt": "Local neural ONNX translator on Windows",
       "Grok": "x.ai Grok model (requires API key)"
-    }
+    },
+    "secondsShort": "s",
+    "pipelineE2eShort": "Pipeline E2E",
+    "catCloud": "Cloud"
   },
   "common": {
     "copied": "Copied",

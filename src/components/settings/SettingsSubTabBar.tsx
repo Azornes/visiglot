@@ -73,7 +73,7 @@ export function SettingsSubTabBar<TId extends string = string>({
             onClick={() => onChange(item.id)}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer ${
               isActive
-                ? 'bg-[var(--accent)] text-white font-semibold shadow-2xs'
+                ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white font-semibold shadow-2xs'
                 : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/60 font-medium'
             }`}
           >

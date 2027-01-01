@@ -468,7 +468,7 @@
     "clipboardCapturedToast": "Zwischenablage: {{count}} Zeichen erfasst",
     "supportsInPlace": "Unterstützt In-Place",
     "gameProfilesLabel": "Profil:",
-    "gameProfileSelectPlaceholder": "Spielprofil wählen...",
+    "gameProfileSelectPlaceholder": "Szenenprofil...",
     "gameProfileHasRoiTooltip": "Enthält gespeicherte ROI-Bereichskoordinaten",
     "gameProfileHasGlossaryTooltip": "Enthält Glossar-Schnappschuss",
     "gameProfileNamePlaceholder": "Profilname (z. B. Elden Ring)...",
@@ -2278,7 +2278,9 @@
     "ttsIsolatedVcCmdLabel": "Externes CLI-Befehlsmuster",
     "ttsIsolatedVcLicenseAckLabel": "Ich habe die Lizenz meines externen VC-Tools geprüft (erforderlich im kommerziellen Modus)",
     "llmMultimodalBadge": "Multimodale KI",
-    "llmApiBaseUrlLabel": "API-Basis-URL"
+    "llmApiBaseUrlLabel": "API-Basis-URL",
+    "badgeSystem": "System",
+    "translationTestDefaultSample": "Hallo! Dies ist ein Live-Übersetzungstest in Visiglot."
   },
   "tooltips": {
     "tesseractPath": "Pfad zur Datei tesseract.exe",
@@ -4138,7 +4140,10 @@
       "CustomLLM": "LLM-Modelle mit Glossar oder lokales Ollama (Konfiguration erforderlich)",
       "opus_mt": "Lokaler neuronaler ONNX-Übersetzer unter Windows",
       "Grok": "x.ai-Grok-Modell (erfordert API-Schlüssel)"
-    }
+    },
+    "secondsShort": "s",
+    "pipelineE2eShort": "Pipeline E2E",
+    "catCloud": "Cloud"
   },
   "common": {
     "copied": "Kopiert",
@@ -4630,7 +4635,7 @@
       "w0": "Bei einzelnen Manga-Redewendungen etwas wörtlicher"
     },
     "mymemory": {
-      "spec": "Menschliche Speicher",
+      "spec": "Übersetzungsspeicher",
       "b0": "Fertige Phrasen aus EU-/UN-Übersetzungsspeichern",
       "w0": "HTTP-403-Sperre auf Server-IPs (auf dem eigenen PC testen)"
     },

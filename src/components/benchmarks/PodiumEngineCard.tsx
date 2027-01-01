@@ -191,13 +191,13 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
           </div>
           <div className="flex flex-col gap-0.5 min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-              <span className="text-[13px] font-bold text-[var(--fg-heading)] truncate">
+              <span className="text-[12.5px] font-bold text-[var(--fg-heading)] truncate">
                 {displayEngineName}
               </span>
               {headerExtraBadgesBeforeActive}
               <span
                 data-testid={`advisor-${kind}-cost-${engineId}`}
-                className={`text-[10.5px] font-mono font-medium px-1.5 py-0.5 rounded border ${
+                className={`text-[10.5px] font-mono font-medium px-1.5 py-0.5 rounded border shrink-0 whitespace-nowrap ${
                   costBadge.isFree
                     ? 'bg-[var(--control-bg)] text-[var(--fg-dim)] border-[var(--border)]'
                     : 'bg-amber-500/12 text-amber-300 border-amber-500/30'
@@ -271,19 +271,25 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
                   defaultValue: 'Difference vs #1',
                 })}
               >
-                <bdi dir="ltr">
-                  {rankComparison.isTiedScore
-                    ? t('benchmarks.tiedScoreShort', { defaultValue: '= pts' })
-                    : `${rankComparison.scoreDelta > 0 ? '+' : ''}${formatDeltaPoints(rankComparison.scoreDelta)} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`}
-                </bdi>
+                {rankComparison.isTiedScore ? (
+                  t('benchmarks.tiedScoreShort', { defaultValue: '= pts' })
+                ) : (
+                  <>
+                    <bdi dir="ltr">
+                      {rankComparison.scoreDelta > 0 ? '+' : ''}
+                      {formatDeltaPoints(rankComparison.scoreDelta)}
+                    </bdi>{' '}
+                    {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
+                  </>
+                )}
                 {Math.abs(rankComparison.latencyDeltaMs) >= 15 && (
                   <>
                     {' · '}
                     <span
                       className={
                         rankComparison.latencyDeltaMs < 0
-                          ? 'text-emerald-400 font-semibold'
-                          : 'text-amber-300'
+                          ? 'font-sans text-emerald-400 font-semibold'
+                          : 'font-sans text-amber-300'
                       }
                     >
                       {rankComparison.latencyDeltaMs < 0
@@ -335,7 +341,11 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
                 data-testid={metric.valueTestId}
                 className="font-mono font-bold text-[var(--fg-heading)] tabular-nums leading-tight"
               >
-                <bdi dir="ltr">{metric.value}</bdi>
+                {typeof metric.value === 'string' ? (
+                  <bdi dir="ltr">{metric.value}</bdi>
+                ) : (
+                  metric.value
+                )}
               </span>
               {metric.verdict && (
                 <span className={`font-sans text-[10.5px] leading-tight truncate ${verdictColor}`}>

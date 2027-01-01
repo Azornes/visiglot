@@ -41,6 +41,7 @@ import { TestFeedbackBanner } from '../EngineTestSections';
 import { PluginInteractiveTestSection } from '../PluginInteractiveTestSection';
 import { PluginCatalogFilterBar } from '../PluginCatalogFilterBar';
 import { PluginMethodBadges } from '../PluginMethodBadges';
+import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import { usePluginCatalogFilters } from '../hooks/usePluginCatalogFilters';
 
 const loadMarketplaceView = () =>
@@ -243,59 +244,42 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Segmented Pill Bar: Installed / Marketplace */}
-      <div className="flex items-center justify-center pt-1 pb-1">
-        <div className="inline-flex items-center p-1 rounded-full bg-[var(--control-bg)] border border-[var(--border)] shadow-xs">
-          <button
-            type="button"
-            onClick={() => {
-              onNavigateSettingsView({
-                settingsTab: 'plugins',
-                pluginSubTab: 'installed',
-                selectedPluginKey: null,
-                selectedPluginName: null,
-              });
-            }}
-            className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-              pluginSubTab === 'installed'
-                ? 'bg-[var(--panel-hover)] text-[var(--fg-heading)] shadow-sm'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-            }`}
-          >
-            <Package size={14} className={pluginSubTab === 'installed' ? 'text-[var(--accent)]' : ''} />
-            <span>{t('plugin.tabInstalled')}</span>
-            {pluginUpdates.length > 0 && (
-              <span
-                className="inline-flex items-center justify-center font-black text-amber-500 text-sm ml-0.5 leading-none"
-                title={t('plugin.updatesAvailable', { count: pluginUpdates.length })}
-              >
-                !
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onMouseEnter={prefetchMarketplaceView}
-            onFocus={prefetchMarketplaceView}
-            onClick={() => {
-              onNavigateSettingsView({
-                settingsTab: 'plugins',
-                pluginSubTab: 'marketplace',
-                selectedPluginKey: null,
-                selectedPluginName: null,
-              });
-            }}
-            className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-              pluginSubTab === 'marketplace'
-                ? 'bg-[var(--panel-hover)] text-[var(--fg-heading)] shadow-sm'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-            }`}
-          >
-            <ShoppingBag size={14} className={pluginSubTab === 'marketplace' ? 'text-[var(--accent)]' : ''} />
-            <span>{t('plugin.tabMarketplace')}</span>
-          </button>
+      <div className="space-y-3">
+        <div>
+          <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
+            {t('nav.settingsTabs.plugins', { defaultValue: 'Plugins & Extensions' })}
+          </h2>
+          <p className="text-xs text-[var(--fg-dim)] mt-1">
+            {t('plugin.pluginHeaderDesc')}
+          </p>
         </div>
+
+        <SettingsSubTabBar<PluginSubTabId>
+          activeId={pluginSubTab}
+          onChange={(nextSub) => {
+            if (nextSub === 'marketplace') prefetchMarketplaceView();
+            onNavigateSettingsView({
+              settingsTab: 'plugins',
+              pluginSubTab: nextSub,
+              selectedPluginKey: null,
+              selectedPluginName: null,
+            });
+          }}
+          ariaLabel={t('nav.settingsTabs.plugins', { defaultValue: 'Plugins & Extensions' })}
+          items={[
+            {
+              id: 'installed',
+              label: t('plugin.tabInstalled'),
+              icon: <Package size={13} />,
+              badge: pluginUpdates.length > 0 ? `! ${pluginUpdates.length}` : null,
+            },
+            {
+              id: 'marketplace',
+              label: t('plugin.tabMarketplace'),
+              icon: <ShoppingBag size={13} />,
+            },
+          ]}
+        />
       </div>
 
       {pluginSubTab === 'marketplace' ? (
@@ -975,7 +959,7 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
 
                           <div className="flex items-center min-w-0">
                             <span
-                              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] whitespace-nowrap truncate max-w-full"
+                              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] whitespace-nowrap truncate max-w-full"
                               title={plugin.originBadge}
                             >
                               <bdi dir="ltr">{plugin.originBadge}</bdi>
@@ -985,7 +969,7 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                           <div className="flex items-center min-w-0">
                             {shortCategory && (
                               <span
-                                className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--control-bg)]/60 border border-[var(--border)]/50 text-[var(--fg-dim)] whitespace-nowrap truncate max-w-full"
+                                className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] whitespace-nowrap truncate max-w-full"
                                 title={plugin.categoryBadge}
                               >
                                 {shortCategory}
@@ -1055,7 +1039,7 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                             selectedPluginName: plugin.name,
                           })
                         }
-                        className="p-1 text-[var(--fg-dim)]/80 group-hover:text-[var(--fg)] transition-all group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 cursor-pointer"
+                        className="p-1 text-[var(--fg-dim)] group-hover:text-[var(--fg)] transition-all group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 cursor-pointer"
                         title={t('plugin.showDetailsTooltip')}
                       >
                         <ChevronRight size={16} className="rtl:rotate-180" />
