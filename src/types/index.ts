@@ -1329,6 +1329,10 @@ export interface RuntimeModelInventoryItem {
   downloaded: boolean;
   location?: string | null;
   sizeBytes?: number | null;
+  hfCacheDownloaded?: boolean;
+  hfCacheRepoId?: string | null;
+  hfCacheLocation?: string | null;
+  hfCacheSizeBytes?: number | null;
   loaded: boolean;
   loadedCount: number;
   canDownload: boolean;

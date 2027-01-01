@@ -126,6 +126,7 @@ export interface ModelInventoryGroup {
   secondaryItems: RuntimeModelInventoryItem[];
   allItems: RuntimeModelInventoryItem[];
   installedCount: number;
+  hfCacheCount: number;
   loadedCount: number;
 }
 
@@ -456,7 +457,7 @@ export function filterInventoryItems(
     ) {
       return false;
     }
-    if (filter === 'installed' && !item.downloaded && !item.loaded) return false;
+    if (filter === 'installed' && !item.downloaded && !item.loaded && !item.hfCacheDownloaded) return false;
     if (commercialOnly && catalogByRef) {
       if (resolveModelLicenseTier(meta) !== 'commercial-safe') return false;
     }
@@ -891,6 +892,7 @@ export function groupInventoryByBackend(
         secondaryItems: [],
         allItems: [],
         installedCount: 0,
+        hfCacheCount: 0,
         loadedCount: 0,
       };
       grouped.set(groupKey, group);
@@ -898,6 +900,7 @@ export function groupInventoryByBackend(
 
     group.runtimeAvailable = group.runtimeAvailable || item.runtimeAvailable;
     if (item.downloaded) group.installedCount += 1;
+    else if (item.hfCacheDownloaded) group.hfCacheCount += 1;
     if (item.loaded) group.loadedCount += 1;
     group.allItems.push(item);
 

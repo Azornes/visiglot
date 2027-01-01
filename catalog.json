@@ -2950,7 +2950,7 @@
     "audiocpp": [
       {
         "value": "drama-3",
-        "modelId": "drama-3",
+        "modelId": "fishaudio/drama-3",
         "label": "Drama 3 — Fish Audio MoE TTS (GGUF)",
         "group": "audio.cpp models",
         "description": "Fish Audio Drama 3 native MoE speech generation with 256 experts (8 active per token) and voice cloning via audio.cpp.",

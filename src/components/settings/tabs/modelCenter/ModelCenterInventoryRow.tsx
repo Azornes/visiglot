@@ -354,7 +354,9 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
           ? 'border-s-[var(--c-working)] bg-[var(--c-working)]/6'
           : item.downloaded
             ? 'border-s-[var(--accent)] bg-[var(--accent)]/5'
-            : 'border-s-transparent'
+            : item.hfCacheDownloaded
+              ? 'border-s-[var(--c-processing)] bg-[var(--c-processing)]/4'
+              : 'border-s-transparent'
       }`}
     >
       <div
@@ -408,7 +410,24 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
                   >
                     {item.loaded
                       ? t('modelCenter.statusLoaded')
-                      : t('modelCenter.statusDownloaded')}
+                      : item.modelRevision === 'gguf'
+                        ? t('modelCenter.statusDownloadedGguf')
+                        : t('modelCenter.statusDownloaded')}
+                  </span>
+                )}
+                {item.hfCacheDownloaded && (!item.downloaded || item.modelRevision === 'gguf') && (
+                  <span
+                    className="text-[10px] px-1.5 py-0.5 rounded-full font-medium whitespace-nowrap leading-none"
+                    style={{
+                      backgroundColor: 'color-mix(in srgb, var(--c-processing) 15%, transparent)',
+                      color: 'var(--c-processing)',
+                    }}
+                    title={t('modelCenter.statusHfCacheHint', {
+                      size: formatModelBytes(item.hfCacheSizeBytes),
+                      repo: item.hfCacheRepoId || item.configuredReference,
+                    })}
+                  >
+                    {t('modelCenter.statusHfCache')}
                   </span>
                 )}
                 {pick && (
@@ -549,6 +568,10 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
           className="hidden @[720px]:flex flex-col items-end leading-tight tabular-nums"
           title={`${t('modelCenter.colDisk')}: ${formatModelBytes(displayDiskBytes)} · VRAM: ${
             displayVramGb != null ? `~${displayVramGb} GB` : '—'
+          }${
+            item.hfCacheDownloaded && item.hfCacheSizeBytes != null
+              ? ` · ${t('modelCenter.hfCacheLabel')}: ${formatModelBytes(item.hfCacheSizeBytes)}`
+              : ''
           }`}
         >
           <span className="text-[11px] font-medium text-[var(--fg)]">
@@ -606,6 +629,17 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
                 <span>{t('modelCenter.colQuant')}:</span>
                 <code className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)] truncate max-w-[260px]">
                   {chosenQuantObj.filename} ({formatModelBytes(chosenQuantObj.sizeBytes)})
+                </code>
+              </span>
+            )}
+            {item.hfCacheDownloaded && item.hfCacheLocation && (
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <span>{t('modelCenter.hfCacheLabel')}:</span>
+                <code
+                  className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)] truncate max-w-[320px]"
+                  title={item.hfCacheLocation}
+                >
+                  {item.hfCacheRepoId || item.configuredReference} ({formatModelBytes(item.hfCacheSizeBytes)})
                 </code>
               </span>
             )}

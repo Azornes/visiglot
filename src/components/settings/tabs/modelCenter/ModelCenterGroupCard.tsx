@@ -258,7 +258,20 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex items-center @[660px]:justify-end @[660px]:w-24 shrink-0">
+            <div className="flex items-center @[660px]:justify-end @[660px]:min-w-24 shrink-0 gap-1">
+              {group.hfCacheCount > 0 && (
+                <span
+                  className="text-[10px] px-1.5 py-0.5 rounded-full font-medium whitespace-nowrap tabular-nums"
+                  style={{
+                    backgroundColor: 'color-mix(in srgb, var(--c-processing) 15%, transparent)',
+                    color: 'var(--c-processing)',
+                  }}
+                >
+                  {t('modelCenter.groupHfCacheCount', {
+                    count: group.hfCacheCount,
+                  })}
+                </span>
+              )}
               <span
                 className={`text-[10px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap tabular-nums ${
                   group.installedCount > 0

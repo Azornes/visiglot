@@ -428,6 +428,14 @@ pub struct PythonModelInventoryItem {
     pub downloaded: bool,
     pub location: Option<String>,
     pub size_bytes: Option<u64>,
+    #[serde(default)]
+    pub hf_cache_downloaded: bool,
+    #[serde(default)]
+    pub hf_cache_repo_id: Option<String>,
+    #[serde(default)]
+    pub hf_cache_location: Option<String>,
+    #[serde(default)]
+    pub hf_cache_size_bytes: Option<u64>,
     pub loaded: bool,
     pub loaded_count: usize,
     pub can_download: bool,

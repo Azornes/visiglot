@@ -426,3 +426,66 @@ test('modelCenter — sortInventoryItems orders metrics and keeps nulls last', (
   const bySizeAsc = sortInventoryItems(items, 'size', 'asc', ctx).map((i) => i.configuredReference);
   assert.equal(bySizeAsc[0], 'tiny');
 });
+
+test('modelCenter — installed filter and group hfCacheCount include raw HF training weights separately', () => {
+  const catalog = buildCatalogFallbackItems();
+  const byRef = new Map(catalog.map((c) => [`${c.backend}::${c.value}`, c]));
+  const makeItem = (
+    backend: string,
+    ref: string,
+    overrides: Partial<RuntimeModelInventoryItem>
+  ): RuntimeModelInventoryItem => {
+    const meta = byRef.get(`${backend}::${ref}`)!;
+    return {
+      backend,
+      displayName: meta.label,
+      package: meta.package,
+      capabilities: meta.capabilities,
+      runtimeAvailable: true,
+      cuda: true,
+      estimatedSizeBytes: meta.estimatedSizeBytes ?? null,
+      estimatedVramGb: meta.estimatedVramGb ?? null,
+      cudaRecommended: true,
+      configuredReference: ref,
+      resolvedReference: null,
+      downloaded: false,
+      sizeBytes: null,
+      loaded: false,
+      loadedCount: 0,
+      canDownload: true,
+      canDelete: false,
+      status: 'not-downloaded',
+      ...overrides,
+    };
+  };
+
+  const items = [
+    makeItem('audiocpp', 'drama-3', {
+      downloaded: true,
+      modelRevision: 'gguf',
+      hfCacheDownloaded: true,
+    }),
+    makeItem('audiocpp', 'qwen3-tts-1.7b-base', {
+      downloaded: false,
+      hfCacheDownloaded: true,
+      hfCacheRepoId: 'Qwen/Qwen3-TTS-12Hz-1.7B-Base',
+      hfCacheSizeBytes: 4_500_000_000,
+    }),
+    makeItem('audiocpp', 'omnivoice', {
+      downloaded: false,
+      hfCacheDownloaded: false,
+    }),
+  ];
+
+  const installed = filterInventoryItems(items, 'installed', '', { catalogByRef: byRef });
+  assert.deepEqual(
+    installed.map((i) => i.configuredReference),
+    ['drama-3', 'qwen3-tts-1.7b-base']
+  );
+
+  const groups = groupInventoryByBackend(items, byRef);
+  const ttsGroup = groups.find((g) => g.groupKey === 'audiocpp::tts');
+  assert.ok(ttsGroup);
+  assert.equal(ttsGroup.installedCount, 1);
+  assert.equal(ttsGroup.hfCacheCount, 1);
+});

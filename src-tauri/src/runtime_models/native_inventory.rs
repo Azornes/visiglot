@@ -1006,6 +1006,74 @@ fn protected_filenames_in_shared_gguf_dir(
     out
 }
 
+fn resolve_catalog_hf_repo_id(
+    catalog: &CatalogFile,
+    backend: &str,
+    reference: &str,
+    resolved_reference: &str,
+) -> Option<String> {
+    if is_valid_hf_repo_id(resolved_reference) {
+        return Some(resolved_reference.to_string());
+    }
+    let entry = find_catalog_entry(catalog, backend, reference)?;
+    let model_id = entry.model_id.as_deref()?.trim();
+    is_valid_hf_repo_id(model_id).then(|| model_id.to_string())
+}
+
+fn find_local_hf_repo_dir_in_search_dirs(
+    hf_repo_id: &str,
+    search_dirs: &[PathBuf],
+) -> Option<PathBuf> {
+    let (_, repo_name) = hf_repo_id.split_once('/')?;
+    for dir in search_dirs {
+        let candidate = dir.join(repo_name);
+        if candidate.is_dir() && snapshot_has_files(&candidate) {
+            let lower_name = candidate
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n.to_ascii_lowercase())
+                .unwrap_or_default();
+            if !lower_name.ends_with("-gguf") {
+                return Some(PathBuf::from(clean_path_string(&candidate)));
+            }
+        }
+    }
+    None
+}
+
+fn resolve_hf_cache_state(
+    hf_repo_id: Option<&str>,
+    hf_by_repo: &HashMap<String, &ScannedHfCacheEntry>,
+    search_dirs: &[PathBuf],
+    allow_local_repo_clone: bool,
+) -> (bool, Option<String>, Option<String>, Option<u64>) {
+    let Some(repo_id) = hf_repo_id else {
+        return (false, None, None, None);
+    };
+    if let Some(hf) = hf_by_repo.get(&repo_id.to_lowercase()).copied()
+        && hf.downloaded
+    {
+        return (
+            true,
+            Some(hf.repo_id.clone()),
+            Some(clean_path_string(&hf.location)),
+            Some(hf.size_bytes),
+        );
+    }
+    if allow_local_repo_clone
+        && let Some(local_repo) = find_local_hf_repo_dir_in_search_dirs(repo_id, search_dirs)
+    {
+        let size = crate::runtime_utils::dir_size_bytes_bounded(&local_repo, None);
+        return (
+            true,
+            Some(repo_id.to_string()),
+            Some(clean_path_string(&local_repo)),
+            Some(size),
+        );
+    }
+    (false, Some(repo_id.to_string()), None, None)
+}
+
 /// Inspect configured model references directly in Rust across `search_dirs` and Hugging Face cache.
 pub fn native_model_inventory(
     requests: &[ModelInventoryRequest],
@@ -1038,6 +1106,19 @@ pub fn native_model_inventory(
             if backend == "audiocpp" && reference.eq_ignore_ascii_case("drama-3") {
                 let (estimated_size_bytes, estimated_vram_gb, cuda_recommended) =
                     find_catalog_requirements(&catalog, &backend, &reference, &reference);
+                let drama_hf_repo =
+                    resolve_catalog_hf_repo_id(&catalog, &backend, &reference, &reference);
+                let (
+                    hf_cache_downloaded,
+                    hf_cache_repo_id,
+                    hf_cache_location,
+                    hf_cache_size_bytes,
+                ) = resolve_hf_cache_state(
+                    drama_hf_repo.as_deref(),
+                    &hf_by_repo,
+                    search_dirs,
+                    true,
+                );
                 let downloaded = !drama_ggufs.is_empty();
                 let location = drama_ggufs.first().map(|entry| entry.path.clone());
                 let size_bytes = downloaded.then(|| {
@@ -1065,12 +1146,16 @@ pub fn native_model_inventory(
                     cuda_recommended,
                     configured_reference: reference.clone(),
                     resolved_reference: Some(reference),
-                    model_revision: None,
+                    model_revision: downloaded.then(|| "gguf".to_string()),
                     installed_quant: None,
                     available_quants: Vec::new(),
                     downloaded,
                     location,
                     size_bytes,
+                    hf_cache_downloaded,
+                    hf_cache_repo_id,
+                    hf_cache_location,
+                    hf_cache_size_bytes,
                     loaded: false,
                     loaded_count: 0,
                     can_download: false,
@@ -1089,6 +1174,8 @@ pub fn native_model_inventory(
                 .unwrap_or_default();
             let repo_id =
                 is_valid_hf_repo_id(&resolved_reference).then(|| resolved_reference.clone());
+            let catalog_hf_repo =
+                resolve_catalog_hf_repo_id(&catalog, &backend, &reference, &resolved_reference);
             let (estimated_size_bytes, estimated_vram_gb, cuda_recommended) =
                 find_catalog_requirements(&catalog, &backend, &reference, &resolved_reference);
 
@@ -1127,15 +1214,26 @@ pub fn native_model_inventory(
             };
             let local_match = gguf_path
                 .or_else(|| {
-                    if has_companions {
+                    if gguf_spec.is_some() {
+                        let direct = Path::new(&reference);
+                        if direct.is_absolute() && direct.exists() {
+                            return Some(PathBuf::from(clean_path_string(direct)));
+                        }
                         return None;
                     }
                     find_local_model_in_search_dirs(&reference, &resolved_reference, search_dirs)
                 })
                 .or_else(|| find_transcribe_gguf_for_ref(&backend, &reference, search_dirs));
-            let hf_match = repo_id
+            let hf_match = catalog_hf_repo
                 .as_deref()
                 .and_then(|id| hf_by_repo.get(&id.to_lowercase()).copied());
+            let (hf_cache_downloaded, hf_cache_repo_id, hf_cache_location, hf_cache_size_bytes) =
+                resolve_hf_cache_state(
+                    catalog_hf_repo.as_deref(),
+                    &hf_by_repo,
+                    search_dirs,
+                    gguf_spec.is_some(),
+                );
 
             let (downloaded, location, size_bytes, model_revision, can_delete) =
                 if let Some(local_path) = local_match {
@@ -1157,7 +1255,9 @@ pub fn native_model_inventory(
                         Some(rev),
                         is_gguf,
                     )
-                } else if let Some(hf) = hf_match {
+                } else if gguf_spec.is_none()
+                    && let Some(hf) = hf_match
+                {
                     let rev = hf.revision.as_deref().unwrap_or(if hf.downloaded {
                         "cached"
                     } else {
@@ -1171,15 +1271,19 @@ pub fn native_model_inventory(
                         hf.downloaded,
                     )
                 } else {
-                    (
-                        false,
-                        None,
-                        None,
-                        repo_id
+                    let rev = if let Some(hf) = hf_match {
+                        let r = hf.revision.as_deref().unwrap_or(if hf.downloaded {
+                            "cached"
+                        } else {
+                            "not-downloaded"
+                        });
+                        Some(format!("hf:{}@{}", hf.repo_id, r))
+                    } else {
+                        catalog_hf_repo
                             .as_deref()
-                            .map(|id| format!("hf:{id}@not-downloaded")),
-                        false,
-                    )
+                            .map(|id| format!("hf:{id}@not-downloaded"))
+                    };
+                    (false, None, None, rev, false)
                 };
 
             let loaded = loaded_transcribe_model.is_some_and(|loaded_path| {
@@ -1220,6 +1324,10 @@ pub fn native_model_inventory(
                 downloaded,
                 location,
                 size_bytes,
+                hf_cache_downloaded,
+                hf_cache_repo_id,
+                hf_cache_location,
+                hf_cache_size_bytes,
                 loaded,
                 loaded_count: usize::from(loaded),
                 can_download: can_dl,
@@ -1376,6 +1484,12 @@ pub fn native_model_cache_summary(
         if is_valid_hf_repo_id(&resolved) {
             protected_folders
                 .insert(format!("models--{}", resolved.replace('/', "--")).to_lowercase());
+        }
+        if let Some(hf_repo) =
+            resolve_catalog_hf_repo_id(&catalog, req.backend.trim(), req.model_path.trim(), &resolved)
+        {
+            protected_folders
+                .insert(format!("models--{}", hf_repo.replace('/', "--")).to_lowercase());
         }
     }
 
@@ -1660,11 +1774,18 @@ mod tests {
             None,
         );
         assert_eq!(items.len(), 4);
-        assert!(items[0].downloaded);
-        assert_eq!(items[0].status, "downloaded");
+        // fishaudio/s2-pro has a GGUF runtime spec, so raw HF safetensors surface as hf_cache_downloaded only.
+        assert!(!items[0].downloaded);
+        assert!(items[0].hf_cache_downloaded);
+        assert_eq!(items[0].hf_cache_repo_id.as_deref(), Some("fishaudio/s2-pro"));
+        assert!(items[0].can_download);
+        assert!(!items[0].can_delete);
+        assert_eq!(items[0].status, "not-downloaded");
         assert!(items[1].downloaded);
         assert!(items[2].downloaded);
+        assert_eq!(items[2].model_revision.as_deref(), Some("gguf"));
         assert!(!items[3].downloaded);
+        assert!(!items[3].hf_cache_downloaded);
         assert_eq!(items[3].status, "not-downloaded");
 
         let catalog_items = native_model_catalog(true, true, false);
@@ -2065,5 +2186,106 @@ mod tests {
         assert!(!zonos_dir.join("backbone-ptq.gguf").exists());
         assert!(!zonos_dir.join("zac-keep2.gguf").exists());
         assert!(!zonos_dir.join("spk-encoder.gguf").exists());
+    }
+
+    #[test]
+    fn separates_gguf_status_from_hf_cache_by_catalog_model_id_and_protects_cache() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let hf_hub = temp.path().join("hf").join("hub");
+
+        // Qwen3-TTS 1.7B Base cached in HF hub by modelId (catalog value is alias "qwen3-tts-1.7b-base")
+        let qwen_snap = hf_hub
+            .join("models--Qwen--Qwen3-TTS-12Hz-1.7B-Base")
+            .join("snapshots")
+            .join("rev1");
+        fs::create_dir_all(&qwen_snap).expect("mkdir qwen snap");
+        fs::write(qwen_snap.join("model.safetensors"), vec![0u8; 64]).expect("write qwen");
+
+        // Drama 3 raw HF weights cached AND GGUF installed
+        let drama_snap = hf_hub
+            .join("models--fishaudio--drama-3")
+            .join("snapshots")
+            .join("rev2");
+        fs::create_dir_all(&drama_snap).expect("mkdir drama snap");
+        fs::write(drama_snap.join("model.safetensors"), vec![0u8; 32]).expect("write drama hf");
+
+        let models_dir = temp.path().join("models");
+        let drama_dir = models_dir.join("Drama-3-GGUF");
+        fs::create_dir_all(&drama_dir).expect("mkdir drama gguf");
+        fs::write(drama_dir.join("drama-3-q2.gguf"), vec![0u8; 16]).expect("write drama gguf");
+
+        // Local cloned PyTorch dir (non-GGUF) for Zyphra/ZONOS3-Mini
+        let zonos_local = models_dir.join("zonos3-mini");
+        fs::create_dir_all(&zonos_local).expect("mkdir zonos local");
+        fs::write(zonos_local.join("model.pth"), vec![0u8; 48]).expect("write zonos pth");
+
+        let requests = vec![
+            ModelInventoryRequest {
+                backend: "audiocpp".to_string(),
+                display_name: "Qwen3 TTS 1.7B Base".to_string(),
+                model_path: "qwen3-tts-1.7b-base".to_string(),
+            },
+            ModelInventoryRequest {
+                backend: "audiocpp".to_string(),
+                display_name: "Drama 3".to_string(),
+                model_path: "drama-3".to_string(),
+            },
+            ModelInventoryRequest {
+                backend: "audiocpp".to_string(),
+                display_name: "ZONOS3-Mini".to_string(),
+                model_path: "zonos3-mini".to_string(),
+            },
+            ModelInventoryRequest {
+                backend: "audiocpp".to_string(),
+                display_name: "OmniVoice".to_string(),
+                model_path: "omnivoice".to_string(),
+            },
+        ];
+
+        let items = native_model_inventory(
+            &requests,
+            std::slice::from_ref(&models_dir),
+            Some(&hf_hub),
+            true,
+            true,
+            true,
+            None,
+        );
+        let qwen = &items[0];
+        assert!(!qwen.downloaded);
+        assert!(qwen.hf_cache_downloaded);
+        assert_eq!(
+            qwen.hf_cache_repo_id.as_deref(),
+            Some("Qwen/Qwen3-TTS-12Hz-1.7B-Base")
+        );
+        assert_eq!(qwen.hf_cache_size_bytes, Some(64));
+        assert!(qwen.can_download);
+        assert!(!qwen.can_delete);
+
+        let drama = &items[1];
+        assert!(drama.downloaded);
+        assert_eq!(drama.model_revision.as_deref(), Some("gguf"));
+        assert!(drama.hf_cache_downloaded);
+        assert_eq!(drama.hf_cache_repo_id.as_deref(), Some("fishaudio/drama-3"));
+        assert_eq!(drama.size_bytes, Some(16));
+        assert_eq!(drama.hf_cache_size_bytes, Some(32));
+
+        let zonos = &items[2];
+        assert!(!zonos.downloaded);
+        assert!(zonos.hf_cache_downloaded);
+        assert_eq!(zonos.hf_cache_repo_id.as_deref(), Some("Zyphra/ZONOS3-Mini"));
+        assert_eq!(zonos.hf_cache_size_bytes, Some(48));
+        assert!(zonos.can_download);
+
+        let omni = &items[3];
+        assert!(!omni.downloaded);
+        assert!(!omni.hf_cache_downloaded);
+
+        let cache = native_model_cache_summary(&requests, &[models_dir], Some(&hf_hub));
+        assert_eq!(cache.entries.len(), 2);
+        assert!(
+            cache.entries.iter().all(|e| e.protected),
+            "expected Qwen3-TTS and Drama 3 HF caches to be protected from pruning"
+        );
     }
 }
