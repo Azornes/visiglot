@@ -15,7 +15,7 @@ export interface EngineRadarChartProps {
   size?: number;
 }
 
-const SERIES_DASHES = [undefined, undefined, '6 3', '3 2'];
+const SERIES_DASHES = [undefined, '6 3', '2 3', '10 3'];
 
 export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
   axes,
@@ -52,11 +52,11 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
   }
 
   return (
-    <div className="flex flex-col items-center justify-between gap-2 w-full flex-1 min-h-0">
-      <div className="w-full flex-1 flex items-center justify-center min-h-[220px]">
+    <div className="flex flex-col items-center justify-between gap-1.5 w-full flex-1 min-h-0">
+      <div className="w-full flex-1 flex items-center justify-center min-h-[190px]">
         <svg
           viewBox={`-104 -18 ${size + 208} ${size + 36}`}
-          className="w-full max-w-[680px] max-h-[300px] h-auto select-none overflow-visible"
+          className="w-full max-w-[680px] max-h-[240px] h-auto select-none overflow-visible"
           role="img"
           aria-label={t('benchmarks.radarAriaLabel', {
             defaultValue: 'Radar chart comparing engine profiles',
@@ -70,15 +70,27 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
                 return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
               })
               .join(' ');
+            const tickPt = getPoint(0, lvl);
             return (
-              <polygon
-                key={lvl}
-                points={pts}
-                fill="none"
-                stroke="var(--border)"
-                strokeWidth={lvl === 100 ? 1.4 : 0.9}
-                strokeDasharray={lvl === 100 ? undefined : '3 3'}
-              />
+              <g key={lvl}>
+                <polygon
+                  points={pts}
+                  fill="none"
+                  stroke="var(--border)"
+                  strokeWidth={lvl === 100 ? 1.4 : 0.9}
+                  strokeDasharray={lvl === 100 ? undefined : '3 3'}
+                />
+                {(lvl === 50 || lvl === 100) && (
+                  <text
+                    x={tickPt.x + 5}
+                    y={tickPt.y + 3}
+                    fill="var(--fg-dim)"
+                    className="text-[11px] font-mono tabular-nums"
+                  >
+                    {lvl}
+                  </text>
+                )}
+              </g>
             );
           })}
 
@@ -109,7 +121,7 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
                   textAnchor={textAnchor}
                   dominantBaseline="middle"
                   fill="var(--fg)"
-                  className="text-[11px] font-semibold"
+                  className="text-[12.5px] font-semibold"
                 >
                   {label}
                 </text>
@@ -143,10 +155,10 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
                   <polygon
                     points={pts}
                     fill={s.color}
-                    fillOpacity={isHighlighted ? 0.24 : isDimmed ? 0.03 : 0.11}
+                    fillOpacity={isHighlighted ? 0.2 : isDimmed ? 0.02 : 0.07}
                     stroke={s.color}
-                    strokeOpacity={isDimmed ? 0.25 : 0.95}
-                    strokeWidth={isHighlighted ? 3.2 : 2.2}
+                    strokeOpacity={isDimmed ? 0.22 : 0.98}
+                    strokeWidth={isHighlighted ? 3.2 : 2.3}
                     strokeDasharray={SERIES_DASHES[origIdx % SERIES_DASHES.length]}
                   />
                   {s.values.map((v, idx) => {
@@ -376,7 +388,7 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
         </div>
 
         {hasWarmBreakdown && latencyMode === 'warm_p50' && (
-          <span className="text-[10px] font-mono text-emerald-400">
+          <span className="text-[10px] font-mono text-[var(--fg-dim)]">
             {t('benchmarks.scatterColdSeparated', {
               defaultValue: 'Cold-start spikes isolated',
             })}
@@ -387,7 +399,7 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
       <div className="relative w-full">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
-          className="w-full max-h-[260px] h-auto select-none overflow-visible"
+          className="w-full max-h-[215px] h-auto select-none overflow-visible"
           role="img"
           aria-label={t('benchmarks.scatterAriaLabel', {
             defaultValue: 'Scatter chart of Quality versus Latency',
@@ -476,13 +488,13 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
           <text
             x={layout.liveHudZone.labelX}
             y={layout.liveHudZone.labelY}
-            fill="var(--accent)"
-            className="text-[8px] font-bold uppercase tracking-wider"
+            fill="var(--fg-heading)"
+            className="text-[8.5px] font-bold tracking-wide"
           >
             <tspan x={layout.liveHudZone.labelX} dy="0">
-              Live HUD
+              LIVE HUD
             </tspan>
-            <tspan x={layout.liveHudZone.labelX} dy="9.5" className="font-mono opacity-85">
+            <tspan x={layout.liveHudZone.labelX} dy="9.5" className="font-mono text-[var(--accent)]">
               &lt;160ms
             </tspan>
           </text>

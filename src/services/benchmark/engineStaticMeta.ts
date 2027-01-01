@@ -214,7 +214,7 @@ export const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     specialization: 'Uniwersalny Tłumacz Wielojęzyczny (100% Skuteczności 24/24 Próbki)',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (24/24 próbki): stabilne działanie w parach EN/DE/FR/JA/ZH/KO/RU/UK/AR -> PL',
+      'Przetestowany na żywo (24/24 próbki): stabilne działanie w 9 językach źródłowych → PL',
       '100% zachowania znaczników napisów ASS (1. {\\an8}, {\\i1}) oraz nawiasów klawiszy [SHIFT], [E]',
       'Zwięzłe tłumaczenia przycisków HUD („LISTA ŻYCZEŃ NA STEAM”)',
     ],

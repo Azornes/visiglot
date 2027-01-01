@@ -139,7 +139,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
   return (
     <div className="flex flex-col gap-3">
       {/* Compact Single-Row Controls Toolbar */}
-      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-end">
         <div className="lg:col-span-4 flex flex-col gap-1 min-w-0">
           <label
             htmlFor="inspector-scene-select"
@@ -280,9 +280,19 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             className="text-[10.5px] font-bold text-[var(--fg-dim)] uppercase flex items-center justify-between"
           >
             <span>{t('benchmarks.inspectorFontLabel', { defaultValue: 'Font' })}</span>
-            <span className="font-mono text-[var(--accent)] tabular-nums">
+            <button
+              type="button"
+              onClick={() => onChangeFontSizeOffset(0)}
+              disabled={fontSizeOffset === 0}
+              title={t('benchmarks.fontResetTooltip', { defaultValue: 'Click to reset font offset to 0px' })}
+              className={`font-mono normal-case tabular-nums ${
+                fontSizeOffset !== 0
+                  ? 'text-[var(--accent)] hover:underline cursor-pointer'
+                  : 'text-[var(--fg-dim)] cursor-default'
+              }`}
+            >
               {fontSizeOffset >= 0 ? `+${fontSizeOffset}px` : `${fontSizeOffset}px`}
-            </span>
+            </button>
           </label>
           <input
             id="inspector-font-offset"
@@ -292,7 +302,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             step={1}
             value={fontSizeOffset}
             onChange={(e) => onChangeFontSizeOffset(Number(e.target.value))}
-            className="accent-[var(--accent)] cursor-pointer h-7"
+            className="accent-[var(--accent)] cursor-pointer h-6"
           />
         </div>
       </div>
@@ -490,6 +500,9 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
               <button
                 type="button"
                 data-testid="inspector-fill-missing-scenes-btn"
+                title={t('benchmarks.fillMissingScenesTooltip', {
+                  defaultValue: 'Run the missing test scenes for the currently selected OCR engine',
+                })}
                 disabled={Boolean(testingEngineId) || isBatchRunning}
                 onClick={() => onFillMissingScenesForOcr(inspectorOcrId)}
                 className="px-2 py-0.5 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg-heading)] font-bold text-[10.5px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap tabular-nums"
@@ -505,53 +518,6 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           </div>
         </div>
       </div>
-
-      {onRunBatchPixelAudit && (
-        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-bold text-[var(--fg-heading)]">
-              {t('benchmarks.pixelAuditTitle', {
-                defaultValue: 'Pixel Inpainting Audit (PSNR / SSIM):',
-              })}
-            </span>
-            <span
-              data-testid="inspector-pixel-audit-count"
-              className={`px-2 py-0.5 rounded font-mono font-bold tabular-nums border ${
-                pixelAuditCount > 0
-                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35'
-                  : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-              }`}
-            >
-              {t('benchmarks.pixelAuditMeasuredCount', {
-                done: pixelAuditCount,
-                defaultValue: `${pixelAuditCount}/12 scenes measured`,
-              })}
-            </span>
-            {activeOcrProfile?.avgPixelPsnrDb !== null &&
-              activeOcrProfile?.avgPixelPsnrDb !== undefined && (
-                <span className="font-mono text-[var(--fg-dim)] tabular-nums">
-                  PSNR {activeOcrProfile.avgPixelPsnrDb} dB • SSIM {activeOcrProfile.avgPixelSsimPct}%
-                </span>
-              )}
-          </div>
-
-          <button
-            type="button"
-            data-testid="batch-pixel-audit-btn"
-            disabled={isRunningBatchPixelAudit || Boolean(testingEngineId) || isBatchRunning}
-            onClick={() => onRunBatchPixelAudit(inspectorOcrId)}
-            className="px-3 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg-heading)] font-semibold text-[10.5px] cursor-pointer transition-colors whitespace-nowrap"
-          >
-            {isRunningBatchPixelAudit
-              ? t('benchmarks.pixelAuditRunningBtn', {
-                  defaultValue: 'Computing pixel audit...',
-                })
-              : t('benchmarks.pixelAuditRunAllBtn', {
-                  defaultValue: 'Run pixel audit (all scenes)',
-                })}
-          </button>
-        </div>
-      )}
 
       {isTextOnlyScan && (
         <div
@@ -601,8 +567,8 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                   onClick={() => onChangeLayerMode(m.id)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors border ${
                     layerMode === m.id
-                      ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)] shadow-xs'
-                      : 'bg-[var(--control-bg)] border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                      ? 'bg-[var(--control-bg)] border-[var(--border-strong)] text-[var(--fg-heading)] shadow-xs'
+                      : 'bg-transparent border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)]/50'
                   }`}
                 >
                   {m.label}
@@ -616,13 +582,13 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 data-testid="toggle-split-compare-btn"
                 aria-pressed={splitCompare}
                 onClick={() => setSplitCompare((v) => !v)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border flex items-center gap-1.5 cursor-pointer transition-colors ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors ${
                   splitCompare
-                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)]'
+                    ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)] shadow-xs'
                     : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
               >
-                <Columns2 size={13} />
+                <Columns2 size={13} className={splitCompare ? 'text-[var(--accent)]' : ''} />
                 <span>{t('benchmarks.splitCompare', { defaultValue: 'Before / After Split' })}</span>
               </button>
             )}
@@ -652,25 +618,34 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
 
             <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] tabular-nums">
               {inspectorEvaluation.usesRustLayoutGeometry && (
-                <span data-testid="rust-layout-geometry-badge" className="text-emerald-400 font-semibold">
-                  Rust layout_engine.rs
+                <span
+                  data-testid="rust-layout-geometry-badge"
+                  title="Rust layout_engine.rs"
+                  className="text-emerald-400 font-semibold font-sans"
+                >
+                  {t('benchmarks.inspectorLayoutEngineLabel', { defaultValue: 'Layout Engine (Rust)' })}
                 </span>
               )}
               {pixelInpaintQuality && (
                 <>
                   <span data-testid="pixel-inpaint-telemetry" className="text-[var(--fg)]">
-                    PSNR {pixelInpaintQuality.psnrDb} dB • SSIM {pixelInpaintQuality.ssimPct}% • {pixelInpaintQuality.cleanScore100}/100
+                    PSNR {pixelInpaintQuality.psnrDb} dB · SSIM {pixelInpaintQuality.ssimPct}% · {pixelInpaintQuality.cleanScore100}/100
                   </span>
                   <span
                     data-testid="pixel-reference-mode-badge"
-                    className={`px-1.5 py-0.5 rounded border text-[9.5px] font-bold ${
+                    title={
+                      pixelInpaintQuality.referenceMode === 'true_clean_bg'
+                        ? 'HUD ON/OFF Ground Truth'
+                        : 'Perimeter Reference'
+                    }
+                    className={`px-1.5 py-0.5 rounded border text-[9.5px] font-semibold font-sans ${
                       pixelInpaintQuality.referenceMode === 'true_clean_bg'
                         ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
                         : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
                     }`}
                   >
                     {pixelInpaintQuality.referenceMode === 'true_clean_bg'
-                      ? 'HUD ON/OFF GT'
+                      ? 'Clean-BG Ref'
                       : 'Perimeter Ref'}
                   </span>
                 </>
@@ -683,6 +658,53 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 )}
             </div>
           </div>
+
+          {onRunBatchPixelAudit && (
+            <div className="pt-2 border-t border-[var(--border)]/60 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-semibold text-[var(--fg-dim)]">
+                  {t('benchmarks.pixelAuditAvgLabel', {
+                    defaultValue: 'Audit avg:',
+                  })}
+                </span>
+                <span
+                  data-testid="inspector-pixel-audit-count"
+                  className={`px-1.5 py-0.5 rounded font-mono font-bold tabular-nums border ${
+                    pixelAuditCount > 0
+                      ? 'bg-[var(--control-bg)] text-[var(--fg)] border-[var(--border)]'
+                      : 'bg-amber-500/12 text-amber-300 border-amber-500/35'
+                  }`}
+                >
+                  {t('benchmarks.pixelAuditMeasuredCount', {
+                    done: pixelAuditCount,
+                    defaultValue: `${pixelAuditCount}/12 scenes measured`,
+                  })}
+                </span>
+                {activeOcrProfile?.avgPixelPsnrDb !== null &&
+                  activeOcrProfile?.avgPixelPsnrDb !== undefined && (
+                    <span className="font-mono text-[var(--fg-dim)] tabular-nums">
+                      PSNR {activeOcrProfile.avgPixelPsnrDb} dB • SSIM {activeOcrProfile.avgPixelSsimPct}%
+                    </span>
+                  )}
+              </div>
+
+              <button
+                type="button"
+                data-testid="batch-pixel-audit-btn"
+                disabled={isRunningBatchPixelAudit || Boolean(testingEngineId) || isBatchRunning}
+                onClick={() => onRunBatchPixelAudit(inspectorOcrId)}
+                className="px-2.5 py-1 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg)] font-semibold text-[10.5px] cursor-pointer transition-colors whitespace-nowrap"
+              >
+                {isRunningBatchPixelAudit
+                  ? t('benchmarks.pixelAuditRunningBtn', {
+                      defaultValue: 'Computing pixel audit...',
+                    })
+                  : t('benchmarks.pixelAuditRunAllBtn', {
+                      defaultValue: 'Run pixel audit (all scenes)',
+                    })}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Right Column: Active Block Inspector & Block Selector */}
@@ -821,12 +843,19 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                         className={`px-1.5 py-0.5 rounded border font-mono text-[9.5px] font-bold ${
                           activeBlockEval.isTranslationFallback
                             ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                            : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                            : 'bg-[var(--control-bg)] text-[var(--fg)] border-[var(--border)]'
                         }`}
                       >
-                        {activeBlockEval.isTranslationFallback
-                          ? `Ref: ${activeBlockEval.translationSourceEngineId || 'GoogleFree'} (fallback)`
-                          : `Live: ${activeBlockEval.translationSourceEngineId || inspectorTranslatorId}`}
+                        {(() => {
+                          const srcId =
+                            activeBlockEval.translationSourceEngineId ||
+                            (activeBlockEval.isTranslationFallback ? 'GoogleFree' : inspectorTranslatorId);
+                          const friendly =
+                            TRANSLATOR_ENGINE_BENCHMARKS.find((tr) => tr.id === srcId)?.name || srcId;
+                          return activeBlockEval.isTranslationFallback
+                            ? `Ref: ${friendly} (fallback)`
+                            : `Live: ${friendly}`;
+                        })()}
                       </span>
                     </div>
                   </div>

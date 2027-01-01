@@ -93,6 +93,7 @@ export interface VoiceCloningArenaTabProps {
   settings: AppSettings;
   onUpdateSettings?: (settings: AppSettings) => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
+  onOpenModelCenter?: () => void;
 }
 
 interface BlindCandidate {
@@ -186,7 +187,7 @@ function showcaseWerToneClass(wer: number): string {
 }
 
 export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.memo(
-  ({ settings, onUpdateSettings, onShowToast }) => {
+  ({ settings, onUpdateSettings, onShowToast, onOpenModelCenter }) => {
     const { t } = useTranslation();
 
     const [trainingEngines, setTrainingEngines] = useState<VoiceTrainingEngineDescriptor[]>([]);
@@ -1434,9 +1435,23 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   </span>
                 </span>
               ) : !row.installed ? (
-                <span className="text-[10.5px] text-[var(--fg-dim)]">
-                  {t('modelCenter.statusNotDownloaded', { defaultValue: 'Not installed' })}
-                </span>
+                onOpenModelCenter ? (
+                  <button
+                    type="button"
+                    data-testid={`voice-arena-download-${row.key}`}
+                    onClick={onOpenModelCenter}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--border-strong)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[10.5px] font-semibold text-[var(--fg-heading)] cursor-pointer transition-colors"
+                  >
+                    <Download size={10} />
+                    <span>
+                      {t('benchmarks.voiceArena.downloadModelBtn', { defaultValue: 'Download' })}
+                    </span>
+                  </button>
+                ) : (
+                  <span className="text-[10.5px] text-[var(--fg-dim)]">
+                    {t('modelCenter.statusNotDownloaded', { defaultValue: 'Not installed' })}
+                  </span>
+                )
               ) : compat.status === 'ready' ? (
                 <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[var(--c-new)]">
                   <CheckCircle2 size={11} />
@@ -2375,12 +2390,21 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                     </label>
                     <input
                       type="text"
+                      list="voice-arena-native-presets"
                       data-testid="voice-arena-native-voice-input"
                       value={nativeVoiceName}
                       onChange={(e) => setNativeVoiceName(e.target.value)}
                       placeholder="default"
                       className="w-full px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[12px] text-[var(--fg)]"
                     />
+                    <datalist id="voice-arena-native-presets">
+                      <option value="default" />
+                    </datalist>
+                    <p className="text-[10px] text-[var(--fg-dim)]">
+                      {t('benchmarks.voiceArena.nativeVoiceHint', {
+                        defaultValue: 'Default built-in speaker (leave "default" if unsure).',
+                      })}
+                    </p>
                   </div>
                 )}
 
@@ -2831,43 +2855,49 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   </span>
                   {groupedModels.incompatible.length > 0 && (
                     <span
-                      className="text-[10.5px] font-normal font-mono text-[var(--fg-dim)] tabular-nums"
+                      className="text-[10px] font-normal text-[var(--fg-dim)] tabular-nums"
                       title={t('benchmarks.voiceArena.groupIncompatibleTitle', {
                         count: groupedModels.incompatible.length,
                         defaultValue: 'Unavailable for this mode / training-only ({{count}})',
                       })}
                     >
-                      ({groupedModels.localReady.length + groupedModels.notInstalled.length}/{filteredModels.length})
+                      ({groupedModels.localReady.length + groupedModels.notInstalled.length}/{filteredModels.length} ·{' '}
+                      {t('benchmarks.voiceArena.hiddenIncompatibleHint', {
+                        count: groupedModels.incompatible.length,
+                        defaultValue: `${groupedModels.incompatible.length} more in "Unavailable" below`,
+                      })})
                     </span>
                   )}
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <div className="flex p-0.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]">
-                    <button
-                      type="button"
-                      data-testid="voice-arena-cat-tts"
-                      onClick={() => setScopeTab('tts')}
-                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold cursor-pointer border ${
-                        scopeTab === 'tts'
-                          ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)]'
-                          : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                      }`}
-                    >
-                      {t('benchmarks.voiceArena.catTts', { defaultValue: 'TTS' })} ({stats.tts})
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="voice-arena-cat-all"
-                      onClick={() => setScopeTab('all')}
-                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold cursor-pointer border ${
-                        scopeTab === 'all'
-                          ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)]'
-                          : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                      }`}
-                    >
-                      {t('benchmarks.voiceArena.catAllShort', { defaultValue: 'All' })} ({stats.total})
-                    </button>
-                  </div>
+                  {stats.tts !== stats.total && (
+                    <div className="flex p-0.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]">
+                      <button
+                        type="button"
+                        data-testid="voice-arena-cat-tts"
+                        onClick={() => setScopeTab('tts')}
+                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold cursor-pointer border ${
+                          scopeTab === 'tts'
+                            ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)]'
+                            : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                        }`}
+                      >
+                        {t('benchmarks.voiceArena.catTts', { defaultValue: 'TTS' })} ({stats.tts})
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="voice-arena-cat-all"
+                        onClick={() => setScopeTab('all')}
+                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold cursor-pointer border ${
+                          scopeTab === 'all'
+                            ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)]'
+                            : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                        }`}
+                      >
+                        {t('benchmarks.voiceArena.catAllShort', { defaultValue: 'All' })} ({stats.total})
+                      </button>
+                    </div>
+                  )}
                   <select
                     aria-label={t('benchmarks.voiceArena.sortLabel')}
                     data-testid="voice-arena-runner-sort-select"
@@ -3056,12 +3086,29 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                     {groupedModels.localReady.map((item) => renderModelRow(item))}
                   </div>
                 ) : (
-                  <p className="text-[11px] text-[var(--fg-dim)] py-2 px-2.5 rounded-lg border border-dashed border-[var(--border)]">
-                    {t('benchmarks.voiceArena.noLocalMatches', {
-                      defaultValue:
-                        'No locally installed models match this mode/filter yet. Expand the catalog below to inspect all models.',
-                    })}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 py-2 px-2.5 rounded-lg border border-dashed border-[var(--border)] text-[11px] text-[var(--fg-dim)]">
+                    <span>
+                      {t('benchmarks.voiceArena.noLocalMatches', {
+                        defaultValue:
+                          'No locally installed models match this mode/filter yet. Expand the catalog below to inspect all models.',
+                      })}
+                    </span>
+                    {onOpenModelCenter && (
+                      <button
+                        type="button"
+                        data-testid="voice-arena-open-model-center-btn"
+                        onClick={onOpenModelCenter}
+                        className="px-2.5 py-1 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] font-semibold text-[10.5px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      >
+                        <Download size={11} />
+                        <span>
+                          {t('benchmarks.voiceArena.openModelCenterBtn', {
+                            defaultValue: 'Open Model Center',
+                          })}
+                        </span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 

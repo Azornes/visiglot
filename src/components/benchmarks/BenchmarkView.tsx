@@ -126,6 +126,7 @@ export interface BenchmarkViewProps {
   onUpdateSettings: (settings: AppSettings) => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
   onNavigateSettings?: () => void;
+  onOpenModelCenter?: () => void;
 }
 
 export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
@@ -133,6 +134,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
   onUpdateSettings,
   onShowToast,
   onNavigateSettings,
+  onOpenModelCenter,
 }) => {
   const { t } = useTranslation();
 
@@ -1224,6 +1226,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
           onInspectEngine={handleInspectEngine}
           onOpenHeadToHeadDiff={handleOpenHeadToHeadDiff}
           onNavigateSettings={onNavigateSettings}
+          onOpenRunnerTab={() => setActiveSubTab('runner')}
           onOpenVoicesArena={() => setActiveSubTab('voices')}
         />
       )}
@@ -1525,6 +1528,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
             settings={settings}
             onUpdateSettings={onUpdateSettings}
             onShowToast={onShowToast}
+            onOpenModelCenter={onOpenModelCenter}
           />
         </Suspense>
       )}

@@ -168,6 +168,7 @@ export interface AdvisorTabProps {
     engineBId?: string
   ) => void;
   onNavigateSettings?: () => void;
+  onOpenRunnerTab?: () => void;
   onOpenVoicesArena?: () => void;
 }
 
@@ -249,6 +250,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
   onInspectEngine,
   onOpenHeadToHeadDiff,
   onNavigateSettings,
+  onOpenRunnerTab,
   onOpenVoicesArena,
 }) => {
   const { t } = useTranslation();
@@ -453,7 +455,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
     filteredOcrRanked.length === 0 || filteredTranslatorRanked.length === 0;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {/* 1. Use-Case Scenario Selector */}
       <section className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
@@ -513,7 +515,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
           </div>
         </div>
 
-        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3">
+        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2.5">
         <div className="flex flex-wrap gap-1.5">
           {BENCHMARK_USE_CASES.map((uc) => {
             const isSelected = uc.id === selectedUseCaseId;
@@ -612,9 +614,9 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
         );
 
         return (
-        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* Left column: Scenario title, engine pair, comparison with active */}
-          <div className="lg:col-span-7 flex flex-col justify-between gap-4 min-w-0">
+          <div className="lg:col-span-7 flex flex-col justify-between gap-3 min-w-0">
             <div className="flex flex-col gap-1.5 min-w-0">
               <h3 className="text-[19px] font-bold text-[var(--fg-heading)] leading-snug tracking-tight">
                 {t(selectedUseCase.titleKey, {
@@ -767,7 +769,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
           </div>
 
           {/* Right column: Score, HUD frame budget, primary CTA */}
-          <div className="lg:col-span-5 bg-[var(--control-bg)]/45 rounded-xl p-4 flex flex-col justify-between gap-4">
+          <div className="lg:col-span-5 bg-[var(--control-bg)]/45 rounded-xl p-3.5 flex flex-col justify-between gap-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               {e2eCombo ? (
                 <div className="flex flex-col gap-0.5">
@@ -832,7 +834,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
                 <span className="text-[var(--fg-dim)]">
                   {t('benchmarks.hudFrameBudgetLabel', {
-                    defaultValue: 'Live HUD frame budget (Warm P50):',
+                    defaultValue: 'Live HUD frame budget (Warm P50)',
                   })}
                 </span>
                 <span className={`font-mono font-semibold tabular-nums ${tierBadgeCls}`}>
@@ -1020,9 +1022,9 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
           </h2>
         </div>
         {globalFreshness?.mostlyStale && (
-          <span
+          <div
             data-testid="global-freshness-banner"
-            className="text-[10.5px] text-[var(--fg-dim)] inline-flex items-center gap-1.5"
+            className="text-[10.5px] text-[var(--fg-dim)] inline-flex flex-wrap items-center gap-1.5"
           >
             <AlertTriangle size={12} className="text-amber-400 shrink-0" />
             <span>
@@ -1032,7 +1034,17 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 defaultValue: `Shown measurements are ${globalFreshness.minDays}–${globalFreshness.maxDays} days old (>30d) — consider refreshing.`,
               })}
             </span>
-          </span>
+            {onOpenRunnerTab && (
+              <button
+                type="button"
+                data-testid="advisor-refresh-stale-btn"
+                onClick={onOpenRunnerTab}
+                className="px-2 py-0.5 rounded bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-heading)] font-semibold cursor-pointer transition-colors"
+              >
+                {t('benchmarks.refreshNowBtn', { defaultValue: 'Refresh' })}
+              </button>
+            )}
+          </div>
         )}
       </div>
       <div
@@ -1049,7 +1061,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
           }`}
         >
           <div className="flex items-center justify-between border-b border-[var(--border)] pb-2.5">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <Eye size={16} className="text-[var(--accent)]" />
               <h3 className="text-[13.5px] font-bold text-[var(--fg-heading)]">
                 {t('benchmarks.topOcrTitle', {
@@ -1057,6 +1069,20 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 })}{' '}
                 ({filteredOcrRanked.length})
               </h3>
+              {useCaseRanking.layoutDetectors.length > 0 && !freeOfflineOnly && (
+                <span
+                  className="text-[10.5px] text-[var(--fg-dim)]"
+                  title={t('benchmarks.advisor.layoutRoleNote', {
+                    defaultValue:
+                      'Layout detector shown separately in the Hybrid 2-Stage card below',
+                  })}
+                >
+                  {t('benchmarks.layoutDetectorCountSuffix', {
+                    count: useCaseRanking.layoutDetectors.length,
+                    defaultValue: `(+${useCaseRanking.layoutDetectors.length} layout)`,
+                  })}
+                </span>
+              )}
             </div>
             <span
               className={`text-[10.5px] font-semibold ${
@@ -1162,7 +1188,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   costBadge={{
                     isFree: costEst.isFree,
                     label: costEst.isFree
-                      ? '$0'
+                      ? t('benchmarks.costFreeBadge', { defaultValue: '$0' })
                       : formatUsdEstimate(costEst.usdPerHourLiveHud) + '/h',
                   }}
                   isTailUnstable={engine.isTailUnstable}
@@ -1487,17 +1513,25 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 },
               ];
               if (engine.cloneOfEngineId) {
+                const cloneTarget =
+                  useCaseRanking.translatorRanked
+                    .find((x) => x.engine.id === engine.cloneOfEngineId)
+                    ?.engine.name.split(' (')[0] || engine.cloneOfEngineId;
                 trMetaItems.push({
                   key: 'clone',
                   tone: 'danger',
                   testId: `advisor-clone-badge-${engine.id}`,
                   onClick: () => onInspectEngine?.('translator', engine.id),
                   title: t('benchmarks.cloneBadgeTooltip', {
-                    engine: engine.cloneOfEngineId,
+                    engine: cloneTarget,
                     pct: engine.cloneOverlapPct ?? 100,
-                    defaultValue: `${engine.cloneOverlapPct ?? 100}% identical outputs to ${engine.cloneOfEngineId} on test phrases (output similarity check, not necessarily network routing). Click for evidence.`,
+                    defaultValue: `${engine.cloneOverlapPct ?? 100}% identical outputs to ${cloneTarget} on test phrases (output similarity check, not necessarily network routing). Click for evidence.`,
                   }),
-                  label: `Clone: ${engine.cloneOfEngineId} (${engine.cloneOverlapPct ?? 100}%)`,
+                  label: t('benchmarks.cloneBadge', {
+                    engine: cloneTarget,
+                    pct: engine.cloneOverlapPct ?? 100,
+                    defaultValue: `Clone: ${cloneTarget} (${engine.cloneOverlapPct ?? 100}%)`,
+                  }),
                 });
               }
               if (engine.isTailUnstable) {
@@ -1545,8 +1579,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     isFree: costEst.isFree,
                     label: costEst.isFree
                       ? costEst.tier === 'free_offline'
-                        ? 'Offline $0'
-                        : '$0'
+                        ? t('benchmarks.costFreeOfflineBadge', { defaultValue: 'Offline $0' })
+                        : t('benchmarks.costFreeBadge', { defaultValue: '$0' })
                       : formatUsdEstimate(costEst.usdPerSrtFile) + '/SRT',
                   }}
                   isTailUnstable={engine.isTailUnstable}

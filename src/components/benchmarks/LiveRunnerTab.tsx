@@ -296,13 +296,16 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
       {/* PRIMARY ZONE 1: Quick Test Action Banner */}
       <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex flex-col gap-1 min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <CheckCircle2 size={17} className="text-emerald-400 shrink-0" />
             <h2 className="text-[14px] font-bold text-[var(--fg-heading)]">
               {t('benchmarks.runnerTitle', {
                 defaultValue: 'Quick Engine Tester on Your PC',
               })}
             </h2>
+            <span className="px-2 py-0.5 rounded-md bg-[var(--control-bg)] border border-[var(--border)] text-[10px] font-semibold text-[var(--fg-dim)]">
+              {t('benchmarks.runnerModeNewBadge', { defaultValue: 'Mode 1 · Untested engines' })}
+            </span>
           </div>
           <p className="text-[12px] text-[var(--fg-dim)]">
             {t('benchmarks.runnerSubtitle', {
@@ -376,13 +379,16 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
         className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5"
       >
         <div className="flex flex-col gap-2 min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Sparkles size={16} className="text-[var(--accent)] shrink-0" />
             <h3 className="text-[13.5px] font-bold text-[var(--fg-heading)]">
               {t('benchmarks.fillMissingTitle', {
                 defaultValue: 'Fill missing measurements and new tests',
               })}
             </h3>
+            <span className="px-2 py-0.5 rounded-md bg-[var(--control-bg)] border border-[var(--border)] text-[10px] font-semibold text-[var(--fg-dim)]">
+              {t('benchmarks.runnerModeGapsBadge', { defaultValue: 'Mode 2 · Missing runs only' })}
+            </span>
           </div>
           <p className="text-[11.5px] text-[var(--fg-dim)] leading-snug">
             {t('benchmarks.fillMissingSubtitle', {
@@ -494,7 +500,10 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             })}
           </span>
           <span>
-            {hardwareInfo.os.toUpperCase()} ({hardwareInfo.arch}) • CPU {hardwareInfo.cpuCores ?? '?'}{' '}
+            {hardwareInfo.os.toLowerCase() === 'browser'
+              ? t('benchmarks.runnerBrowserPreviewEnv', { defaultValue: 'Browser preview' })
+              : `${hardwareInfo.os.toUpperCase()} (${hardwareInfo.arch})`}{' '}
+            • CPU {hardwareInfo.cpuCores ?? '?'}{' '}
             {t('benchmarks.runnerThreadsShort', { defaultValue: 'threads' })}
           </span>
           {hardwareInfo.jsHeapUsedMb !== null && (
@@ -503,7 +512,8 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             </span>
           )}
           <span>
-            PP-OCRv6: {(settings.ocr.pp_ocrv6_device || 'cpu').toUpperCase()}
+            PP-OCRv6: {(settings.ocr.pp_ocrv6_device || 'cpu').toUpperCase()} (
+            {t('benchmarks.runnerConfiguredDeviceSuffix', { defaultValue: 'cfg' })})
           </span>
           {lastMultiRunStats && (
             <span
@@ -532,33 +542,40 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             data-testid="sample-resource-metrics-btn"
             disabled={isBatchRunning || Boolean(testingEngineId)}
             onClick={onSampleResourceMetrics}
-            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg)] text-[10.5px] font-semibold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)]/70 text-[var(--fg-heading)] text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
           >
-            {t('benchmarks.runnerMeasureRamCpuBtn', { defaultValue: 'Measure RAM/CPU' })}
+            <Cpu size={11} className="text-[var(--fg-dim)]" />
+            <span>{t('benchmarks.runnerMeasureRamCpuBtn', { defaultValue: 'Measure RAM/CPU' })}</span>
           </button>
           <button
             type="button"
             data-testid="run-realworld-pack-btn"
             disabled={isBatchRunning || Boolean(testingEngineId)}
             onClick={() => onRunRealWorldPack(e2eOcrId)}
-            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg)] text-[10.5px] font-semibold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)]/70 text-[var(--fg-heading)] text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
           >
-            {t('benchmarks.runnerRealWorldBtn', {
-              count: REAL_WORLD_BENCHMARK_SCENES.length,
-              defaultValue: `Test Real-World PNG (${REAL_WORLD_BENCHMARK_SCENES.length})`,
-            })}
+            <Play size={10} className="text-[var(--fg-dim)]" />
+            <span>
+              {t('benchmarks.runnerRealWorldBtn', {
+                count: REAL_WORLD_BENCHMARK_SCENES.length,
+                defaultValue: `Test Real-World PNG (${REAL_WORLD_BENCHMARK_SCENES.length})`,
+              })}
+            </span>
           </button>
           <button
             type="button"
             data-testid="run-empty-frame-fp-btn"
             disabled={isBatchRunning || Boolean(testingEngineId)}
             onClick={() => onRunEmptyFrameFp(e2eOcrId)}
-            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg)] text-[10.5px] font-semibold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)]/70 text-[var(--fg-heading)] text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
           >
-            {t('benchmarks.runnerEmptyFrameBtn', {
-              count: EMPTY_FRAME_BENCHMARK_SCENES.length,
-              defaultValue: `Test Empty Frames FP (${EMPTY_FRAME_BENCHMARK_SCENES.length})`,
-            })}
+            <Play size={10} className="text-[var(--fg-dim)]" />
+            <span>
+              {t('benchmarks.runnerEmptyFrameBtn', {
+                count: EMPTY_FRAME_BENCHMARK_SCENES.length,
+                defaultValue: `Test Empty Frames FP (${EMPTY_FRAME_BENCHMARK_SCENES.length})`,
+              })}
+            </span>
           </button>
           <div
             className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] p-0.5"
@@ -655,7 +672,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
 
           <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-0.5">
             <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
-              {t('benchmarks.runnerCorpusCard', { defaultValue: 'TRANSLATION CORPUS' })}
+              {t('benchmarks.runnerCorpusEvaluationsCard', { defaultValue: 'CORPUS EVALUATIONS' })}
             </span>
             <span className="text-[19px] font-mono font-bold text-[var(--fg-heading)] tabular-nums">
               {t('benchmarks.runnerSamplesCount', {
@@ -664,7 +681,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
               })}
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
-              9 lang • chrF++ • HUD Fit
+              {TRANSLATION_BENCHMARK_CORPUS.length} × 9 lang • chrF++ • HUD Fit
             </span>
           </div>
 
@@ -680,7 +697,11 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
               ({liveSummary.layoutSolverAvgMs} ms)
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
-              {liveSummary.timestamp}
+              {t('benchmarks.runnerLayoutCardSub', {
+                extra: Math.max(0, ALL_VISUAL_BENCHMARK_SCENES.length - VISUAL_BENCHMARK_SCENES.length),
+                defaultValue: `+${Math.max(0, ALL_VISUAL_BENCHMARK_SCENES.length - VISUAL_BENCHMARK_SCENES.length)} extended OCR tests`,
+              })}{' '}
+              · {t('benchmarks.runnerLastRunLabel', { defaultValue: 'Last run:' })} {liveSummary.timestamp}
             </span>
           </div>
         </div>

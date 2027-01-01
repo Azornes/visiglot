@@ -249,17 +249,17 @@ export function computeScatterLayout(
     return b.pt.score - a.pt.score;
   });
 
-  // Slightly nudge visually identical dots horizontally by up to ±4px so both remain clickable & distinct
+  // Slightly nudge visually identical dots horizontally by up to ±10px so both remain clickable & distinct
   const clusterOffset = new Map<string, { dx: number; dy: number }>();
   for (let i = 0; i < pointCoords.length; i++) {
     const a = pointCoords[i];
     const neighbors = pointCoords.filter(
-      (b) => Math.hypot(b.cx - a.cx, b.cy - a.cy) < 9
+      (b) => Math.hypot(b.cx - a.cx, b.cy - a.cy) < 12
     );
     if (neighbors.length > 1) {
       const idxInCluster = neighbors.findIndex((n) => n.pt.id === a.pt.id);
-      const spread = (idxInCluster - (neighbors.length - 1) / 2) * 7;
-      clusterOffset.set(a.pt.id, { dx: spread, dy: idxInCluster % 2 === 0 ? -1.5 : 1.5 });
+      const spread = (idxInCluster - (neighbors.length - 1) / 2) * 10;
+      clusterOffset.set(a.pt.id, { dx: spread, dy: idxInCluster % 2 === 0 ? -2.5 : 2.5 });
     }
   }
   for (const item of pointCoords) {

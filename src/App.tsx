@@ -1271,6 +1271,7 @@ export function App() {
               onUpdateSettings={handleUpdateSettings}
               onShowToast={showToast}
               onNavigateSettings={handleNavigateSettingsTab}
+              onOpenModelCenter={() => handleNavigateSettings({ settingsTab: 'models' })}
             />
           </KeepAliveTabPanel>
 

@@ -381,9 +381,9 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {/* Mode & Filter Bar */}
-      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
@@ -485,12 +485,12 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
       </div>
 
       {/* Charts Row: Radar & Scatter */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-5 bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-2">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div className="lg:col-span-5 bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Radar size={16} className="text-[var(--accent)]" />
-              <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+              <Radar size={15} className="text-[var(--accent)]" />
+              <h3 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
                 {t('benchmarks.radarTitle', {
                   count: radarSeries.length,
                   defaultValue: `Profile Comparison (${radarSeries.length})`,
@@ -505,11 +505,11 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
           <EngineRadarChart axes={radarAxes} series={radarSeries} />
         </div>
 
-        <div className="lg:col-span-7 bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col justify-between gap-2">
+        <div className="lg:col-span-7 bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col justify-between gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Clock size={16} className="text-[var(--accent)]" />
-              <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+              <Clock size={15} className="text-[var(--accent)]" />
+              <h3 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
                 {t('benchmarks.scatterTitle', {
                   defaultValue: 'Quality vs Response Latency (ms)',
                 })}
@@ -534,7 +534,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
       </div>
 
       {/* Matrix Table */}
-      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3 overflow-x-auto">
+      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-2 overflow-x-auto">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex flex-col gap-0.5">
             <h3 className="text-[13.5px] font-bold text-[var(--fg-heading)]">
@@ -1209,26 +1209,32 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                 {t('benchmarks.contrastiveShort')} {e.contrastiveScore}%
                               </span>
                             )}
-                            {e.cloneOfEngineId && (
-                              <button
-                                type="button"
-                                data-testid={`translator-clone-badge-${e.id}`}
-                                onClick={(ev) => {
-                                  ev.stopPropagation();
-                                  onInspectEngine?.('translator', e.id);
-                                }}
-                                title={t('benchmarks.cloneTooltip', {
-                                  pct: e.cloneOverlapPct ?? 100,
-                                  engine: e.cloneOfEngineId,
-                                })}
-                                className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/35 cursor-pointer"
-                              >
-                                {t('benchmarks.cloneBadge', {
-                                  engine: e.cloneOfEngineId,
-                                  pct: e.cloneOverlapPct ?? 100,
-                                })}
-                              </button>
-                            )}
+                            {e.cloneOfEngineId && (() => {
+                              const cloneTarget =
+                                TRANSLATOR_ENGINE_BENCHMARKS.find(
+                                  (tr) => tr.id === e.cloneOfEngineId
+                                )?.name.split(' (')[0] || e.cloneOfEngineId;
+                              return (
+                                <button
+                                  type="button"
+                                  data-testid={`translator-clone-badge-${e.id}`}
+                                  onClick={(ev) => {
+                                    ev.stopPropagation();
+                                    onInspectEngine?.('translator', e.id);
+                                  }}
+                                  title={t('benchmarks.cloneTooltip', {
+                                    pct: e.cloneOverlapPct ?? 100,
+                                    engine: cloneTarget,
+                                  })}
+                                  className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/35 cursor-pointer"
+                                >
+                                  {t('benchmarks.cloneBadge', {
+                                    engine: cloneTarget,
+                                    pct: e.cloneOverlapPct ?? 100,
+                                  })}
+                                </button>
+                              );
+                            })()}
                             {e.tested && e.isTailUnstable && (
                               <span
                                 data-testid={`translator-tail-badge-${e.id}`}

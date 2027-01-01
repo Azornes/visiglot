@@ -69,82 +69,84 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
 
   return (
     <>
-      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3.5 md:p-4 flex flex-col gap-3 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[var(--accent)]/15 border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent)] shrink-0 mt-0.5">
-              <BarChart3 size={18} />
+      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 flex flex-col gap-2 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-[var(--accent)]/15 border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent)] shrink-0">
+              <BarChart3 size={16} />
             </div>
-            <div className="flex flex-col gap-0.5 min-w-0">
-              <h1 className="text-[15.5px] font-bold text-[var(--fg-heading)] leading-tight">
+            <div className="flex flex-col gap-0 min-w-0">
+              <h1 className="text-[14.5px] font-bold text-[var(--fg-heading)] leading-tight truncate">
                 {t('benchmarks.title', {
                   defaultValue: 'Real Benchmark Center (OCR, In-Place Layout & Translators)',
                 })}
               </h1>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--fg-dim)] tabular-nums">
-                <span data-testid="header-tested-badge" className="font-medium text-[var(--fg)]">
-                  {t('benchmarks.headerTestedBadge', {
-                    ocr: testedOcrCount,
-                    tr: testedTranslatorCount,
-                    defaultValue: `${testedOcrCount} OCR • ${testedTranslatorCount} Translators`,
-                  })}
-                </span>
-                {availabilitySummary.totalNeedsKey > 0 && (
-                  <>
-                    <span aria-hidden="true" className="opacity-40">·</span>
-                    <span
-                      data-testid="header-needs-key-badge"
-                      title={t('benchmarks.headerNeedsKeyTooltip', {
-                        defaultValue: 'Engines requiring an API key configured in Settings before benchmarking',
-                      })}
-                    >
-                      {t('benchmarks.headerNeedsKeyBadge', {
-                        count: availabilitySummary.totalNeedsKey,
-                        defaultValue: `API key: ${availabilitySummary.totalNeedsKey}`,
-                      })}
-                    </span>
-                  </>
-                )}
-                {availabilitySummary.totalBlocked > 0 && (
-                  <>
-                    <span aria-hidden="true" className="opacity-40">·</span>
-                    <span
-                      data-testid="header-blocked-badge"
-                      title={t('benchmarks.headerBlockedTooltip', {
-                        defaultValue: 'Free web scrapers currently blocked upstream (WAF/rate limit/region)',
-                      })}
-                    >
-                      {t('benchmarks.headerBlockedBadge', {
-                        count: availabilitySummary.totalBlocked,
-                        defaultValue: `Blocked: ${availabilitySummary.totalBlocked}`,
-                      })}
-                    </span>
-                  </>
-                )}
-                {(availabilitySummary.totalPending + availabilitySummary.totalNeedsKey + availabilitySummary.totalBlocked) > 0 && (
-                  <>
-                    <span aria-hidden="true" className="opacity-40">·</span>
-                    <span
-                      data-testid="header-pending-badge"
-                      title={t('benchmarks.headerPendingTooltip', {
-                        defaultValue: 'Installed engines awaiting their first measurement on this PC',
-                      })}
-                    >
-                      {t('benchmarks.headerPendingBadge', {
-                        count:
-                          availabilitySummary.totalPending +
-                          availabilitySummary.totalNeedsKey +
-                          availabilitySummary.totalBlocked,
-                        defaultValue: `Pending: ${
-                          availabilitySummary.totalPending +
-                          availabilitySummary.totalNeedsKey +
-                          availabilitySummary.totalBlocked
-                        }`,
-                      })}
-                    </span>
-                  </>
-                )}
-              </div>
+              {activeSubTab !== 'voices' && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-[var(--fg-dim)] tabular-nums">
+                  <span data-testid="header-tested-badge" className="font-medium text-[var(--fg)]">
+                    {t('benchmarks.headerTestedBadge', {
+                      ocr: testedOcrCount,
+                      tr: testedTranslatorCount,
+                      defaultValue: `${testedOcrCount} OCR • ${testedTranslatorCount} Translators`,
+                    })}
+                  </span>
+                  {availabilitySummary.totalNeedsKey > 0 && (
+                    <>
+                      <span aria-hidden="true" className="opacity-40">·</span>
+                      <span
+                        data-testid="header-needs-key-badge"
+                        title={t('benchmarks.headerNeedsKeyTooltip', {
+                          defaultValue: 'Engines requiring an API key configured in Settings before benchmarking',
+                        })}
+                      >
+                        {t('benchmarks.headerNeedsKeyBadge', {
+                          count: availabilitySummary.totalNeedsKey,
+                          defaultValue: `API key: ${availabilitySummary.totalNeedsKey}`,
+                        })}
+                      </span>
+                    </>
+                  )}
+                  {availabilitySummary.totalBlocked > 0 && (
+                    <>
+                      <span aria-hidden="true" className="opacity-40">·</span>
+                      <span
+                        data-testid="header-blocked-badge"
+                        title={t('benchmarks.headerBlockedTooltip', {
+                          defaultValue: 'Free web scrapers currently blocked upstream (WAF/rate limit/region)',
+                        })}
+                      >
+                        {t('benchmarks.headerBlockedBadge', {
+                          count: availabilitySummary.totalBlocked,
+                          defaultValue: `Blocked: ${availabilitySummary.totalBlocked}`,
+                        })}
+                      </span>
+                    </>
+                  )}
+                  {(availabilitySummary.totalPending + availabilitySummary.totalNeedsKey + availabilitySummary.totalBlocked) > 0 && (
+                    <>
+                      <span aria-hidden="true" className="opacity-40">·</span>
+                      <span
+                        data-testid="header-pending-badge"
+                        title={t('benchmarks.headerPendingTooltip', {
+                          defaultValue: 'Installed engines awaiting their first measurement on this PC',
+                        })}
+                      >
+                        {t('benchmarks.headerPendingBadge', {
+                          count:
+                            availabilitySummary.totalPending +
+                            availabilitySummary.totalNeedsKey +
+                            availabilitySummary.totalBlocked,
+                          defaultValue: `Pending: ${
+                            availabilitySummary.totalPending +
+                            availabilitySummary.totalNeedsKey +
+                            availabilitySummary.totalBlocked
+                          }`,
+                        })}
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -239,9 +241,9 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
           </div>
         )}
 
-        {/* Sub-navigation Tabs */}
+        {/* Sub-navigation Tabs — flat borderless bar separated by divider */}
         <div
-          className="flex flex-wrap items-center gap-1.5 bg-[var(--control-bg)] p-1 rounded-xl border border-[var(--border)] w-fit max-w-full"
+          className="flex flex-wrap items-center gap-1 pt-2 border-t border-[var(--border)]/60"
           role="tablist"
           aria-label={t('benchmarks.tabsAria', { defaultValue: 'Benchmark module sections' })}
         >
@@ -251,13 +253,13 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
             aria-selected={activeSubTab === 'advisor'}
             data-testid="benchmark-tab-advisor"
             onClick={() => onSelectSubTab('advisor')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 rounded-lg text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
               activeSubTab === 'advisor'
-                ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                ? 'bg-[var(--control-bg)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
                 : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] border border-transparent'
             }`}
           >
-            <Award size={14} className={activeSubTab === 'advisor' ? 'text-[var(--accent)]' : ''} />
+            <Award size={13} className={activeSubTab === 'advisor' ? 'text-[var(--accent)]' : ''} />
             <span>
               {t('benchmarks.tabAdvisor', {
                 defaultValue: 'Advisor & Task Podium',
@@ -271,13 +273,13 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
             aria-selected={activeSubTab === 'charts'}
             data-testid="benchmark-tab-charts"
             onClick={() => onSelectSubTab('charts')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 rounded-lg text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
               activeSubTab === 'charts'
-                ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                ? 'bg-[var(--control-bg)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
                 : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] border border-transparent'
             }`}
           >
-            <Radar size={14} className={activeSubTab === 'charts' ? 'text-[var(--accent)]' : ''} />
+            <Radar size={13} className={activeSubTab === 'charts' ? 'text-[var(--accent)]' : ''} />
             <span>
               {t('benchmarks.tabCharts', {
                 defaultValue: 'Charts & Task Matrix',
@@ -291,13 +293,13 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
             aria-selected={activeSubTab === 'inspector'}
             data-testid="benchmark-tab-inspector"
             onClick={() => onSelectSubTab('inspector')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 rounded-lg text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
               activeSubTab === 'inspector'
-                ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                ? 'bg-[var(--control-bg)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
                 : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] border border-transparent'
             }`}
           >
-            <Eye size={14} className={activeSubTab === 'inspector' ? 'text-[var(--accent)]' : ''} />
+            <Eye size={13} className={activeSubTab === 'inspector' ? 'text-[var(--accent)]' : ''} />
             <span>
               {t('benchmarks.tabInspector', {
                 defaultValue: 'Overlay & Ghosting Inspector',
@@ -311,13 +313,13 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
             aria-selected={activeSubTab === 'runner'}
             data-testid="benchmark-tab-runner"
             onClick={() => onSelectSubTab('runner')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 rounded-lg text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
               activeSubTab === 'runner'
-                ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                ? 'bg-[var(--control-bg)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
                 : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] border border-transparent'
             }`}
           >
-            <Play size={14} className={activeSubTab === 'runner' ? 'text-[var(--accent)]' : ''} />
+            <Play size={13} className={activeSubTab === 'runner' ? 'text-[var(--accent)]' : ''} />
             <span>
               {t('benchmarks.tabRunner', {
                 defaultValue: 'Live Runner & Corpus',
@@ -331,13 +333,13 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
             aria-selected={activeSubTab === 'voices'}
             data-testid="benchmark-tab-voices"
             onClick={() => onSelectSubTab('voices')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 rounded-lg text-[11.5px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
               activeSubTab === 'voices'
-                ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                ? 'bg-[var(--control-bg)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
                 : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] border border-transparent'
             }`}
           >
-            <Mic size={14} className={activeSubTab === 'voices' ? 'text-[var(--accent)]' : ''} />
+            <Mic size={13} className={activeSubTab === 'voices' ? 'text-[var(--accent)]' : ''} />
             <span>
               {t('benchmarks.tabVoices', {
                 defaultValue: 'Voices & LoRA',
