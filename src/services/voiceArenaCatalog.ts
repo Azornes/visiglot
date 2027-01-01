@@ -103,10 +103,19 @@ const TRAINING_TO_CATALOG_ID: Record<string, string> = {
   'zonos3-mini': 'zonos3-mini',
 };
 
-/** Catalog TTS model IDs that do NOT support zero-shot reference cloning. */
+/** Catalog / training TTS models that do NOT support zero-shot reference cloning. */
 const NO_ZERO_SHOT_CLONE_IDS = new Set<string>([
   'kokoro-82m-multilingual',
   'qwen3-tts-1.7b-voicedesign',
+]);
+
+/** Base / cloning-only TTS models that require a reference prompt (no built-in native voice). */
+const NO_NATIVE_VOICE_IDS = new Set<string>([
+  'cosyvoice3',
+  'qwen3-tts-1.7b-base',
+  'qwen3-tts-0.6b-base',
+  'f5-tts',
+  'vibevoice',
 ]);
 
 /** Catalog TTS models with native Polish support even without a training engine entry. */
@@ -205,7 +214,8 @@ export function buildVoiceArenaModels(
           : null,
       sampleRate: eng.sampleRate ?? null,
       polishNative: Boolean(eng.supportsPolishNative || (cat && EXTRA_POLISH_NATIVE_IDS.has(cat.value))),
-      supportsNativeVoice: isTts,
+      supportsNativeVoice:
+        isTts && !NO_NATIVE_VOICE_IDS.has(eng.id) && !(cat && NO_NATIVE_VOICE_IDS.has(cat.value)),
       supportsZeroShotClone: isTts && !(cat && NO_ZERO_SHOT_CLONE_IDS.has(cat.value)),
       supportsRuntimeLora,
       supportsMergeLora,
@@ -245,7 +255,7 @@ export function buildVoiceArenaModels(
           : null,
       sampleRate: null,
       polishNative: hasPl,
-      supportsNativeVoice: true,
+      supportsNativeVoice: !NO_NATIVE_VOICE_IDS.has(catId),
       supportsZeroShotClone: !NO_ZERO_SHOT_CLONE_IDS.has(catId),
       supportsRuntimeLora: false,
       supportsMergeLora: false,

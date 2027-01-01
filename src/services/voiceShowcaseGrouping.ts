@@ -43,6 +43,25 @@ export type RunnerSortKey = 'default' | 'name' | 'model-size' | 'vram' | 'wer' |
 export interface ShowcaseModelMeta {
   diskGb?: number | null;
   vramGb?: number | null;
+  supportsNativeVoice?: boolean;
+  supportsZeroShotClone?: boolean;
+  supportsLora?: boolean;
+}
+
+/**
+ * Checks whether a model genuinely supports a given showcase stage.
+ * Returns `true` when metadata is missing or a sample already exists so we
+ * never falsely label a supported-but-unrendered cell as unsupported.
+ */
+export function isShowcaseStageSupported(
+  stage: ShowcaseStage,
+  meta?: ShowcaseModelMeta,
+  hasSamplesInStage = false
+): boolean {
+  if (hasSamplesInStage || !meta) return true;
+  if (stage === 'native') return meta.supportsNativeVoice !== false;
+  if (stage === 'zero-shot') return meta.supportsZeroShotClone !== false;
+  return meta.supportsLora !== false;
 }
 
 export interface ShowcaseGroupStats {

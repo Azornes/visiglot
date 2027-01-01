@@ -16,6 +16,7 @@ import {
   getAvailableShowcaseStages,
   getAvailableShowcaseVoices,
   groupShowcaseSamples,
+  isShowcaseStageSupported,
   resolveShowcaseStage,
   sortNestedShowcaseGroups,
 } from './voiceShowcaseGrouping.ts';
@@ -381,4 +382,28 @@ test('builds Model x Stage matrix with WER delta and sentence filter', () => {
     matrixDelta.rows.map((r) => r.modelKey),
     ['cosyvoice3', 'chatterbox']
   );
+});
+
+test('distinguishes unsupported stages from supported-but-unrendered stages', () => {
+  const cloneOnlyModel = {
+    supportsNativeVoice: false,
+    supportsZeroShotClone: true,
+    supportsLora: true,
+  };
+  assert.equal(isShowcaseStageSupported('native', cloneOnlyModel), false);
+  assert.equal(isShowcaseStageSupported('native', cloneOnlyModel, true), true);
+  assert.equal(isShowcaseStageSupported('zero-shot', cloneOnlyModel), true);
+  assert.equal(isShowcaseStageSupported('pilot', cloneOnlyModel), true);
+
+  const presetOnlyModel = {
+    supportsNativeVoice: true,
+    supportsZeroShotClone: false,
+    supportsLora: false,
+  };
+  assert.equal(isShowcaseStageSupported('native', presetOnlyModel), true);
+  assert.equal(isShowcaseStageSupported('zero-shot', presetOnlyModel), false);
+  assert.equal(isShowcaseStageSupported('smoke', presetOnlyModel), false);
+  assert.equal(isShowcaseStageSupported('full', presetOnlyModel), false);
+
+  assert.equal(isShowcaseStageSupported('native', undefined), true);
 });

@@ -480,7 +480,15 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
       const metas = new Map<string, ShowcaseModelMeta>();
       for (const m of builtModels) {
         labels.set(m.key, m.label);
-        metas.set(m.key, { diskGb: m.diskGb, vramGb: m.vramGb });
+        metas.set(m.key, {
+          diskGb: m.diskGb,
+          vramGb: m.vramGb,
+          supportsNativeVoice: m.supportsNativeVoice,
+          supportsZeroShotClone: m.supportsZeroShotClone,
+          supportsLora: Boolean(
+            m.trainingEngineId || m.supportsRuntimeLora || m.supportsMergeLora
+          ),
+        });
       }
       return { modelLabelMap: labels, modelMetaMap: metas };
     }, [trainingEngines, catalogModels, installedModels]);

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Play, Square } from 'lucide-react';
+import { ArrowDown, ArrowUp, Ban, ChevronDown, ChevronRight, Play, Square } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import {
   buildShowcaseMatrix,
@@ -8,6 +8,7 @@ import {
   formatSampleRateKhz,
   formatShortTimestamp,
   formatTrainDuration,
+  isShowcaseStageSupported,
   resolveShowcaseLanguage,
   resolveShowcaseStage,
   resolveShowcaseVoiceLabel,
@@ -169,8 +170,37 @@ export const VoiceShowcaseViews: React.FC<VoiceShowcaseViewsProps> = React.memo(
                     {matrixData.stages.map((st) => {
                       const items = row.cells[st];
                       if (!items || items.length === 0) {
+                        const meta = getModelMeta(row.modelKey);
+                        const supported = isShowcaseStageSupported(st, meta);
+                        if (!supported) {
+                          const reasonKey =
+                            st === 'native'
+                              ? 'benchmarks.voiceArena.showcaseUnsupportedNativeTip'
+                              : st === 'zero-shot'
+                                ? 'benchmarks.voiceArena.showcaseUnsupportedCloneTip'
+                                : 'benchmarks.voiceArena.showcaseUnsupportedLoraTip';
+                          return (
+                            <td key={st} className="py-1.5 px-2 align-middle">
+                              <span
+                                data-testid={`voice-arena-matrix-unsupported-${row.modelKey}-${st}`}
+                                title={t(reasonKey)}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--border)]/60 bg-[var(--control-bg)]/45 text-[9.5px] text-[var(--fg-dim)] whitespace-nowrap"
+                              >
+                                <Ban
+                                  size={10}
+                                  className="text-[var(--fg-dim)]/80 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>{t('benchmarks.voiceArena.showcaseUnsupportedShort')}</span>
+                              </span>
+                            </td>
+                          );
+                        }
                         return (
-                          <td key={st} className="py-1.5 px-2 text-[var(--fg-dim)]/40 font-mono">
+                          <td
+                            key={st}
+                            className="py-1.5 px-2 text-[var(--fg-dim)]/40 font-mono align-middle"
+                          >
                             —
                           </td>
                         );
