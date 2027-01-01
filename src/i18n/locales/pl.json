@@ -5196,7 +5196,18 @@
       "synthesize": "TTS",
       "align": "Align",
       "diarize": "Diaryzacja",
-      "turn": "Tury"
+      "turn": "Tury",
+      "audio_gen": "SFX / BGM",
+      "enhance": "Poprawa",
+      "separate": "Separacja",
+      "analyze": "Analiza"
+    },
+    "audiocppGroups": {
+      "tts": "audio.cpp — TTS i głosy",
+      "audioGen": "audio.cpp — SFX i muzyka",
+      "enhancement": "audio.cpp — Poprawa dźwięku",
+      "separation": "audio.cpp — Separacja ścieżek",
+      "analysis": "audio.cpp — Analiza mówcy"
     },
     "pickBestFit": "Najlepiej dopasowany",
     "hardwareAdvisorTitle": "Doradca sprzętowy",

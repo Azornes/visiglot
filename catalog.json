@@ -8190,7 +8190,7 @@
   },
   "backends": {
     "audiocpp": {
-      "displayName": "Drama 3",
+      "displayName": "audio.cpp",
       "runtime": "audiocpp",
       "capabilities": [
         "synthesize"

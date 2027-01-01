@@ -5196,7 +5196,18 @@
       "synthesize": "TTS",
       "align": "محاذاة",
       "diarize": "تمييز المتحدثين",
-      "turn": "الأدوار"
+      "turn": "الأدوار",
+      "audio_gen": "توليد صوت",
+      "enhance": "تحسين",
+      "separate": "فصل",
+      "analyze": "تحليل"
+    },
+    "audiocppGroups": {
+      "tts": "audio.cpp — TTS والأصوات",
+      "audioGen": "audio.cpp — المؤثرات والموسيقى",
+      "enhancement": "audio.cpp — تحسين الصوت",
+      "separation": "audio.cpp — فصل المسارات",
+      "analysis": "audio.cpp — تحليل المتحدث"
     },
     "pickBestFit": "الأنسب لجهازك",
     "hardwareAdvisorTitle": "مستشار العتاد",

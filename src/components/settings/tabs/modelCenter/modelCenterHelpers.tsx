@@ -1,4 +1,4 @@
-import { AlignLeft, Cpu, Mic, Volume2 } from 'lucide-react';
+import { AlignLeft, AudioLines, Cpu, Layers, Mic, Music, Sparkles, Volume2 } from 'lucide-react';
 import { downloadTextFile } from '../../../../shared-ui';
 import type { ModelRuntimeRequirement } from '../../../../utils/modelCenter';
 import type {
@@ -27,6 +27,18 @@ export function renderGroupIcon(capabilities: string[]) {
   }
   if (capabilities.includes('transcribe')) {
     return <Mic size={15} className="text-[var(--accent)] shrink-0" />;
+  }
+  if (capabilities.includes('audio_gen')) {
+    return <Music size={15} className="text-[var(--accent)] shrink-0" />;
+  }
+  if (capabilities.includes('enhance')) {
+    return <Sparkles size={15} className="text-[var(--accent)] shrink-0" />;
+  }
+  if (capabilities.includes('separate')) {
+    return <Layers size={15} className="text-[var(--accent)] shrink-0" />;
+  }
+  if (capabilities.includes('analyze')) {
+    return <AudioLines size={15} className="text-[var(--accent)] shrink-0" />;
   }
   if (capabilities.includes('align')) {
     return <AlignLeft size={15} className="text-[var(--accent)] shrink-0" />;

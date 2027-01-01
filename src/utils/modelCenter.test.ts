@@ -180,6 +180,7 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
   assert.equal(isSecondaryModelVariant(breezeItem, breezeMeta, ['en', 'pl']), true);
   assert.equal(isSecondaryModelVariant(breezeItem, breezeMeta, ['zh', 'en']), false);
   assert.equal(getModelBackendMeta('fish-speech').displayName, 'Fish Speech');
+  assert.equal(getModelBackendMeta('audiocpp').displayName, 'audio.cpp');
   assert.equal(getBackendRuntimeRequirement('audiocpp'), 'audiocpp');
   assert.equal(getBackendRuntimeRequirement('qwen3-asr'), 'audiocpp');
   assert.equal(getBackendRuntimeRequirement('qwen3-forced-aligner'), 'audiocpp');
@@ -201,6 +202,37 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
   const fishGroup = groups.find((g) => g.backend === 'fish-speech');
   const parakeetGroup = groups.find((g) => g.backend === 'parakeet');
   assert.ok(audiocppGroup);
+  assert.equal(audiocppGroup.groupKey, 'audiocpp::tts');
+  assert.equal(audiocppGroup.displayName, 'audio.cpp — TTS & Voice');
+  assert.ok(groups.every((g) => g.displayName !== 'Drama 3'));
+  const audiocppGroups = groups.filter((g) => g.backend === 'audiocpp');
+  assert.deepEqual(
+    audiocppGroups.map((g) => g.groupKey),
+    [
+      'audiocpp::tts',
+      'audiocpp::audio-gen',
+      'audiocpp::enhancement',
+      'audiocpp::separation',
+      'audiocpp::analysis',
+    ]
+  );
+  assert.equal(
+    audiocppGroups.reduce((sum, g) => sum + g.allItems.length, 0),
+    25
+  );
+  assert.deepEqual(audiocppGroups[1].capabilities, ['audio_gen']);
+  assert.deepEqual(audiocppGroups[2].capabilities, ['enhance']);
+  assert.deepEqual(audiocppGroups[3].capabilities, ['separate']);
+  assert.deepEqual(audiocppGroups[4].capabilities, ['analyze']);
+  const ttsFiltered = filterInventoryItems(inventory, 'tts', '', { catalogByRef });
+  assert.ok(ttsFiltered.some((i) => i.configuredReference === 'drama-3'));
+  assert.ok(ttsFiltered.some((i) => i.configuredReference === 'kokoro-82m-multilingual'));
+  assert.ok(!ttsFiltered.some((i) => i.configuredReference === 'stable-audio-3-small-sfx'));
+  assert.ok(!ttsFiltered.some((i) => i.configuredReference === 'mossformer2-se-48k'));
+  assert.ok(!ttsFiltered.some((i) => i.configuredReference === 'dbs-tiger-dnr'));
+  assert.ok(!ttsFiltered.some((i) => i.configuredReference === 'wespeaker-resnet34-lm'));
+  assert.ok(filterInventoryItems(inventory, 'all', 'separation', { catalogByRef }).some((i) => i.configuredReference === 'dbs-tiger-dnr'));
+  assert.ok(filterInventoryItems(inventory, 'all', 'sfx', { catalogByRef }).some((i) => i.configuredReference === 'stable-audio-3-small-sfx'));
   assert.ok(fishGroup);
   assert.ok(parakeetGroup);
   assert.equal(parakeetGroup.runtimeKind, 'transcribe_cpp');

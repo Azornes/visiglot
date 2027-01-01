@@ -930,6 +930,82 @@ fn find_transcribe_gguf_for_ref(
     find_gguf_spec_on_disk(&spec, search_dirs, false)
 }
 
+fn is_shared_gguf_target_dir(catalog: &CatalogFile, target_dir_name: &str) -> bool {
+    let mut count = 0usize;
+    for entries in catalog.models.values() {
+        for entry in entries {
+            if entry
+                .gguf_target_dir
+                .as_deref()
+                .is_some_and(|d| d.trim().eq_ignore_ascii_case(target_dir_name))
+            {
+                count += 1;
+                if count > 1 {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn check_gguf_companions_on_disk(parent_dir: &Path, spec: &GgufDownloadSpec) -> Option<u64> {
+    let mut total = 0u64;
+    for companion in &spec.companion_files {
+        let comp_path = parent_dir.join(&companion.local_filename);
+        let meta = fs::metadata(&comp_path).ok()?;
+        if !meta.is_file() || meta.len() == 0 {
+            return None;
+        }
+        total = total.saturating_add(meta.len());
+    }
+    Some(total)
+}
+
+fn protected_filenames_in_shared_gguf_dir(
+    catalog: &CatalogFile,
+    deleting_backend: &str,
+    deleting_model_path: &str,
+    target_dir_name: &str,
+    parent_dir: &Path,
+) -> Vec<(String, HashSet<String>)> {
+    let mut out = Vec::new();
+    for (other_backend, entries) in &catalog.models {
+        for entry in entries {
+            if other_backend.eq_ignore_ascii_case(deleting_backend)
+                && entry.value.eq_ignore_ascii_case(deleting_model_path)
+            {
+                continue;
+            }
+            let Some(other_dir) = entry.gguf_target_dir.as_deref() else {
+                continue;
+            };
+            if !other_dir.trim().eq_ignore_ascii_case(target_dir_name) {
+                continue;
+            }
+            let Some(other_spec) = resolve_gguf_download_spec(other_backend, &entry.value) else {
+                continue;
+            };
+            let main_path = parent_dir.join(&other_spec.local_filename);
+            if !main_path.is_file() {
+                continue;
+            }
+            if !other_spec.companion_files.is_empty()
+                && check_gguf_companions_on_disk(parent_dir, &other_spec).is_none()
+            {
+                continue;
+            }
+            let mut files = HashSet::new();
+            files.insert(other_spec.local_filename.to_ascii_lowercase());
+            for c in &other_spec.companion_files {
+                files.insert(c.local_filename.to_ascii_lowercase());
+            }
+            out.push((entry.value.clone(), files));
+        }
+    }
+    out
+}
+
 /// Inspect configured model references directly in Rust across `search_dirs` and Hugging Face cache.
 pub fn native_model_inventory(
     requests: &[ModelInventoryRequest],
@@ -959,7 +1035,7 @@ pub fn native_model_inventory(
             let runtime_available =
                 is_backend_runtime_available(&backend, audiocpp_installed, transcribe_installed);
 
-            if backend == "audiocpp" {
+            if backend == "audiocpp" && reference.eq_ignore_ascii_case("drama-3") {
                 let (estimated_size_bytes, estimated_vram_gb, cuda_recommended) =
                     find_catalog_requirements(&catalog, &backend, &reference, &reference);
                 let downloaded = !drama_ggufs.is_empty();
@@ -1016,8 +1092,13 @@ pub fn native_model_inventory(
             let (estimated_size_bytes, estimated_vram_gb, cuda_recommended) =
                 find_catalog_requirements(&catalog, &backend, &reference, &resolved_reference);
 
+            let has_companions = gguf_spec
+                .as_ref()
+                .is_some_and(|spec| !spec.companion_files.is_empty());
             let gguf_match = gguf_spec.as_ref().and_then(|spec| {
-                let allow_any = !spec.target_dir_name.eq_ignore_ascii_case("transcribe");
+                let allow_any = !spec.target_dir_name.eq_ignore_ascii_case("transcribe")
+                    && backend != "audiocpp"
+                    && !is_shared_gguf_target_dir(&catalog, &spec.target_dir_name);
                 find_gguf_any_quant_on_disk(
                     &backend,
                     &reference,
@@ -1026,12 +1107,29 @@ pub fn native_model_inventory(
                     allow_any,
                 )
             });
-            let (installed_quant, gguf_path) = match gguf_match {
-                Some((q, p)) => (q, Some(p)),
-                None => (None, None),
+            let (installed_quant, gguf_path, gguf_companion_bytes) = match gguf_match {
+                Some((q, p)) => {
+                    if let Some(spec) = gguf_spec.as_ref()
+                        && has_companions
+                    {
+                        if let Some(parent) = p.parent()
+                            && let Some(cbytes) = check_gguf_companions_on_disk(parent, spec)
+                        {
+                            (q, Some(p), cbytes)
+                        } else {
+                            (None, None, 0u64)
+                        }
+                    } else {
+                        (q, Some(p), 0u64)
+                    }
+                }
+                None => (None, None, 0u64),
             };
             let local_match = gguf_path
                 .or_else(|| {
+                    if has_companions {
+                        return None;
+                    }
                     find_local_model_in_search_dirs(&reference, &resolved_reference, search_dirs)
                 })
                 .or_else(|| find_transcribe_gguf_for_ref(&backend, &reference, search_dirs));
@@ -1041,7 +1139,8 @@ pub fn native_model_inventory(
 
             let (downloaded, location, size_bytes, model_revision, can_delete) =
                 if let Some(local_path) = local_match {
-                    let size = crate::runtime_utils::dir_size_bytes_bounded(&local_path, None);
+                    let size = crate::runtime_utils::dir_size_bytes_bounded(&local_path, None)
+                        .saturating_add(gguf_companion_bytes);
                     let is_gguf = local_path
                         .extension()
                         .and_then(|e| e.to_str())
@@ -1336,7 +1435,10 @@ pub fn native_delete_hf_cache_model_with_quant(
     hf_hub_root: Option<&Path>,
 ) -> Result<PythonModelOperationResult, String> {
     if let Some(spec) = resolve_gguf_download_spec_with_quant(backend, model_path, quant) {
-        let allow_any = !spec.target_dir_name.eq_ignore_ascii_case("transcribe");
+        let catalog = load_catalog();
+        let allow_any = !spec.target_dir_name.eq_ignore_ascii_case("transcribe")
+            && !backend.eq_ignore_ascii_case("audiocpp")
+            && !is_shared_gguf_target_dir(&catalog, &spec.target_dir_name);
         let found_path = if quant.is_some_and(|q| !q.trim().is_empty()) {
             find_gguf_spec_on_disk(&spec, search_dirs, false)
         } else {
@@ -1353,8 +1455,49 @@ pub fn native_delete_hf_cache_model_with_quant(
             && gguf_path.is_file()
             && !gguf_path.is_symlink()
         {
-            fs::remove_file(&gguf_path)
-                .map_err(|e| format!("Failed to remove local GGUF model file: {e}"))?;
+            let parent_dir = gguf_path.parent().unwrap_or(gguf_path.as_path());
+            let protected = protected_filenames_in_shared_gguf_dir(
+                &catalog,
+                backend,
+                model_path,
+                &spec.target_dir_name,
+                parent_dir,
+            );
+            let is_protected = |file_name: &str| {
+                let lower = file_name.to_ascii_lowercase();
+                protected.iter().find(|(_, files)| files.contains(&lower))
+            };
+
+            let mut files_to_remove: Vec<PathBuf> = Vec::new();
+            let mut blocking_model: Option<String> = None;
+
+            if let Some(main_name) = gguf_path.file_name().and_then(|n| n.to_str()) {
+                if let Some((blocker, _)) = is_protected(main_name) {
+                    blocking_model = Some(blocker.clone());
+                } else {
+                    files_to_remove.push(gguf_path.clone());
+                }
+            }
+            for companion in &spec.companion_files {
+                let comp_path = parent_dir.join(&companion.local_filename);
+                if comp_path.is_file()
+                    && !comp_path.is_symlink()
+                    && is_protected(&companion.local_filename).is_none()
+                {
+                    files_to_remove.push(comp_path);
+                }
+            }
+
+            if files_to_remove.is_empty() {
+                let blocker = blocking_model.unwrap_or_else(|| "another model".to_string());
+                return Err(format!(
+                    "Cannot remove '{model_path}' while '{blocker}' is installed because they share GGUF files. Remove '{blocker}' first."
+                ));
+            }
+            for file_path in files_to_remove {
+                fs::remove_file(&file_path)
+                    .map_err(|e| format!("Failed to remove local GGUF model file: {e}"))?;
+            }
             return Ok(PythonModelOperationResult {
                 backend: backend.to_string(),
                 configured_reference: model_path.to_string(),
@@ -1781,5 +1924,146 @@ mod tests {
         let zonos =
             resolve_gguf_download_spec("audiocpp", "zonos3-mini").expect("zonos3-mini spec");
         assert_eq!(zonos.companion_files.len(), 2);
+    }
+
+    #[test]
+    fn audiocpp_inventory_isolates_drama3_shared_dirs_and_companions() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let models_dir = temp.path().join("models");
+
+        // Drama 3 installed in Drama-3-GGUF (16 bytes)
+        let drama_dir = models_dir.join("Drama-3-GGUF");
+        fs::create_dir_all(&drama_dir).expect("create drama dir");
+        fs::write(drama_dir.join("drama-3-q2.gguf"), vec![0u8; 16]).expect("write drama");
+
+        // Only MossFormer2 SE installed inside shared MossFormer2-GGUF dir
+        let moss_dir = models_dir.join("MossFormer2-GGUF");
+        fs::create_dir_all(&moss_dir).expect("create moss dir");
+        fs::write(moss_dir.join("mossformer2-se-48k-f32.gguf"), vec![1u8; 10]).expect("write se");
+
+        // ZONOS3-Mini base (3 files) installed; raw-ref adds 2 extra files
+        let zonos_dir = models_dir.join("ZONOS3-Mini-GGUF");
+        fs::create_dir_all(&zonos_dir).expect("create zonos dir");
+        fs::write(zonos_dir.join("backbone-ptq.gguf"), vec![2u8; 100]).expect("write backbone");
+        fs::write(zonos_dir.join("zac-keep2.gguf"), vec![3u8; 20]).expect("write zac-keep2");
+        fs::write(zonos_dir.join("spk-encoder.gguf"), vec![4u8; 30]).expect("write spk");
+
+        let make_req = |model_path: &str| ModelInventoryRequest {
+            backend: "audiocpp".to_string(),
+            display_name: model_path.to_string(),
+            model_path: model_path.to_string(),
+        };
+        let requests = vec![
+            make_req("drama-3"),
+            make_req("kokoro-82m-multilingual"),
+            make_req("mossformer2-se-48k"),
+            make_req("mossformer2-sr-48k"),
+            make_req("zonos3-mini"),
+            make_req("zonos3-mini-raw-ref"),
+        ];
+
+        let items = native_model_inventory(
+            &requests,
+            std::slice::from_ref(&models_dir),
+            None,
+            true,
+            true,
+            true,
+            None,
+        );
+        let by_id = |id: &str| {
+            items
+                .iter()
+                .find(|i| i.configured_reference == id)
+                .unwrap_or_else(|| panic!("missing {id}"))
+        };
+
+        let drama = by_id("drama-3");
+        assert!(drama.downloaded);
+        assert_eq!(drama.size_bytes, Some(16));
+        assert!(!drama.can_download);
+        assert!(!drama.can_delete);
+
+        let kokoro = by_id("kokoro-82m-multilingual");
+        assert!(!kokoro.downloaded);
+        assert_eq!(kokoro.size_bytes, None);
+        assert!(kokoro.can_download);
+        assert!(!kokoro.can_delete);
+
+        let moss_se = by_id("mossformer2-se-48k");
+        assert!(moss_se.downloaded);
+        assert_eq!(moss_se.size_bytes, Some(10));
+        assert!(moss_se.can_delete);
+
+        let moss_sr = by_id("mossformer2-sr-48k");
+        assert!(!moss_sr.downloaded);
+        assert!(moss_sr.can_download);
+
+        let zonos_base = by_id("zonos3-mini");
+        assert!(zonos_base.downloaded);
+        assert_eq!(zonos_base.size_bytes, Some(150));
+        assert!(zonos_base.can_delete);
+
+        let zonos_raw = by_id("zonos3-mini-raw-ref");
+        assert!(!zonos_raw.downloaded);
+        assert!(zonos_raw.can_download);
+
+        // Add raw-ref companions, verify deleting raw-ref keeps base intact, and base cannot be deleted first.
+        fs::write(zonos_dir.join("zac-encoder.gguf"), vec![5u8; 40]).expect("write zac-enc");
+        fs::write(zonos_dir.join("ssl-teacher.gguf"), vec![6u8; 50]).expect("write ssl");
+
+        let items_full = native_model_inventory(
+            &requests,
+            std::slice::from_ref(&models_dir),
+            None,
+            true,
+            true,
+            true,
+            None,
+        );
+        let zonos_raw_full = items_full
+            .iter()
+            .find(|i| i.configured_reference == "zonos3-mini-raw-ref")
+            .expect("raw-ref");
+        assert!(zonos_raw_full.downloaded);
+        assert_eq!(zonos_raw_full.size_bytes, Some(240));
+
+        assert!(
+            native_delete_hf_cache_model_with_quant(
+                "audiocpp",
+                "zonos3-mini",
+                None,
+                std::slice::from_ref(&models_dir),
+                None,
+            )
+            .is_err()
+        );
+        let del_raw = native_delete_hf_cache_model_with_quant(
+            "audiocpp",
+            "zonos3-mini-raw-ref",
+            None,
+            std::slice::from_ref(&models_dir),
+            None,
+        )
+        .expect("delete raw-ref");
+        assert!(del_raw.deleted);
+        assert!(!zonos_dir.join("zac-encoder.gguf").exists());
+        assert!(!zonos_dir.join("ssl-teacher.gguf").exists());
+        assert!(zonos_dir.join("backbone-ptq.gguf").exists());
+        assert!(zonos_dir.join("zac-keep2.gguf").exists());
+        assert!(zonos_dir.join("spk-encoder.gguf").exists());
+
+        let del_base = native_delete_hf_cache_model_with_quant(
+            "audiocpp",
+            "zonos3-mini",
+            None,
+            std::slice::from_ref(&models_dir),
+            None,
+        )
+        .expect("delete base");
+        assert!(del_base.deleted);
+        assert!(!zonos_dir.join("backbone-ptq.gguf").exists());
+        assert!(!zonos_dir.join("zac-keep2.gguf").exists());
+        assert!(!zonos_dir.join("spk-encoder.gguf").exists());
     }
 }

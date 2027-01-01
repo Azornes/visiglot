@@ -705,7 +705,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
 
   const isGroupCollapsed = (group: ModelInventoryGroup): boolean => {
     if (hasSearchQuery) return false;
-    return Boolean(collapsedGroups[group.backend]);
+    return Boolean(collapsedGroups[group.groupKey]);
   };
 
   const allGroupsCollapsed =
@@ -715,7 +715,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     const nextCollapsed = !allGroupsCollapsed;
     const next: Record<string, boolean> = {};
     for (const group of groupedInventory) {
-      next[group.backend] = nextCollapsed;
+      next[group.groupKey] = nextCollapsed;
     }
     setCollapsedGroups(next);
   };
@@ -826,17 +826,17 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
         searchQuery={searchQuery}
         onSearchQueryChange={setSearchQuery}
         isGroupCollapsed={isGroupCollapsed}
-        onToggleGroupCollapse={(backend, collapsed) =>
+        onToggleGroupCollapse={(groupKey, collapsed) =>
           setCollapsedGroups((prev) => ({
             ...prev,
-            [backend]: !collapsed,
+            [groupKey]: !collapsed,
           }))
         }
         expandedVariants={expandedVariants}
-        onToggleExpandedVariants={(backend) =>
+        onToggleExpandedVariants={(groupKey) =>
           setExpandedVariants((prev) => ({
             ...prev,
-            [backend]: !prev[backend],
+            [groupKey]: !prev[groupKey],
           }))
         }
         catalogByRef={catalogByRef}

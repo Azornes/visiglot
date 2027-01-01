@@ -83,7 +83,9 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
   const prog = activeJob?.job?.progressPayload;
   const fraction = prog ? computeDownloadFraction(prog) : null;
   const parsedTitle = parseModelRowTitle(item.displayName);
-  const isDramaRow = item.backend === 'audiocpp';
+  const isDramaRow =
+    item.backend === 'audiocpp' &&
+    item.configuredReference.toLowerCase() === 'drama-3';
   const missingRuntimeHint = t('modelCenter.runtimeMissingHintNamed', {
     runtime: getRequiredRuntimeShortName(getBackendRuntimeRequirement(item.backend)),
   });

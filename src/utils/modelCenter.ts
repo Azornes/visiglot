@@ -113,8 +113,10 @@ export interface ModelBackendMeta {
 }
 
 export interface ModelInventoryGroup {
+  groupKey: string;
   backend: string;
   displayName: string;
+  titleKey?: string;
   runtime: string;
   runtimeKind: ModelRuntimeRequirement;
   package: string;
@@ -125,6 +127,70 @@ export interface ModelInventoryGroup {
   allItems: RuntimeModelInventoryItem[];
   installedCount: number;
   loadedCount: number;
+}
+
+interface AudiocppSubgroupSpec {
+  groupKey: string;
+  displayName: string;
+  titleKey: string;
+  capabilities: string[];
+  searchKeywords: string;
+}
+
+const AUDIOCPP_SUBGROUP_BY_CATALOG_GROUP: Record<string, AudiocppSubgroupSpec> = {
+  'audio.cpp models': {
+    groupKey: 'audiocpp::tts',
+    displayName: 'audio.cpp — TTS & Voice',
+    titleKey: 'modelCenter.audiocppGroups.tts',
+    capabilities: ['synthesize'],
+    searchKeywords: 'tts voice clone narration speech synthesis',
+  },
+  'audio.cpp audio generation': {
+    groupKey: 'audiocpp::audio-gen',
+    displayName: 'audio.cpp — SFX & Music',
+    titleKey: 'modelCenter.audiocppGroups.audioGen',
+    capabilities: ['audio_gen'],
+    searchKeywords: 'sfx music audio generation ambience bgm sound effects',
+  },
+  'audio.cpp enhancement': {
+    groupKey: 'audiocpp::enhancement',
+    displayName: 'audio.cpp — Enhancement',
+    titleKey: 'modelCenter.audiocppGroups.enhancement',
+    capabilities: ['enhance'],
+    searchKeywords: 'enhancement denoising restore super-resolution bandwidth',
+  },
+  'audio.cpp separation': {
+    groupKey: 'audiocpp::separation',
+    displayName: 'audio.cpp — Separation',
+    titleKey: 'modelCenter.audiocppGroups.separation',
+    capabilities: ['separate'],
+    searchKeywords: 'separation stems vocal accompaniment dnr speaker',
+  },
+  'audio.cpp analysis': {
+    groupKey: 'audiocpp::analysis',
+    displayName: 'audio.cpp — Analysis',
+    titleKey: 'modelCenter.audiocppGroups.analysis',
+    capabilities: ['analyze'],
+    searchKeywords: 'analysis embeddings speaker similarity verification',
+  },
+};
+
+function resolveAudiocppSubgroup(catalogGroup?: string | null): AudiocppSubgroupSpec {
+  const normalized = (catalogGroup ?? '').trim().toLowerCase();
+  return (
+    AUDIOCPP_SUBGROUP_BY_CATALOG_GROUP[normalized] ??
+    AUDIOCPP_SUBGROUP_BY_CATALOG_GROUP['audio.cpp models']
+  );
+}
+
+export function getEffectiveModelCapabilities(
+  item: Pick<RuntimeModelInventoryItem, 'backend' | 'capabilities'>,
+  catalogMeta?: Pick<RuntimeModelCatalogItem, 'group'> | null
+): string[] {
+  if (item.backend === 'audiocpp') {
+    return resolveAudiocppSubgroup(catalogMeta?.group).capabilities;
+  }
+  return item.capabilities;
 }
 
 const TRANSCRIBE_CPP_BACKENDS = new Set([
@@ -370,7 +436,8 @@ export function filterInventoryItems(
   return items.filter((item) => {
     const meta = catalogByRef?.get(`${item.backend}::${item.configuredReference}`);
     const caps = meta?.modelCapabilities;
-    if (filter === 'tts' && !item.capabilities.includes('synthesize')) return false;
+    const effectiveCaps = getEffectiveModelCapabilities(item, meta);
+    if (filter === 'tts' && !effectiveCaps.includes('synthesize')) return false;
     if (filter === 'clone' && !caps?.voiceCloning) return false;
     if (
       filter === 'lora' &&
@@ -380,12 +447,12 @@ export function filterInventoryItems(
     ) {
       return false;
     }
-    if (filter === 'asr' && !item.capabilities.includes('transcribe')) return false;
-    if (filter === 'align' && !item.capabilities.includes('align')) return false;
+    if (filter === 'asr' && !effectiveCaps.includes('transcribe')) return false;
+    if (filter === 'align' && !effectiveCaps.includes('align')) return false;
     if (
       filter === 'diarize' &&
-      !item.capabilities.includes('diarize') &&
-      !item.capabilities.includes('turn')
+      !effectiveCaps.includes('diarize') &&
+      !effectiveCaps.includes('turn')
     ) {
       return false;
     }
@@ -395,10 +462,13 @@ export function filterInventoryItems(
     }
     if (!q) return true;
     const backendMeta = getModelBackendMeta(item.backend);
-    const backendDisplayName = backendMeta.displayName.toLowerCase();
+    const audiocppSubgroup =
+      item.backend === 'audiocpp' ? resolveAudiocppSubgroup(meta?.group) : null;
+    const backendDisplayName = (audiocppSubgroup?.displayName ?? backendMeta.displayName).toLowerCase();
+    const subgroupKeywords = audiocppSubgroup ? ` ${audiocppSubgroup.searchKeywords}` : '';
     const runtimeKeywords =
       backendMeta.runtimeKind === 'audiocpp'
-        ? 'audio.cpp audiocpp gguf native'
+        ? `audio.cpp audiocpp gguf native${subgroupKeywords}`
         : 'transcribe.cpp transcribe whisper gguf native';
     return (
       item.displayName.toLowerCase().includes(q) ||
@@ -643,8 +713,11 @@ const BACKEND_DISPLAY_ORDER = [
   'dots-tts',
   'fish-speech',
   'voxcpm',
-  'stable-audio-3-small-sfx',
-  'stable-audio-3-small-music',
+  'audiocpp::tts',
+  'audiocpp::audio-gen',
+  'audiocpp::enhancement',
+  'audiocpp::separation',
+  'audiocpp::analysis',
   'audiocpp',
 ];
 
@@ -793,16 +866,26 @@ export function groupInventoryByBackend(
       continue;
     }
 
-    let group = grouped.get(item.backend);
+    const isAudiocpp = item.backend === 'audiocpp';
+    const audiocppSubgroup = isAudiocpp ? resolveAudiocppSubgroup(catalogMeta?.group) : null;
+    const groupKey = audiocppSubgroup ? audiocppSubgroup.groupKey : item.backend;
+
+    let group = grouped.get(groupKey);
     if (!group) {
       const backendMeta = getModelBackendMeta(item.backend);
       group = {
+        groupKey,
         backend: item.backend,
-        displayName: backendMeta.displayName,
+        displayName: audiocppSubgroup ? audiocppSubgroup.displayName : backendMeta.displayName,
+        titleKey: audiocppSubgroup?.titleKey,
         runtime: backendMeta.runtime,
         runtimeKind: backendMeta.runtimeKind,
         package: item.package,
-        capabilities: item.capabilities.length > 0 ? item.capabilities : backendMeta.capabilities,
+        capabilities: audiocppSubgroup
+          ? audiocppSubgroup.capabilities
+          : item.capabilities.length > 0
+            ? item.capabilities
+            : backendMeta.capabilities,
         runtimeAvailable: item.runtimeAvailable,
         primaryItems: [],
         secondaryItems: [],
@@ -810,7 +893,7 @@ export function groupInventoryByBackend(
         installedCount: 0,
         loadedCount: 0,
       };
-      grouped.set(item.backend, group);
+      grouped.set(groupKey, group);
     }
 
     group.runtimeAvailable = group.runtimeAvailable || item.runtimeAvailable;
@@ -826,8 +909,8 @@ export function groupInventoryByBackend(
   }
 
   return Array.from(grouped.values()).sort((a, b) => {
-    const idxA = BACKEND_DISPLAY_ORDER.indexOf(a.backend);
-    const idxB = BACKEND_DISPLAY_ORDER.indexOf(b.backend);
+    const idxA = BACKEND_DISPLAY_ORDER.indexOf(a.groupKey);
+    const idxB = BACKEND_DISPLAY_ORDER.indexOf(b.groupKey);
     const rankA = idxA === -1 ? Number.MAX_SAFE_INTEGER : idxA;
     const rankB = idxB === -1 ? Number.MAX_SAFE_INTEGER : idxB;
     if (rankA !== rankB) return rankA - rankB;

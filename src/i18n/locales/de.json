@@ -5196,7 +5196,18 @@
       "synthesize": "TTS",
       "align": "Align",
       "diarize": "Diarisierung",
-      "turn": "Turn"
+      "turn": "Turn",
+      "audio_gen": "Audio-Gen.",
+      "enhance": "Optimierung",
+      "separate": "Trennung",
+      "analyze": "Analyse"
+    },
+    "audiocppGroups": {
+      "tts": "audio.cpp — TTS & Stimme",
+      "audioGen": "audio.cpp — SFX & Musik",
+      "enhancement": "audio.cpp — Klangverbesserung",
+      "separation": "audio.cpp — Trennung",
+      "analysis": "audio.cpp — Sprecheranalyse"
     },
     "pickBestFit": "Beste Wahl",
     "hardwareAdvisorTitle": "Hardware-Berater",

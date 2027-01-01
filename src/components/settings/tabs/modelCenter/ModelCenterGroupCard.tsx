@@ -219,7 +219,11 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
       >
         <div className="settings-card-title flex-1 min-w-0 flex-wrap @[660px]:flex-nowrap">
           {renderGroupIcon(group.capabilities)}
-          <h3 className="truncate min-w-0">{group.displayName}</h3>
+          <h3 className="truncate min-w-0">
+            {group.titleKey
+              ? t(group.titleKey, { defaultValue: group.displayName })
+              : group.displayName}
+          </h3>
           <div className="w-full @[660px]:w-auto @[660px]:ms-auto flex flex-wrap @[660px]:flex-nowrap items-center @[660px]:justify-end gap-1.5 @[660px]:gap-2.5 shrink-0">
             <div className="flex items-center @[660px]:justify-end gap-1 @[660px]:w-28 shrink-0">
               {group.capabilities.map((cap) => (

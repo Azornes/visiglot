@@ -46,9 +46,9 @@ export interface ModelCenterInventorySectionProps {
   searchQuery: string;
   onSearchQueryChange: (value: string) => void;
   isGroupCollapsed: (group: ModelInventoryGroup) => boolean;
-  onToggleGroupCollapse: (backend: string, currentlyCollapsed: boolean) => void;
+  onToggleGroupCollapse: (groupKey: string, currentlyCollapsed: boolean) => void;
   expandedVariants: Record<string, boolean>;
-  onToggleExpandedVariants: (backend: string) => void;
+  onToggleExpandedVariants: (groupKey: string) => void;
   catalogByRef: Map<string, RuntimeModelCatalogItem>;
   activeDownloads: Record<string, ActiveDownloadState>;
   catalogPicks: Map<string, 'recommended' | 'fastest' | 'accurate'>;
@@ -252,14 +252,14 @@ export const ModelCenterInventorySection: React.FC<ModelCenterInventorySectionPr
               const collapsed = isGroupCollapsed(group);
               return (
                 <ModelCenterGroupCard
-                  key={group.backend}
+                  key={group.groupKey}
                   t={t}
                   group={group}
                   collapsed={collapsed}
                   hasSearchQuery={hasSearchQuery}
-                  expandedVariants={Boolean(expandedVariants[group.backend])}
-                  onToggleCollapse={() => onToggleGroupCollapse(group.backend, collapsed)}
-                  onToggleExpandedVariants={() => onToggleExpandedVariants(group.backend)}
+                  expandedVariants={Boolean(expandedVariants[group.groupKey])}
+                  onToggleCollapse={() => onToggleGroupCollapse(group.groupKey, collapsed)}
+                  onToggleExpandedVariants={() => onToggleExpandedVariants(group.groupKey)}
                   catalogByRef={catalogByRef}
                   activeDownloads={activeDownloads}
                   hardwareTier={hardwareTier}
