@@ -576,7 +576,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                 completed: stats.completedCount,
                 total: stats.segmentCount,
                 pct: completionPctLabel,
-                duration: progressDurationLabel,
+                duration: `\u2066${progressDurationLabel}\u2069`,
                 chapters: stats.includedChapterCount,
                 defaultValue: '{{completed}}/{{total}} ({{pct}}%) · {{duration}} · {{chapters}} ch',
               })}

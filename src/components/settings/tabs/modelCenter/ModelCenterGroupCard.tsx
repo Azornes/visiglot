@@ -166,7 +166,7 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
     if (showQuality) cols.push('82px');
     if (showSpeed) cols.push('66px');
     if (showQuant) cols.push('92px');
-    cols.push('88px'); // Disk / VRAM
+    cols.push('114px'); // Disk / VRAM
     cols.push('92px'); // Actions
     return cols.join(' ');
   }, [showQuality, showSpeed, showQuant]);

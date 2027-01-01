@@ -697,7 +697,8 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
 
           {subtitle && (
             <p
-              className="text-[11px] text-[var(--fg-dim)] truncate ps-[17px] leading-snug"
+              dir="ltr"
+              className="text-[11px] text-[var(--fg-dim)] truncate ps-[17px] leading-snug text-start"
               title={catalogMeta?.description || subtitle}
             >
               {subtitle}
@@ -728,10 +729,10 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
           }`}
         >
           <span className="text-[11px] font-medium text-[var(--fg)]">
-            {formatModelBytes(displayDiskBytes)}
+            <bdi dir="ltr">{formatModelBytes(displayDiskBytes)}</bdi>
           </span>
           <span className="text-[10px] text-[var(--fg-dim)]">
-            {displayVramGb != null ? `~${displayVramGb} GB` : '—'}
+            <bdi dir="ltr">{displayVramGb != null ? `~${displayVramGb} GB` : '—'}</bdi>
           </span>
         </div>
         <div className="hidden @[720px]:flex justify-center">{renderActions()}</div>
@@ -745,9 +746,13 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
           </div>
           <div className="flex items-center gap-2 text-[11px] text-[var(--fg-dim)] tabular-nums">
             <span className="font-medium text-[var(--fg)]">
-              {formatModelBytes(displayDiskBytes)}
+              <bdi dir="ltr">{formatModelBytes(displayDiskBytes)}</bdi>
             </span>
-            {displayVramGb != null && <span>~{displayVramGb} GB VRAM</span>}
+            {displayVramGb != null && (
+              <span>
+                <bdi dir="ltr">~{displayVramGb} GB VRAM</bdi>
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -756,7 +761,9 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
       {detailsOpen && (
         <div className="mt-2 ms-[17px] p-2.5 rounded-md border border-[var(--border)]/70 bg-[var(--panel)]/65 text-[11px] space-y-2">
           {catalogMeta?.description && (
-            <p className="text-[var(--fg)] leading-relaxed">{catalogMeta.description}</p>
+            <p dir="ltr" className="text-[var(--fg)] leading-relaxed text-start">
+              {catalogMeta.description}
+            </p>
           )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[var(--fg-dim)]">
             <span className="inline-flex items-center gap-1.5">

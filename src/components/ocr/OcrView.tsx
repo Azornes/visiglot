@@ -1649,9 +1649,9 @@ export const OcrView = memo(({
                     </>
                   ) : (
                     <>
-                      {t('ocr.footerOcrEngineLabel')}{' '}
+                      <bdi>{t('ocr.footerOcrEngineLabel')}</bdi>{' '}
                       <strong className="text-[var(--fg-heading)]">
-                        {getOcrDisplayName(activeSingleOcrEngine)}
+                        <bdi dir="ltr">{getOcrDisplayName(activeSingleOcrEngine)}</bdi>
                       </strong>
                     </>
                   )}
@@ -1918,10 +1918,10 @@ export const OcrView = memo(({
                       </strong>
                       <br />
                       {t('ocr.directionLabel')}{' '}
-                      <strong dir="ltr" className="text-[var(--accent)] inline-flex items-center gap-1.5 align-middle">
+                      <strong className="text-[var(--accent)] inline-flex items-center gap-1.5 align-middle">
                         <LocaleFlagIcon code={settings.translation.source_language} size={14} variant="circle" />
                         <span>{getLanguageDisplayName(settings.translation.source_language, i18n.language)}</span>
-                        <ArrowRight size={11} className="shrink-0" />
+                        <ArrowRight size={11} className="shrink-0 rtl:rotate-180" />
                         <LocaleFlagIcon code={settings.translation.target_language} size={14} variant="circle" />
                         <span>{getLanguageDisplayName(settings.translation.target_language, i18n.language)}</span>
                       </strong>

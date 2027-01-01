@@ -1,6 +1,6 @@
 {
   "nav": {
-    "ocr": "OCR Translator",
+    "ocr": "Tłumacz OCR",
     "subtitles": "Napisy",
     "chat": "Asystent AI",
     "benchmarks": "Benchmarki",
@@ -800,7 +800,7 @@
     "jumpedToLine": "Przeskoczono do linii #{{line}}",
     "languageLabel": "Język:",
     "linesUnit": "linii",
-    "loadedSuccessCount": "Pomyślnie wczytano {{count}} napisów",
+    "loadedSuccessCount": "Pomyślnie wczytano napisy: {{count}}",
     "loadExtractedError": "Nie udało się wczytać wyodrębnionych napisów: {{error}}",
     "loadFileError": "Błąd wczytywania pliku: {{error}}",
     "loadingFilePath": "Wczytywanie pliku: {{path}}...",
@@ -814,7 +814,7 @@
     "probableGapBadge": "luka?",
     "profileCustom": "Własny",
     "profileEnPl": "Angielski → Polski",
-    "profileGeneral": "Standardowy (Ogólny)",
+    "profileGeneral": "Standardowy (ogólny)",
     "profileZhCultivation": "Chiński (Donghua / Kultywacja)",
     "promptProfileLabel": "Profil promptu:",
     "queueBatchOrApiError": "Niezgodność paczki lub błąd API",

@@ -300,3 +300,50 @@
 :root[data-theme="light"] .input-control {
   border-color: var(--border-strong);
 }
+
+:root[data-theme="light"] .editor-empty-state {
+  opacity: 0.92;
+}
+
+:root[data-theme="light"] .btn-primary:disabled {
+  border-color: var(--border-strong);
+  opacity: 0.88;
+}
+
+:root[data-theme="light"] .select-badge-dynamic {
+  background-color: #fef3c7;
+  color: #713f12;
+}
+
+:root[data-theme="light"] .select-badge-api {
+  background-color: #fef3c7;
+  color: #78350f;
+}
+
+:root[data-theme="light"] .select-badge-free {
+  background-color: #d1fae5;
+  color: #064e3b;
+}
+
+:root[data-theme="light"] .select-badge-offline,
+:root[data-theme="light"] .select-badge-ai {
+  background-color: #ede9fe;
+  color: #5b21b6;
+}
+
+:root[data-theme="light"] .select-badge-neural {
+  background-color: #e0e7ff;
+  color: #3730a3;
+}
+
+:root[data-theme="light"] .plugin-badge-api {
+  background-color: #fef3c7;
+  color: #78350f;
+  border-color: rgba(180, 83, 9, 0.38);
+}
+
+:root[data-theme="light"] .plugin-badge-scraper {
+  background-color: #e0f2fe;
+  color: #075985;
+  border-color: rgba(3, 105, 161, 0.38);
+}

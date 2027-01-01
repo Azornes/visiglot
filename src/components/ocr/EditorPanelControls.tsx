@@ -64,6 +64,7 @@ export const EditorPanelControls: React.FC<EditorPanelControlsProps> = ({
       {/* Typography controls */}
       <button
         type="button"
+        dir="ltr"
         onClick={() => onChangeFontSize((f) => (f === 'lg' ? 'base' : 'sm'))}
         disabled={fontSize === 'sm'}
         className="font-toggle-btn px-1.5 py-0.5 text-xs"
@@ -73,6 +74,7 @@ export const EditorPanelControls: React.FC<EditorPanelControlsProps> = ({
       </button>
       <button
         type="button"
+        dir="ltr"
         onClick={() => onChangeFontSize((f) => (f === 'sm' ? 'base' : 'lg'))}
         disabled={fontSize === 'lg'}
         className="font-toggle-btn px-1.5 py-0.5 text-xs"
