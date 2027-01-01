@@ -803,9 +803,9 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
 
               <span
                 data-testid="hero-cost-badge"
-                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums inline-flex items-center gap-1 ${
+                className={`text-[11px] font-medium px-2 py-0.5 rounded-full tabular-nums inline-flex items-center gap-1 ${
                   combinedHudCostUsd === 0
-                    ? 'bg-emerald-500/12 text-emerald-400'
+                    ? 'bg-[var(--panel)] text-[var(--fg-dim)]'
                     : 'bg-amber-500/12 text-amber-300'
                 }`}
               >
@@ -1058,7 +1058,11 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 ({filteredOcrRanked.length})
               </h3>
             </div>
-            <span className="text-[10.5px] text-emerald-400 font-mono font-semibold">
+            <span
+              className={`text-[10.5px] font-semibold ${
+                globalFreshness?.mostlyStale ? 'text-amber-300' : 'text-emerald-400'
+              }`}
+            >
               {t('benchmarks.realMeasurementPill', { defaultValue: '✓ REAL MEASUREMENT' })}
             </span>
           </div>
@@ -1434,7 +1438,11 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       })}
                 </button>
               )}
-              <span className="text-[10.5px] text-emerald-400 font-mono font-semibold">
+              <span
+                className={`text-[10.5px] font-semibold ${
+                  globalFreshness?.mostlyStale ? 'text-amber-300' : 'text-emerald-400'
+                }`}
+              >
                 {t('benchmarks.realMeasurementPill', { defaultValue: '✓ REAL MEASUREMENT' })}
               </span>
             </div>

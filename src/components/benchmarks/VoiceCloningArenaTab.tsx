@@ -812,11 +812,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
     const effectiveSelectedKeys = useMemo<Set<string>>(() => {
       if (selectedKeys !== null) return selectedKeys;
       const installed = allModels.filter((m) => m.runnableInArena && m.installed);
-      const defaults =
-        installed.length > 0
-          ? installed.slice(0, 6)
-          : allModels.filter((m) => m.runnableInArena).slice(0, 3);
-      return new Set(defaults.map((m) => m.key));
+      return new Set(installed.slice(0, 6).map((m) => m.key));
     }, [selectedKeys, allModels]);
 
     const stopPlayback = useCallback(() => {
@@ -1350,15 +1346,15 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label
               className={`flex items-start gap-2.5 min-w-0 flex-1 ${
-                row.runnableInArena && !running ? 'cursor-pointer' : 'cursor-default'
+                row.runnableInArena && row.installed && !running ? 'cursor-pointer' : 'cursor-default'
               }`}
             >
               <input
                 type="checkbox"
-                checked={checked}
-                disabled={!row.runnableInArena || running}
+                checked={checked && row.installed}
+                disabled={!row.runnableInArena || !row.installed || running}
                 onChange={() => toggleModelSelection(row.key)}
-                className="accent-[var(--accent)] mt-0.5 shrink-0"
+                className="accent-[var(--accent)] mt-0.5 shrink-0 disabled:opacity-40"
                 aria-label={row.label}
               />
               <div className="min-w-0">
@@ -1428,6 +1424,10 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   <span>
                     {t('benchmarks.voiceArena.runningLabel', { defaultValue: 'Generating...' })}
                   </span>
+                </span>
+              ) : !row.installed ? (
+                <span className="text-[10.5px] text-[var(--fg-dim)]">
+                  {t('modelCenter.statusNotDownloaded', { defaultValue: 'Not installed' })}
                 </span>
               ) : compat.status === 'ready' ? (
                 <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[var(--c-new)]">
@@ -1729,22 +1729,16 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
             aria-selected={arenaView === 'showcase'}
             data-testid="voice-arena-view-showcase"
             onClick={() => setArenaView('showcase')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-semibold cursor-pointer transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-semibold cursor-pointer transition-colors border ${
               arenaView === 'showcase'
-                ? 'bg-[var(--accent)] text-white'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+                ? 'bg-[var(--control-bg)] border-[var(--border-strong)] text-[var(--fg-heading)]'
+                : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
             }`}
           >
-            <Volume2 size={13} />
+            <Volume2 size={13} className={arenaView === 'showcase' ? 'text-[var(--accent)]' : ''} />
             <span>{t('benchmarks.voiceArena.arenaViewShowcase')}</span>
             {showcaseManifest && (
-              <span
-                className={`px-1.5 py-0 rounded-full font-mono text-[10px] tabular-nums ${
-                  arenaView === 'showcase'
-                    ? 'bg-black/20 text-white'
-                    : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
-                }`}
-              >
+              <span className="px-1.5 py-0 rounded-full font-mono text-[10px] tabular-nums bg-[var(--panel)] text-[var(--fg-dim)]">
                 {showcaseManifest.samples.length}
               </span>
             )}
@@ -1755,21 +1749,15 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
             aria-selected={arenaView === 'runner'}
             data-testid="voice-arena-view-runner"
             onClick={() => setArenaView('runner')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-semibold cursor-pointer transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-semibold cursor-pointer transition-colors border ${
               arenaView === 'runner'
-                ? 'bg-[var(--accent)] text-white'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+                ? 'bg-[var(--control-bg)] border-[var(--border-strong)] text-[var(--fg-heading)]'
+                : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
             }`}
           >
-            <Mic size={13} />
+            <Mic size={13} className={arenaView === 'runner' ? 'text-[var(--accent)]' : ''} />
             <span>{t('benchmarks.voiceArena.arenaViewRunner')}</span>
-            <span
-              className={`px-1.5 py-0 rounded-full font-mono text-[10px] tabular-nums ${
-                arenaView === 'runner'
-                  ? 'bg-black/20 text-white'
-                  : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
-              }`}
-            >
+            <span className="px-1.5 py-0 rounded-full font-mono text-[10px] tabular-nums bg-[var(--panel)] text-[var(--fg-dim)]">
               {stats.installed}/{stats.tts}
             </span>
           </button>
@@ -2355,10 +2343,10 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                       aria-checked={active}
                       data-testid={`voice-arena-mode-${opt.id}`}
                       onClick={() => setMode(opt.id)}
-                      className={`px-1.5 py-1.5 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                      className={`px-1.5 py-1.5 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer border ${
                         active
-                          ? 'bg-[var(--accent)] text-white shadow-xs'
-                          : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+                          ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)] shadow-xs'
+                          : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
                       }`}
                     >
                       {opt.icon}
@@ -2827,10 +2815,23 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
             {/* Search & scope toolbar */}
             <div className="p-3.5 pb-2.5 border-b border-[var(--border)]/60 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11.5px] font-semibold text-[var(--fg-heading)]">
-                  {t('benchmarks.voiceArena.stepModelsTitle', {
-                    defaultValue: '3. Choose models to compare',
-                  })}
+                <span className="text-[11.5px] font-semibold text-[var(--fg-heading)] inline-flex items-center gap-1.5">
+                  <span>
+                    {t('benchmarks.voiceArena.stepModelsTitle', {
+                      defaultValue: '3. Choose models to compare',
+                    })}
+                  </span>
+                  {groupedModels.incompatible.length > 0 && (
+                    <span
+                      className="text-[10.5px] font-normal font-mono text-[var(--fg-dim)] tabular-nums"
+                      title={t('benchmarks.voiceArena.groupIncompatibleTitle', {
+                        count: groupedModels.incompatible.length,
+                        defaultValue: 'Unavailable for this mode / training-only ({{count}})',
+                      })}
+                    >
+                      ({groupedModels.localReady.length + groupedModels.notInstalled.length}/{filteredModels.length})
+                    </span>
+                  )}
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <div className="flex p-0.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]">
@@ -2838,10 +2839,10 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                       type="button"
                       data-testid="voice-arena-cat-tts"
                       onClick={() => setScopeTab('tts')}
-                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold cursor-pointer ${
+                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold cursor-pointer border ${
                         scopeTab === 'tts'
-                          ? 'bg-[var(--accent)] text-white'
-                          : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                          ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)]'
+                          : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
                       }`}
                     >
                       {t('benchmarks.voiceArena.catTts', { defaultValue: 'TTS' })} ({stats.tts})
@@ -2850,57 +2851,30 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                       type="button"
                       data-testid="voice-arena-cat-all"
                       onClick={() => setScopeTab('all')}
-                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold cursor-pointer ${
+                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold cursor-pointer border ${
                         scopeTab === 'all'
-                          ? 'bg-[var(--accent)] text-white'
-                          : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                          ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)]'
+                          : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
                       }`}
                     >
                       {t('benchmarks.voiceArena.catAllShort', { defaultValue: 'All' })} ({stats.total})
                     </button>
                   </div>
-                  <div
-                    className="flex flex-wrap items-center gap-1"
-                    role="group"
+                  <select
                     aria-label={t('benchmarks.voiceArena.sortLabel')}
-                    data-testid="voice-arena-runner-sort-pills"
+                    data-testid="voice-arena-runner-sort-select"
+                    value={runnerSortBy}
+                    onChange={(e) => handleToggleRunnerSort(e.target.value as RunnerSortKey)}
+                    className="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-[10.5px] font-medium text-[var(--fg)] cursor-pointer"
                   >
-                    {(
-                      [
-                        { key: 'default', label: t('benchmarks.voiceArena.sortDefaultShort') },
-                        { key: 'name', label: t('benchmarks.voiceArena.sortName') },
-                        { key: 'model-size', label: t('benchmarks.voiceArena.sortSizeShort') },
-                        { key: 'vram', label: t('benchmarks.voiceArena.sortVram') },
-                        { key: 'wer', label: 'WER' },
-                        { key: 'spk', label: 'SIM' },
-                        { key: 'rtf', label: t('benchmarks.voiceArena.sortRtfShort') },
-                      ] as Array<{ key: RunnerSortKey; label: string }>
-                    ).map((opt) => {
-                      const active = runnerSortBy === opt.key;
-                      return (
-                        <button
-                          key={opt.key}
-                          type="button"
-                          data-testid={`voice-arena-runner-sort-${opt.key}`}
-                          onClick={() => handleToggleRunnerSort(opt.key)}
-                          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border text-[10px] font-medium cursor-pointer transition-colors ${
-                            active
-                              ? 'border-[var(--accent)] bg-[var(--accent)]/16 text-[var(--accent)]'
-                              : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                          }`}
-                        >
-                          <span>{opt.label}</span>
-                          {active &&
-                            opt.key !== 'default' &&
-                            (runnerSortDir === 'asc' ? (
-                              <ArrowUp size={9} />
-                            ) : (
-                              <ArrowDown size={9} />
-                            ))}
-                        </button>
-                      );
-                    })}
-                  </div>
+                    <option value="default">{t('benchmarks.voiceArena.sortDefaultShort')}</option>
+                    <option value="name">{t('benchmarks.voiceArena.sortName')}</option>
+                    <option value="model-size">{t('benchmarks.voiceArena.sortSizeShort')}</option>
+                    <option value="vram">{t('benchmarks.voiceArena.sortVram')}</option>
+                    <option value="wer">WER</option>
+                    <option value="spk">SIM</option>
+                    <option value="rtf">{t('benchmarks.voiceArena.sortRtfShort')}</option>
+                  </select>
                   <button
                     type="button"
                     onClick={() => setShowFilters((v) => !v)}
@@ -3058,7 +3032,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
             </div>
 
             {/* Grouped model cards */}
-            <div className="p-3.5 space-y-3 max-h-[34rem] overflow-y-auto">
+            <div className="p-3.5 space-y-3 max-h-[21rem] overflow-y-auto">
               {/* Group 1: Local & ready */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-[var(--c-new)]">

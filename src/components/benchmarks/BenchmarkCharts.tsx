@@ -53,10 +53,10 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
 
   return (
     <div className="flex flex-col items-center justify-between gap-2 w-full flex-1 min-h-0">
-      <div className="w-full flex-1 flex items-center justify-center min-h-[260px]">
+      <div className="w-full flex-1 flex items-center justify-center min-h-[220px]">
         <svg
           viewBox={`-104 -18 ${size + 208} ${size + 36}`}
-          className="w-full max-w-[740px] max-h-[480px] h-auto select-none overflow-visible"
+          className="w-full max-w-[680px] max-h-[300px] h-auto select-none overflow-visible"
           role="img"
           aria-label={t('benchmarks.radarAriaLabel', {
             defaultValue: 'Radar chart comparing engine profiles',
@@ -314,10 +314,10 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
               type="button"
               data-testid="scatter-mode-warm"
               onClick={() => setLatencyMode('warm_p50')}
-              className={`px-2 py-0.5 rounded-md font-bold transition-colors cursor-pointer ${
+              className={`px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
                 latencyMode === 'warm_p50'
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)] border border-transparent'
               }`}
             >
               {t('benchmarks.scatterWarmP50', { defaultValue: 'Warm P50 (Steady)' })}
@@ -326,10 +326,10 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
               type="button"
               data-testid="scatter-mode-cold"
               onClick={() => setLatencyMode('avg_cold')}
-              className={`px-2 py-0.5 rounded-md font-bold transition-colors cursor-pointer ${
+              className={`px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
                 latencyMode === 'avg_cold'
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)] border border-transparent'
               }`}
             >
               {t('benchmarks.scatterAvgCold', { defaultValue: 'Avg incl. Cold Start' })}
@@ -343,7 +343,7 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
               onClick={() => setZoomLiveHud((z) => !z)}
               className={`px-2 py-0.5 rounded-md font-semibold border transition-colors cursor-pointer ${
                 zoomLiveHud
-                  ? 'bg-sky-500/20 border-sky-500/45 text-sky-300'
+                  ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)]'
                   : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
               }`}
             >
@@ -387,7 +387,7 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
       <div className="relative w-full">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
-          className="w-full h-auto select-none overflow-visible"
+          className="w-full max-h-[260px] h-auto select-none overflow-visible"
           role="img"
           aria-label={t('benchmarks.scatterAriaLabel', {
             defaultValue: 'Scatter chart of Quality versus Latency',

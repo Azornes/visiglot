@@ -191,9 +191,9 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
               {headerExtraBadgesBeforeActive}
               <span
                 data-testid={`advisor-${kind}-cost-${engineId}`}
-                className={`text-[10.5px] font-mono font-semibold px-1.5 py-0.5 rounded border ${
+                className={`text-[10.5px] font-mono font-medium px-1.5 py-0.5 rounded border ${
                   costBadge.isFree
-                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
+                    ? 'bg-[var(--control-bg)] text-[var(--fg-dim)] border-[var(--border)]'
                     : 'bg-amber-500/12 text-amber-300 border-amber-500/30'
                 }`}
               >
@@ -207,7 +207,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
               {isRecommended && !isCurrent && (
                 <span
                   data-testid={`advisor-${kind}-recommended-${engineId}`}
-                  className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-400 border border-emerald-500/25"
+                  className="text-[10.5px] font-medium px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)] border border-[var(--border)]"
                 >
                   {t('modelCenter.recommended', { defaultValue: 'Recommended' })}
                 </span>
@@ -306,8 +306,8 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
         </div>
       </div>
 
-      {/* 3 Human-Friendly Metrics */}
-      <div className={`grid grid-cols-3 gap-2 text-[11px] ${compact ? '' : 'pt-0.5'}`}>
+      {/* 3 Human-Friendly Metrics (flat, borderless, divider-separated) */}
+      <div className={`grid grid-cols-3 divide-x divide-[var(--border)]/45 text-[11px] ${compact ? 'py-0.5' : 'py-1'}`}>
         {metrics.map((metric, mIdx) => {
           const verdictColor =
             metric.verdictTone === 'danger'
@@ -320,7 +320,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
           return (
             <div
               key={mIdx}
-              className="flex flex-col gap-0.5 rounded-lg bg-[var(--panel)]/50 px-2.5 py-1.5 min-w-0"
+              className={`flex flex-col gap-0.5 min-w-0 ${mIdx === 0 ? 'pe-3' : 'px-3'}`}
             >
               <span className="text-[10.5px] text-[var(--fg-dim)] truncate">{metric.label}</span>
               <span

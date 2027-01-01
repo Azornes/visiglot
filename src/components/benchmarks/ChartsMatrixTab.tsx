@@ -389,13 +389,13 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
             type="button"
             data-testid="matrix-mode-ocr"
             onClick={() => onChangeMatrixMode('ocr')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+            className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors border ${
               matrixMode === 'ocr'
-                ? 'bg-[var(--accent)] text-white'
-                : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)] shadow-xs'
+                : 'bg-[var(--control-bg)] border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
             }`}
           >
-            <Eye size={14} />
+            <Eye size={14} className={matrixMode === 'ocr' ? 'text-[var(--accent)]' : ''} />
             <span>
               {t('benchmarks.ocrEnginesCount', { defaultValue: 'OCR Engines' })} ({testedOcrCount}/{OCR_ENGINE_BENCHMARKS.length})
             </span>
@@ -405,13 +405,13 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
             type="button"
             data-testid="matrix-mode-translator"
             onClick={() => onChangeMatrixMode('translator')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+            className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors border ${
               matrixMode === 'translator'
-                ? 'bg-[var(--accent)] text-white'
-                : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)] shadow-xs'
+                : 'bg-[var(--control-bg)] border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
             }`}
           >
-            <Globe size={14} />
+            <Globe size={14} className={matrixMode === 'translator' ? 'text-[var(--accent)]' : ''} />
             <span>
               {t('benchmarks.translatorsCount', { defaultValue: 'Translators' })} ({testedTranslatorCount}/{TRANSLATOR_ENGINE_BENCHMARKS.length})
             </span>
@@ -434,10 +434,10 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                   type="button"
                   data-testid={`ocr-device-filter-${hw.id}`}
                   onClick={() => setOcrDeviceFilter(hw.id)}
-                  className={`px-2 py-1 rounded-lg text-[10.5px] font-mono font-bold border cursor-pointer transition-colors ${
+                  className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold border cursor-pointer transition-colors ${
                     ocrDeviceFilter === hw.id
-                      ? 'bg-sky-500/20 border-sky-500/45 text-sky-300'
-                      : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                      ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)]'
+                      : 'bg-[var(--control-bg)] border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
                   }`}
                 >
                   {hw.label}
@@ -454,8 +454,8 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 onClick={() => onChangeStatusFilter(st.id)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
                   statusFilter === st.id
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400 font-bold'
-                    : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                    ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)] font-semibold'
+                    : 'bg-[var(--control-bg)] border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
               >
                 {st.label}
@@ -569,9 +569,9 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
               type="button"
               data-testid="toggle-heatmap-btn"
               onClick={() => setShowHeatmap((v) => !v)}
-              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                 showHeatmap
-                  ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)]'
+                  ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)]'
                   : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
               }`}
             >
@@ -607,8 +607,8 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 onClick={() => setTableViewMode('simple')}
                 className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
                   tableViewMode === 'simple'
-                    ? 'bg-[var(--accent)] text-white'
-                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                    ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)] border border-transparent'
                 }`}
               >
                 {t('benchmarks.simpleView', { defaultValue: 'Simple view' })}
@@ -619,8 +619,8 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 onClick={() => setTableViewMode('expert')}
                 className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
                   tableViewMode === 'expert'
-                    ? 'bg-[var(--accent)] text-white'
-                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                    ? 'bg-[var(--panel)] text-[var(--fg-heading)] shadow-xs border border-[var(--border-strong)]'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)] border border-transparent'
                 }`}
               >
                 {t('benchmarks.expertView', { defaultValue: 'Expert view' })}

@@ -466,7 +466,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
               data-testid="fill-missing-benchmarks-btn"
               disabled={isBatchRunning || Boolean(testingEngineId) || missingActionCount === 0}
               onClick={() => onFillAllMissingBenchmarks(includePendingInMissing)}
-              className="px-4 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold text-[12px] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap tabular-nums"
+              className="px-4 py-2.5 rounded-xl bg-[var(--panel)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] font-bold text-[12px] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap tabular-nums"
             >
               <Play size={14} />
               <span>
@@ -532,7 +532,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             data-testid="sample-resource-metrics-btn"
             disabled={isBatchRunning || Boolean(testingEngineId)}
             onClick={onSampleResourceMetrics}
-            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-amber-300 text-[10.5px] font-bold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg)] text-[10.5px] font-semibold cursor-pointer"
           >
             {t('benchmarks.runnerMeasureRamCpuBtn', { defaultValue: 'Measure RAM/CPU' })}
           </button>
@@ -541,7 +541,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             data-testid="run-realworld-pack-btn"
             disabled={isBatchRunning || Boolean(testingEngineId)}
             onClick={() => onRunRealWorldPack(e2eOcrId)}
-            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-sky-400 text-[10.5px] font-bold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg)] text-[10.5px] font-semibold cursor-pointer"
           >
             {t('benchmarks.runnerRealWorldBtn', {
               count: REAL_WORLD_BENCHMARK_SCENES.length,
@@ -553,7 +553,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             data-testid="run-empty-frame-fp-btn"
             disabled={isBatchRunning || Boolean(testingEngineId)}
             onClick={() => onRunEmptyFrameFp(e2eOcrId)}
-            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-emerald-400 text-[10.5px] font-bold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg)] text-[10.5px] font-semibold cursor-pointer"
           >
             {t('benchmarks.runnerEmptyFrameBtn', {
               count: EMPTY_FRAME_BENCHMARK_SCENES.length,
@@ -570,10 +570,10 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
               type="button"
               data-testid="repeat-mode-1x"
               onClick={() => onChangeRepeatMode(1)}
-              className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+              className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
                 repeatMode === 1
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  ? 'bg-[var(--panel)] text-[var(--fg-heading)] border border-[var(--border-strong)]'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)] border border-transparent'
               }`}
             >
               {t('benchmarks.runnerRepeat1x', { defaultValue: '1× Fast' })}
@@ -582,10 +582,10 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
               type="button"
               data-testid="repeat-mode-3x"
               onClick={() => onChangeRepeatMode(3)}
-              className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+              className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
                 repeatMode === 3
-                  ? 'bg-sky-500 text-black'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  ? 'bg-[var(--panel)] text-[var(--fg-heading)] border border-[var(--border-strong)]'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)] border border-transparent'
               }`}
             >
               {t('benchmarks.runnerRepeat3x', { defaultValue: '3× Median+IQR' })}
@@ -596,10 +596,10 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
               type="button"
               data-testid="realism-mode-clean"
               onClick={() => onChangeRealismLevel('clean')}
-              className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+              className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
                 realismLevel === 'clean'
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  ? 'bg-[var(--panel)] text-[var(--fg-heading)] border border-[var(--border-strong)]'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)] border border-transparent'
               }`}
             >
               {t('benchmarks.runnerCleanPngBtn', { defaultValue: 'Clean PNG' })}
@@ -608,10 +608,10 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
               type="button"
               data-testid="realism-mode-compressed"
               onClick={() => onChangeRealismLevel('compressed_hud')}
-              className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+              className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
                 realismLevel === 'compressed_hud'
-                  ? 'bg-amber-500 text-black'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  ? 'bg-[var(--panel)] text-[var(--fg-heading)] border border-[var(--border-strong)]'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)] border border-transparent'
               }`}
             >
               {t('benchmarks.runnerRealisticHudBtn', { defaultValue: 'Realistic HUD' })}
@@ -629,7 +629,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             </span>
             <span
               data-testid="live-scenes-count"
-              className="text-[19px] font-mono font-bold text-emerald-400 tabular-nums"
+              className="text-[19px] font-mono font-bold text-[var(--fg-heading)] tabular-nums"
             >
               {testedTranslatorCount} / {TRANSLATOR_ENGINE_BENCHMARKS.length}
             </span>
@@ -642,7 +642,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
               {t('benchmarks.runnerTestedOcrCard', { defaultValue: 'TESTED OCR ENGINES' })}
             </span>
-            <span className="text-[19px] font-mono font-bold text-sky-400 tabular-nums">
+            <span className="text-[19px] font-mono font-bold text-[var(--fg-heading)] tabular-nums">
               {testedOcrCount} / {OCR_ENGINE_BENCHMARKS.length}
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
@@ -672,7 +672,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
               {t('benchmarks.runnerLayoutCard', { defaultValue: 'SCENES & LAYOUT SOLVER' })}
             </span>
-            <span className="text-[19px] font-mono font-bold text-[var(--accent)] tabular-nums">
+            <span className="text-[19px] font-mono font-bold text-[var(--fg-heading)] tabular-nums">
               {t('benchmarks.runnerScenesCount', {
                 count: VISUAL_BENCHMARK_SCENES.length,
                 defaultValue: `${VISUAL_BENCHMARK_SCENES.length} scenes`,
@@ -818,7 +818,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             data-testid="run-custom-screenshot-btn"
             disabled={!customShotBase64 || Boolean(testingEngineId) || isBatchRunning}
             onClick={onRunCustomScreenshotOcr}
-            className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:bg-[var(--control-bg)] disabled:text-[var(--fg-dim)] disabled:border disabled:border-[var(--border)] disabled:opacity-60 text-[var(--accent-fg,white)] text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <Play size={13} />
             <span>{t('benchmarks.runnerRunShotBtn', { defaultValue: 'Run OCR on Screenshot' })}</span>
@@ -829,7 +829,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             data-testid="save-custom-scene-btn"
             disabled={!customShotPreview || Boolean(testingEngineId) || isBatchRunning}
             onClick={onSaveCustomScreenshotAsScene}
-            className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-45 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg)] text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <Sparkles size={13} />
             <span>

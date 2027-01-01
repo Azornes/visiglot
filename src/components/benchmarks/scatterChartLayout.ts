@@ -236,6 +236,8 @@ export function computeScatterLayout(
     },
   ];
 
+  // Deterministic subtle vertical spacing check so nearly-identical points (e.g. Google Translate vs OPUS-MT)
+  // never stack their labels/dots directly on top of each other.
   const placedLabelRects: RectBox[] = [];
   const placementMap = new Map<string, PlacedScatterLabel>();
 
@@ -246,6 +248,27 @@ export function computeScatterLayout(
     }
     return b.pt.score - a.pt.score;
   });
+
+  // Slightly nudge visually identical dots horizontally by up to ±4px so both remain clickable & distinct
+  const clusterOffset = new Map<string, { dx: number; dy: number }>();
+  for (let i = 0; i < pointCoords.length; i++) {
+    const a = pointCoords[i];
+    const neighbors = pointCoords.filter(
+      (b) => Math.hypot(b.cx - a.cx, b.cy - a.cy) < 9
+    );
+    if (neighbors.length > 1) {
+      const idxInCluster = neighbors.findIndex((n) => n.pt.id === a.pt.id);
+      const spread = (idxInCluster - (neighbors.length - 1) / 2) * 7;
+      clusterOffset.set(a.pt.id, { dx: spread, dy: idxInCluster % 2 === 0 ? -1.5 : 1.5 });
+    }
+  }
+  for (const item of pointCoords) {
+    const off = clusterOffset.get(item.pt.id);
+    if (off) {
+      item.cx = Math.max(padL + 4, Math.min(width - padR - 4, item.cx + off.dx));
+      item.cy = Math.max(padT + 4, Math.min(height - padB - 4, item.cy + off.dy));
+    }
+  }
 
   const minBoundX = padL + 2;
   const maxBoundX = width - padR - 2;

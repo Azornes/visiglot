@@ -121,7 +121,7 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
                     </span>
                   </>
                 )}
-                {availabilitySummary.totalPending > 0 && (
+                {(availabilitySummary.totalPending + availabilitySummary.totalNeedsKey + availabilitySummary.totalBlocked) > 0 && (
                   <>
                     <span aria-hidden="true" className="opacity-40">·</span>
                     <span
@@ -131,8 +131,15 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
                       })}
                     >
                       {t('benchmarks.headerPendingBadge', {
-                        count: availabilitySummary.totalPending,
-                        defaultValue: `Pending: ${availabilitySummary.totalPending}`,
+                        count:
+                          availabilitySummary.totalPending +
+                          availabilitySummary.totalNeedsKey +
+                          availabilitySummary.totalBlocked,
+                        defaultValue: `Pending: ${
+                          availabilitySummary.totalPending +
+                          availabilitySummary.totalNeedsKey +
+                          availabilitySummary.totalBlocked
+                        }`,
                       })}
                     </span>
                   </>

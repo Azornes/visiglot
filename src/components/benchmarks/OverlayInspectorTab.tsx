@@ -297,9 +297,9 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
         </div>
       </div>
 
-      {/* Compact 5-KPI Strip + Non-Truncating Real OCR Status Action */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5 items-stretch">
-        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
+      {/* Unified Flat 5-KPI Strip + Real OCR Status Action */}
+      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 divide-y md:divide-y-0 md:divide-x divide-[var(--border)]/50 items-stretch overflow-hidden">
+        <div className="px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
             <span>{t('benchmarks.inspectorBgCleanKpi', { defaultValue: 'Background' })}</span>
             <HelpTip text={t('benchmarks.inspector.ghostingHelpTip')} size={11} />
@@ -323,7 +323,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           </div>
         </div>
 
-        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
+        <div className="px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
             <span>{t('benchmarks.inspectorBboxKpi', { defaultValue: 'Box Accuracy' })}</span>
             <HelpTip text={t('benchmarks.inspector.bboxHelpTip')} size={11} />
@@ -332,7 +332,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             <span
               data-testid="metric-bbox-iou"
               className={`font-mono font-bold tabular-nums ${
-                isTextOnlyScan ? 'text-[12.5px] text-amber-400' : 'text-[16px] text-sky-400'
+                isTextOnlyScan ? 'text-[12.5px] text-amber-400' : 'text-[16px] text-[var(--fg-heading)]'
               }`}
             >
               {isTextOnlyScan
@@ -345,11 +345,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           </div>
         </div>
 
-        <div
-          className={`bg-[var(--panel)] border rounded-xl px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0 ${
-            isTextOnlyScan ? 'border-amber-500/35' : 'border-[var(--border)]'
-          }`}
-        >
+        <div className="px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
             <span>{t('benchmarks.inspectorLayoutKpi', { defaultValue: 'Text Layout' })}</span>
             <HelpTip text={t('benchmarks.inspector.layoutHelpTip')} size={11} />
@@ -358,7 +354,11 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             <span
               data-testid="metric-typography-score"
               className={`text-[16px] font-mono font-bold tabular-nums whitespace-nowrap ${
-                isTextOnlyScan ? 'text-amber-400' : 'text-[var(--accent)]'
+                isTextOnlyScan
+                  ? 'text-amber-400'
+                  : inspectorEvaluation.avgTypographyScore >= 85
+                    ? 'text-emerald-400'
+                    : 'text-[var(--fg-heading)]'
               }`}
             >
               {inspectorEvaluation.avgTypographyScore}/100
@@ -368,7 +368,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             </span>
             <span
               className={`text-[10px] font-mono tabular-nums whitespace-nowrap ${
-                isTextOnlyScan ? 'text-amber-400' : 'text-emerald-400'
+                isTextOnlyScan ? 'text-amber-400' : 'text-[var(--fg-dim)]'
               }`}
             >
               {isTextOnlyScan
@@ -378,7 +378,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           </div>
         </div>
 
-        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
+        <div className="px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
           <span className="text-[10px] font-bold uppercase text-[var(--fg-dim)]">
             {t('benchmarks.inspectorVisualKpi', { defaultValue: 'Visual Score' })}
           </span>
@@ -386,7 +386,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             <span
               data-testid="metric-overall-visual"
               className={`text-[16px] font-mono font-bold tabular-nums ${
-                isTextOnlyScan ? 'text-amber-400' : 'text-emerald-400'
+                isTextOnlyScan ? 'text-amber-400' : 'text-[var(--fg-heading)]'
               }`}
             >
               {inspectorEvaluation.overallVisualScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
@@ -401,7 +401,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
 
         <div
           data-testid="wcag-contrast-kpi"
-          className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0"
+          className="px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0"
         >
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
             <span>{t('benchmarks.inspectorWcagKpi', { defaultValue: 'WCAG Contrast' })}</span>
@@ -442,12 +442,12 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
         </div>
 
         <div
-          className={`rounded-xl px-3 py-2 border flex flex-col justify-between gap-1.5 min-w-0 ${
+          className={`px-3 py-2 flex flex-col justify-between gap-1.5 min-w-0 ${
             isTextOnlyScan
-              ? 'bg-amber-500/12 border-amber-500/40'
+              ? 'bg-amber-500/10'
               : inspectorEvaluation.hasRealOcrSceneData
-                ? 'bg-emerald-500/10 border-emerald-500/30'
-                : 'bg-amber-500/10 border-amber-500/30'
+                ? 'bg-emerald-500/8'
+                : 'bg-amber-500/8'
           }`}
         >
           <div className="flex items-center gap-1.5 min-w-0">
@@ -540,7 +540,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             data-testid="batch-pixel-audit-btn"
             disabled={isRunningBatchPixelAudit || Boolean(testingEngineId) || isBatchRunning}
             onClick={() => onRunBatchPixelAudit(inspectorOcrId)}
-            className="px-3 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold text-[10.5px] cursor-pointer transition-colors whitespace-nowrap"
+            className="px-3 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg-heading)] font-semibold text-[10.5px] cursor-pointer transition-colors whitespace-nowrap"
           >
             {isRunningBatchPixelAudit
               ? t('benchmarks.pixelAuditRunningBtn', {
@@ -599,10 +599,10 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                   type="button"
                   data-testid={`layer-mode-${m.id}`}
                   onClick={() => onChangeLayerMode(m.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors border ${
                     layerMode === m.id
-                      ? 'bg-[var(--accent)] text-white'
-                      : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                      ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)] shadow-xs'
+                      : 'bg-[var(--control-bg)] border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
                   }`}
                 >
                   {m.label}
@@ -687,7 +687,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
 
         {/* Right Column: Active Block Inspector & Block Selector */}
         <div className="lg:col-span-4 bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3.5 flex flex-col gap-3">
-          <div className="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
             <div className="flex items-center gap-1.5">
               <Sliders size={15} className="text-[var(--accent)]" />
               <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
@@ -697,9 +697,28 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 })}
               </h3>
             </div>
-            <span className="text-[10.5px] text-[var(--fg-dim)]">
-              {t('benchmarks.inspectorClickImageHint', { defaultValue: 'Click a block on the image' })}
-            </span>
+            {!selectedScene.isEmptyFrame && onTranslateInspectorScene ? (
+              <button
+                type="button"
+                data-testid="translate-scene-blocks-btn"
+                disabled={Boolean(testingEngineId) || isBatchRunning}
+                onClick={() =>
+                  onTranslateInspectorScene(selectedScene.id, inspectorTranslatorId)
+                }
+                className="px-2 py-0.5 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg-heading)] text-[10px] font-semibold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <Languages size={11} />
+                <span>
+                  {t('benchmarks.inspectorTranslateBlocksBtn', {
+                    defaultValue: 'Translate scene blocks',
+                  })}
+                </span>
+              </button>
+            ) : (
+              <span className="text-[10.5px] text-[var(--fg-dim)]">
+                {t('benchmarks.inspectorClickImageHint', { defaultValue: 'Click a block on the image' })}
+              </span>
+            )}
           </div>
 
           {selectedScene.isEmptyFrame && (() => {
@@ -810,24 +829,6 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                           : `Live: ${activeBlockEval.translationSourceEngineId || inspectorTranslatorId}`}
                       </span>
                     </div>
-                    {!selectedScene.isEmptyFrame && onTranslateInspectorScene && (
-                      <button
-                        type="button"
-                        data-testid="translate-scene-blocks-btn"
-                        disabled={Boolean(testingEngineId) || isBatchRunning}
-                        onClick={() =>
-                          onTranslateInspectorScene(selectedScene.id, inspectorTranslatorId)
-                        }
-                        className="px-2 py-0.5 rounded bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white disabled:opacity-50 border border-[var(--border)] text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                      >
-                        <Languages size={11} />
-                        <span>
-                          {t('benchmarks.inspectorTranslateBlocksBtn', {
-                            defaultValue: 'Translate scene blocks',
-                          })}
-                        </span>
-                      </button>
-                    )}
                   </div>
                   <span className="font-bold text-[var(--fg-heading)] select-text">
                     &ldquo;{activeBlockEval.translatedText}&rdquo;
@@ -862,6 +863,15 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
 
           {/* Compact List of All Blocks */}
           <div className="flex flex-col gap-1.5 max-h-[300px] overflow-y-auto pe-1">
+            {inspectorEvaluation.blocks.length > 0 && (
+              <div className="flex items-center justify-between px-2.5 text-[9.5px] font-semibold uppercase tracking-wider text-[var(--fg-dim)]">
+                <span>{t('benchmarks.inspectorClickImageHint', { defaultValue: 'Click a block on the image' })}</span>
+                <span className="flex items-center gap-2.5">
+                  <span>WCAG</span>
+                  <span>Ghost</span>
+                </span>
+              </div>
+            )}
             {inspectorEvaluation.blocks.map((blk) => {
               const isSel = activeBlockEval?.blockId === blk.blockId;
               const blkWcag = wcagSummary?.blocks.find((w) => w.blockId === blk.blockId);
