@@ -2276,7 +2276,9 @@
     "ttsIsolatedVcDesc": "Opt-in-Nachbearbeitung über ein externes CLI (z. B. Applio/RVC oder Seed-VC) in einem separaten OS-Prozess. Platzhalter: {input}, {output}, {reference}. Standardmäßig deaktiviert.",
     "ttsIsolatedVcEnableLabel": "Externe VC-Konvertierung aktivieren (Synchronisation & Hörbücher)",
     "ttsIsolatedVcCmdLabel": "Externes CLI-Befehlsmuster",
-    "ttsIsolatedVcLicenseAckLabel": "Ich habe die Lizenz meines externen VC-Tools geprüft (erforderlich im kommerziellen Modus)"
+    "ttsIsolatedVcLicenseAckLabel": "Ich habe die Lizenz meines externen VC-Tools geprüft (erforderlich im kommerziellen Modus)",
+    "llmMultimodalBadge": "Multimodale KI",
+    "llmApiBaseUrlLabel": "API-Basis-URL"
   },
   "tooltips": {
     "tesseractPath": "Pfad zur Datei tesseract.exe",

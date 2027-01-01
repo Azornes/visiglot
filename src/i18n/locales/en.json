@@ -2276,7 +2276,9 @@
     "ttsIsolatedVcDesc": "Opt-in post-processing via an external CLI (e.g. Applio/RVC or Seed-VC) running in a separate OS process. Placeholders: {input}, {output}, {reference}. Disabled by default.",
     "ttsIsolatedVcEnableLabel": "Enable external VC post-conversion (dubbing & audiobooks)",
     "ttsIsolatedVcCmdLabel": "External CLI command template",
-    "ttsIsolatedVcLicenseAckLabel": "I verified the license of my external VC tool (required in Commercial-Safe Mode)"
+    "ttsIsolatedVcLicenseAckLabel": "I verified the license of my external VC tool (required in Commercial-Safe Mode)",
+    "llmMultimodalBadge": "Multimodal AI",
+    "llmApiBaseUrlLabel": "API Base URL"
   },
   "tooltips": {
     "tesseractPath": "Path to tesseract.exe",

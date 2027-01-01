@@ -738,13 +738,7 @@ export const SettingsView = memo(({
         speechBadge,
         ttsBadge,
         llmProviderPreset: formData.llm?.provider_preset,
-        nativePluginsCount:
-          nativeTranslatorPlugins.length +
-          nativeOcrPlugins.length +
-          nativeSpeechPlugins.length +
-          nativeTtsPlugins.length +
-          dynamicTranslators.length +
-          dynamicOcrEngines.length,
+        nativePluginsCount: pluginCatalog.allPluginItems.length,
       }),
     [
       t,
@@ -752,11 +746,7 @@ export const SettingsView = memo(({
       dynamicTranslators.length,
       speechBadge,
       ttsBadge,
-      nativeTranslatorPlugins.length,
-      nativeOcrPlugins.length,
-      nativeSpeechPlugins.length,
-      nativeTtsPlugins.length,
-      dynamicOcrEngines.length,
+      pluginCatalog.allPluginItems.length,
       formData.llm?.provider_preset,
     ]
   );

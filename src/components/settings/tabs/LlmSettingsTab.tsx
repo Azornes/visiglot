@@ -126,7 +126,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
               {t('settings.llmTabTitle')}
             </h2>
             <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] font-semibold border border-[var(--accent)]/30">
-              Multimodal AI
+              {t('settings.llmMultimodalBadge', { defaultValue: 'Multimodal AI' })}
             </span>
           </div>
           <p className="text-xs text-[var(--fg-dim)]">
@@ -256,7 +256,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
         })()}
 
         <SettingRow
-          label="API Base URL"
+          label={t('settings.llmApiBaseUrlLabel', { defaultValue: 'API Base URL' })}
           description={t('settings.llmApiUrlDesc')}
           control={
             <input

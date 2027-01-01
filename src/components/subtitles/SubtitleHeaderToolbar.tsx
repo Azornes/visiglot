@@ -419,7 +419,7 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(
                 includeAuto
                 selectClassName="!h-[26px] !min-h-0 !text-xs !py-0 !px-1.5"
               />
-              <span className="text-[var(--fg-dim)] font-bold">&rarr;</span>
+              <span className="text-[var(--fg-dim)] font-bold inline-block rtl:rotate-180" aria-hidden="true">&rarr;</span>
               <LanguageSelect
                 value={settings.translation.target_language}
                 onChange={(val) =>

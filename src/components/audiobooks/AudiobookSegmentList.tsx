@@ -670,6 +670,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
 
                 {/* Main editable display text */}
                 <textarea
+                  dir="auto"
                   value={seg.text}
                   rows={Math.min(7, Math.max(2, Math.ceil(seg.text.length / 95)))}
                   onSelect={(e) => {
@@ -702,6 +703,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                       </span>
                     </div>
                     <textarea
+                      dir="auto"
                       value={seg.spokenTextOverride ?? ''}
                       rows={2}
                       placeholder={t('audiobooks.spokenOverridePlaceholder', {

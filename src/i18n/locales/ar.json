@@ -2276,7 +2276,9 @@
     "ttsIsolatedVcDesc": "معالجة لاحقة اختيارية عبر أداة CLI خارجية (مثل Applio/RVC أو Seed-VC) في عملية منفصلة. العناصر النائبة: {input}، {output}، {reference}. معطّلة افتراضيًا.",
     "ttsIsolatedVcEnableLabel": "تفعيل تحويل VC الخارجي (الدبلجة والكتب الصوتية)",
     "ttsIsolatedVcCmdLabel": "قالب أمر CLI الخارجي",
-    "ttsIsolatedVcLicenseAckLabel": "تحققت من ترخيص أداة VC الخارجية (مطلوب في الوضع التجاري)"
+    "ttsIsolatedVcLicenseAckLabel": "تحققت من ترخيص أداة VC الخارجية (مطلوب في الوضع التجاري)",
+    "llmMultimodalBadge": "ذكاء اصطناعي متعدد الوسائط",
+    "llmApiBaseUrlLabel": "عنوان API الأساسي"
   },
   "tooltips": {
     "tesseractPath": "مسار الملف التنفيذي tesseract.exe",

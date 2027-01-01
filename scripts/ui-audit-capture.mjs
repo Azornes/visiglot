@@ -408,6 +408,61 @@ const MODULE_REGISTRY = {
         await page.waitForTimeout(450);
       `,
     },
+    {
+      id: '07_settings_general',
+      label: 'Settings — General',
+      tab: 'settings',
+      waitSelector: '[data-testid="settings-quick-search-input"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        await page.locator('button.chatgpt-nav-item:has(svg.lucide-settings)').first().click();
+        await page.waitForTimeout(450);
+      `,
+    },
+    {
+      id: '08_settings_hotkeys',
+      label: 'Settings — Keyboard Shortcuts',
+      tab: 'settings',
+      waitSelector: '[data-testid="settings-quick-search-input"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        await page.locator('button.chatgpt-nav-item:has(svg.lucide-keyboard)').first().click();
+        await page.waitForTimeout(450);
+      `,
+    },
+    {
+      id: '09_settings_llm',
+      label: 'Settings — LLM & AI Models',
+      tab: 'settings',
+      waitSelector: '[data-testid="settings-quick-search-input"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        await page.locator('button.chatgpt-nav-item:has(svg.lucide-bot)').first().click();
+        await page.waitForTimeout(450);
+      `,
+    },
+    {
+      id: '10_settings_models',
+      label: 'Settings — Model Center',
+      tab: 'settings',
+      waitSelector: '[data-testid="settings-quick-search-input"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        await page.locator('button.chatgpt-nav-item:has(svg.lucide-hard-drive)').first().click();
+        await page.waitForTimeout(450);
+      `,
+    },
+    {
+      id: '11_settings_subtitles',
+      label: 'Settings — Subtitles',
+      tab: 'settings',
+      waitSelector: '[data-testid="settings-quick-search-input"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        await page.locator('button.chatgpt-nav-item:has(svg.lucide-subtitles)').first().click();
+        await page.waitForTimeout(450);
+      `,
+    },
   ],
 };
 

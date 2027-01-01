@@ -1448,7 +1448,7 @@
     "promptProfilesSection": "Profile promptów tłumaczeniowych",
     "activePromptProfile": "Aktywny profil promptu",
     "activePromptProfileDesc": "Styl i instrukcje kontekstowe dla modelu LLM",
-    "promptProfileGeneral": "Ogólny (General)",
+    "promptProfileGeneral": "Ogólny",
     "promptProfileEnPl": "Angielski → Polski (Naturalny dubbing)",
     "promptProfileCultivation": "Donghua / Xianxia (Terminologia kultywacji)",
     "promptProfileCustom": "Własny prompt",
@@ -2276,7 +2276,9 @@
     "ttsIsolatedVcDesc": "Opcjonalna obróbka przez zewnętrzne CLI (np. Applio/RVC lub Seed-VC) w osobnym procesie OS. Znaczniki: {input}, {output}, {reference}. Domyślnie wyłączona.",
     "ttsIsolatedVcEnableLabel": "Włącz zewnętrzną konwersję VC (dubbing i audiobooki)",
     "ttsIsolatedVcCmdLabel": "Szablon polecenia zewnętrznego CLI",
-    "ttsIsolatedVcLicenseAckLabel": "Zweryfikowałem licencję zewnętrznego narzędzia VC (wymagane w trybie komercyjnym)"
+    "ttsIsolatedVcLicenseAckLabel": "Zweryfikowałem licencję zewnętrznego narzędzia VC (wymagane w trybie komercyjnym)",
+    "llmMultimodalBadge": "AI multimodalne",
+    "llmApiBaseUrlLabel": "Bazowy adres API"
   },
   "tooltips": {
     "tesseractPath": "Ścieżka do pliku tesseract.exe",
