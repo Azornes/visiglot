@@ -60,8 +60,10 @@ export interface ModelCenterInventorySectionProps {
   onCancelDownload: (itemKey: string, jobId: string) => void;
   onDownloadDrama3: () => void;
   onStartModelDownload: (item: RuntimeModelInventoryItem, quant?: string) => void;
+  onStartHfDownload: (item: RuntimeModelInventoryItem) => void;
   onLoadOrUnloadModel: (item: RuntimeModelInventoryItem) => void;
   onRequestDelete: (item: RuntimeModelInventoryItem) => void;
+  onRequestDeleteHf: (item: RuntimeModelInventoryItem) => void;
 }
 
 export const ModelCenterInventorySection: React.FC<ModelCenterInventorySectionProps> = ({
@@ -97,8 +99,10 @@ export const ModelCenterInventorySection: React.FC<ModelCenterInventorySectionPr
   onCancelDownload,
   onDownloadDrama3,
   onStartModelDownload,
+  onStartHfDownload,
   onLoadOrUnloadModel,
   onRequestDelete,
+  onRequestDeleteHf,
 }) => {
   return (
     <SettingSection
@@ -273,8 +277,10 @@ export const ModelCenterInventorySection: React.FC<ModelCenterInventorySectionPr
                   onCancelDownload={onCancelDownload}
                   onDownloadDrama3={onDownloadDrama3}
                   onStartModelDownload={onStartModelDownload}
+                  onStartHfDownload={onStartHfDownload}
                   onLoadOrUnloadModel={onLoadOrUnloadModel}
                   onRequestDelete={onRequestDelete}
+                  onRequestDeleteHf={onRequestDeleteHf}
                 />
               );
             })}

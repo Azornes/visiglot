@@ -5787,6 +5787,10 @@
     "plPitfallCosyvoice3Steps": "Zero-shot PL jest niezrozumiały (100% WER). Przy r=32 już 318 kroków (0.24 h) zbija S1 do 11.1% WER, a 1066 kroków (1.21 h) zbija trudny S2 ze 150% → 87.5% → 43.8% WER (CER 26.5%).",
     "plPitfallVoxcpm1Steps": "Optimum to ~100 kr. na 0.24 h (77.8% → 44.4% WER). 400 kr. przetrenowuje (66.7% WER, SIM 61.8%); do PL lepszy jest VoxCPM2.",
     "plPitfallNonLatinJa": "Japoński tokenizer (modernbert-ja-310m) — używaj wyłącznie do języka japońskiego.",
-    "plPitfallEnBaseOnly": "Baza skupiona na EN — świetne klonowanie barwy, słabsza polska dykcja."
+    "plPitfallEnBaseOnly": "Baza skupiona na EN — świetne klonowanie barwy, słabsza polska dykcja.",
+    "plPitfallOutettsLlamaOnly": "Do audio.cpp outetts.lora używaj wyłącznie Llama-OuteTTS-1.0-1B (LlamaForCausalLM). Wersja OuteTTS-1.0-0.6B (Qwen3ForCausalLM) jest odrzucana przez audio.cpp.",
+    "plPitfallVibevoiceLmOnly": "Trenuj LoRA wyłącznie na LM (unikasz wczesnego stopu EOS z diffusion_head + connectors). Visiglot automatycznie dopisuje wymagany prefiks 'Speaker 1: ' dla audio.cpp.",
+    "plPitfallF5SafetensorsVocos": "Baza skupiona na EN — świetna barwa, słabsza polska dykcja. Dla surowych safetensors w audio.cpp wskazuj plik model_*.safetensors + f5_tts.vocos_path (Visiglot ustawia to automatycznie).",
+    "plPitfallFishS2Wqkv": "Licencja niekomercyjna. audio.cpp fish_audio.lora wymaga złączonych kluczy wqkv w adapterze oraz bazy model_audio_cpp.safetensors.index.json + codec.safetensors (lub GGUF)."
   }
 }

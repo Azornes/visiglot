@@ -274,8 +274,10 @@ pub fn default_writable_hf_hub_cache_root(
 
 pub fn resolve_hf_repo_id(backend: &str, reference: &str) -> Option<String> {
     let catalog = load_catalog();
-    let resolved = resolve_alias(&catalog, backend.trim(), reference.trim());
-    is_valid_hf_repo_id(&resolved).then_some(resolved)
+    let backend_trimmed = backend.trim();
+    let ref_trimmed = reference.trim();
+    let resolved = resolve_alias(&catalog, backend_trimmed, ref_trimmed);
+    resolve_catalog_hf_repo_id(&catalog, backend_trimmed, ref_trimmed, &resolved)
 }
 
 fn quant_display_rank(quant: &str) -> usize {
@@ -1548,7 +1550,28 @@ pub fn native_delete_hf_cache_model_with_quant(
     search_dirs: &[PathBuf],
     hf_hub_root: Option<&Path>,
 ) -> Result<PythonModelOperationResult, String> {
-    if let Some(spec) = resolve_gguf_download_spec_with_quant(backend, model_path, quant) {
+    native_delete_hf_cache_model_with_options(
+        backend,
+        model_path,
+        quant,
+        None,
+        search_dirs,
+        hf_hub_root,
+    )
+}
+
+pub fn native_delete_hf_cache_model_with_options(
+    backend: &str,
+    model_path: &str,
+    quant: Option<&str>,
+    format: Option<&str>,
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+) -> Result<PythonModelOperationResult, String> {
+    let force_hf = format.is_some_and(|f| f.trim().eq_ignore_ascii_case("hf"));
+    if !force_hf
+        && let Some(spec) = resolve_gguf_download_spec_with_quant(backend, model_path, quant)
+    {
         let catalog = load_catalog();
         let allow_any = !spec.target_dir_name.eq_ignore_ascii_case("transcribe")
             && !backend.eq_ignore_ascii_case("audiocpp")
@@ -1628,12 +1651,17 @@ pub fn native_delete_hf_cache_model_with_quant(
 
     let catalog = load_catalog();
     let resolved = resolve_alias(&catalog, backend.trim(), model_path.trim());
-    if !is_valid_hf_repo_id(&resolved) {
+    let hf_repo = if force_hf {
+        resolve_catalog_hf_repo_id(&catalog, backend.trim(), model_path.trim(), &resolved)
+    } else {
+        is_valid_hf_repo_id(&resolved).then(|| resolved.clone())
+    };
+    let Some(resolved) = hf_repo else {
         return Err(
             "Only Hugging Face cache entries can be removed automatically; local model paths are kept intact"
                 .to_string(),
         );
-    }
+    };
 
     let folder_name = format!("models--{}", resolved.replace('/', "--"));
     let scanned = scan_hf_cache_entries(hf_hub_root, search_dirs);
@@ -2281,11 +2309,36 @@ mod tests {
         assert!(!omni.downloaded);
         assert!(!omni.hf_cache_downloaded);
 
-        let cache = native_model_cache_summary(&requests, &[models_dir], Some(&hf_hub));
+        let cache =
+            native_model_cache_summary(&requests, std::slice::from_ref(&models_dir), Some(&hf_hub));
         assert_eq!(cache.entries.len(), 2);
         assert!(
             cache.entries.iter().all(|e| e.protected),
             "expected Qwen3-TTS and Drama 3 HF caches to be protected from pruning"
         );
+
+        // resolve_hf_repo_id must resolve catalog aliases via modelId for HF safetensors downloads.
+        assert_eq!(
+            resolve_hf_repo_id("audiocpp", "qwen3-tts-1.7b-base").as_deref(),
+            Some("Qwen/Qwen3-TTS-12Hz-1.7B-Base")
+        );
+        assert_eq!(
+            resolve_hf_repo_id("audiocpp", "drama-3").as_deref(),
+            Some("fishaudio/drama-3")
+        );
+
+        // Deleting with format="hf" removes only the HF cache entry and leaves the GGUF intact.
+        let del_hf = native_delete_hf_cache_model_with_options(
+            "audiocpp",
+            "drama-3",
+            None,
+            Some("hf"),
+            std::slice::from_ref(&models_dir),
+            Some(&hf_hub),
+        )
+        .expect("delete drama-3 hf cache");
+        assert!(del_hf.deleted);
+        assert!(!hf_hub.join("models--fishaudio--drama-3").exists());
+        assert!(drama_dir.join("drama-3-q2.gguf").is_file());
     }
 }

@@ -35,6 +35,7 @@ export interface ModelCenterInventoryRowProps {
   item: RuntimeModelInventoryItem;
   catalogMeta: RuntimeModelCatalogItem | undefined;
   activeJob: ActiveDownloadState | undefined;
+  activeHfJob: ActiveDownloadState | undefined;
   hardwareTier: HardwareTier;
   preferredLanguages: string[];
   catalogPicks: Map<string, 'recommended' | 'fastest' | 'accurate'>;
@@ -46,8 +47,10 @@ export interface ModelCenterInventoryRowProps {
   onCancelDownload: (itemKey: string, jobId: string) => void;
   onDownloadDrama3: () => void;
   onStartModelDownload: (item: RuntimeModelInventoryItem, quant?: string) => void;
+  onStartHfDownload: (item: RuntimeModelInventoryItem) => void;
   onLoadOrUnloadModel: (item: RuntimeModelInventoryItem) => void;
   onRequestDelete: (item: RuntimeModelInventoryItem) => void;
+  onRequestDeleteHf: (item: RuntimeModelInventoryItem) => void;
   gridTemplate?: string;
   showQualityCol?: boolean;
   showSpeedCol?: boolean;
@@ -59,6 +62,7 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
   item,
   catalogMeta,
   activeJob,
+  activeHfJob,
   hardwareTier,
   preferredLanguages,
   catalogPicks,
@@ -70,8 +74,10 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
   onCancelDownload,
   onDownloadDrama3,
   onStartModelDownload,
+  onStartHfDownload,
   onLoadOrUnloadModel,
   onRequestDelete,
+  onRequestDeleteHf,
   gridTemplate,
   showQualityCol = false,
   showSpeedCol = false,
@@ -80,8 +86,16 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   const itemKey = `${item.backend}::${item.configuredReference}`;
+  const hfJobKey = `${itemKey}::hf`;
   const prog = activeJob?.job?.progressPayload;
   const fraction = prog ? computeDownloadFraction(prog) : null;
+  const hfProg = activeHfJob?.job?.progressPayload;
+  const hfFraction = hfProg ? computeDownloadFraction(hfProg) : null;
+  const canDeleteHfCache = Boolean(
+    item.hfCacheDownloaded &&
+      item.hfCacheLocation &&
+      item.hfCacheLocation.toLowerCase().includes('models--')
+  );
   const parsedTitle = parseModelRowTitle(item.displayName);
   const isDramaRow =
     item.backend === 'audiocpp' &&
@@ -683,6 +697,69 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
               )}
             </div>
           )}
+          {item.hfCacheRepoId && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--border)]/60">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                <span className="text-[var(--fg-dim)]">{t('modelCenter.hfSafetensorsRowLabel')}:</span>
+                <code
+                  className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg)] truncate max-w-[300px]"
+                  title={item.hfCacheLocation || item.hfCacheRepoId}
+                >
+                  {item.hfCacheRepoId}
+                </code>
+                {item.hfCacheDownloaded && (
+                  <span
+                    className="text-[10px] px-1.5 py-0.5 rounded-full font-medium tabular-nums"
+                    style={{
+                      backgroundColor: 'color-mix(in srgb, var(--c-processing) 15%, transparent)',
+                      color: 'var(--c-processing)',
+                    }}
+                  >
+                    {formatModelBytes(item.hfCacheSizeBytes)}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {activeHfJob ? (
+                  <button
+                    type="button"
+                    onClick={() => onCancelDownload(hfJobKey, activeHfJob.jobId)}
+                    className="btn-secondary inline-flex items-center gap-1 text-[10px] !py-1 !px-2 text-[var(--c-errored)]"
+                  >
+                    <X size={11} />
+                    {t('modelCenter.cancel')}
+                  </button>
+                ) : item.hfCacheDownloaded ? (
+                  canDeleteHfCache && (
+                    <button
+                      type="button"
+                      onClick={() => onRequestDeleteHf(item)}
+                      disabled={actionBusyKey === `del-hf-${itemKey}`}
+                      className="btn-secondary inline-flex items-center gap-1 text-[10px] !py-1 !px-2 text-[var(--c-errored)]"
+                    >
+                      <Trash2 size={11} />
+                      {t('modelCenter.deleteHfAction')}
+                    </button>
+                  )
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onStartHfDownload(item)}
+                    disabled={actionBusyKey === `dl-${hfJobKey}`}
+                    className="btn-secondary inline-flex items-center gap-1 text-[10px] !py-1 !px-2"
+                    title={t('modelCenter.downloadHfHint')}
+                  >
+                    {actionBusyKey === `dl-${hfJobKey}` ? (
+                      <Loader2 size={11} className="animate-spin" />
+                    ) : (
+                      <Download size={11} />
+                    )}
+                    {t('modelCenter.downloadHfAction')}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {catalogMeta?.modelCapabilities?.notes && (
             <p className="text-[var(--fg-dim)] italic">
               {catalogMeta.modelCapabilities.notes}
@@ -727,6 +804,25 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
             </span>
           </div>
           <ProgressBar variant="bar" percent={fraction !== null ? fraction * 100 : 12} />
+        </div>
+      )}
+
+      {activeHfJob && (
+        <div className="mt-2 space-y-1">
+          <div className="flex flex-wrap justify-between gap-2 text-[11px] text-[var(--fg-dim)]">
+            <span className="truncate">
+              {t('modelCenter.statusHfCache')}: {hfProg?.currentFile || item.hfCacheRepoId || item.configuredReference}
+            </span>
+            <span>
+              {hfFraction !== null
+                ? `${Math.round(hfFraction * 100)}%`
+                : t('modelCenter.preparing')}
+              {hfProg ? ` · ${formatModelBytes(hfProg.downloadedBytes)}` : ''}
+              {hfProg?.totalBytes ? ` / ${formatModelBytes(hfProg.totalBytes)}` : ''}
+              {hfProg?.etaSeconds ? ` · ETA ${formatDownloadEta(hfProg.etaSeconds)}` : ''}
+            </span>
+          </div>
+          <ProgressBar variant="bar" percent={hfFraction !== null ? hfFraction * 100 : 12} />
         </div>
       )}
     </div>

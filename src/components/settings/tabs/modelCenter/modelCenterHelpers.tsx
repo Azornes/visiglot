@@ -15,6 +15,7 @@ export interface ActiveDownloadState {
   backend: string;
   modelPath: string;
   displayName: string;
+  format?: 'gguf' | 'hf';
   job: RuntimeBackendJobStatus | null;
 }
 

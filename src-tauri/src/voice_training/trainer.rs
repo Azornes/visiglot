@@ -2278,6 +2278,7 @@ impl VoiceTrainingManager {
         &mut self,
         cfg: TrainingConfig,
         app_data_dir: Option<&Path>,
+        shared_hf_hub_cache: Option<&Path>,
         audiocpp: &AudioCppState,
         app_handle: Option<AppHandle>,
     ) -> Result<TrainingStatus, String> {
@@ -2369,6 +2370,19 @@ impl VoiceTrainingManager {
         }
 
         let mut cmd = build_isolated_uv_command(&uv_bin, &sidecar_root, &runtime_dir);
+        if let Some(hub_root) = shared_hf_hub_cache
+            && hub_root.is_dir()
+        {
+            cmd.env("HUGGINGFACE_HUB_CACHE", hub_root);
+            if hub_root
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.eq_ignore_ascii_case("hub"))
+                && let Some(hf_home) = hub_root.parent()
+            {
+                cmd.env("HF_HOME", hf_home);
+            }
+        }
         let (planned_steps, log_interval_hint) = {
             let clip_cnt = count_jsonl_nonempty_lines(&train_manifest).unwrap_or(1);
             let (_, _, bs, ga, _, ep) = apply_preset_defaults(&cfg);

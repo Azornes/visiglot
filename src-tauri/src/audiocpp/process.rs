@@ -519,6 +519,49 @@ pub fn resolve_audiocpp_extra_tts_id(model_ref: &str) -> Option<&'static str> {
     }
 }
 
+/// Resolves a direct raw F5-TTS `model_*.safetensors` checkpoint and optional sibling
+/// `vocos.safetensors`. `audio.cpp` rejects a directory path for raw F5-TTS safetensors
+/// (`F5 checkpoint has no ema_model.transformer.* tensors`) and expects the checkpoint file itself.
+pub(crate) fn resolve_f5_tts_safetensors_and_vocos(
+    models_dir: &Path,
+) -> Option<(PathBuf, Option<PathBuf>)> {
+    let base_dir = models_dir.join("F5-TTS");
+    let candidates = [base_dir.join("F5TTS_v1_Base"), base_dir.clone()];
+    for dir in candidates {
+        if !dir.is_dir() {
+            continue;
+        }
+        let mut ckpts: Vec<PathBuf> = fs::read_dir(&dir)
+            .ok()?
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_file()
+                    && p.extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("safetensors"))
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| {
+                            let lower = n.to_ascii_lowercase();
+                            lower.starts_with("model_") && lower != "vocos.safetensors"
+                        })
+            })
+            .collect();
+        ckpts.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
+        if let Some(ckpt) = ckpts.into_iter().next() {
+            let vocos = [
+                dir.join("vocos.safetensors"),
+                base_dir.join("vocos.safetensors"),
+            ]
+            .into_iter()
+            .find(|p| p.is_file());
+            return Some((ckpt, vocos));
+        }
+    }
+    None
+}
+
 fn resolve_local_audiocpp_tts_path(backend_id: &str, models_dir: &Path) -> Option<PathBuf> {
     if let Some(spec) = AUDIOCPP_EXTRA_TTS_MODELS
         .iter()
@@ -528,6 +571,10 @@ fn resolve_local_audiocpp_tts_path(backend_id: &str, models_dir: &Path) -> Optio
         if spec.id == "zonos3-mini" {
             let backbone = models_dir.join(spec.gguf_dir).join("backbone-ptq.gguf");
             return backbone.is_file().then_some(backbone);
+        }
+        if spec.id == "f5-tts" {
+            return find_first_gguf(&models_dir.join(spec.gguf_dir))
+                .or_else(|| resolve_f5_tts_safetensors_and_vocos(models_dir).map(|(p, _)| p));
         }
         return find_first_gguf(&models_dir.join(spec.gguf_dir));
     }
@@ -1330,18 +1377,30 @@ pub fn build_server_config_for_search_dirs_with_hf_and_limits(
         .iter()
         .chain(AUDIOCPP_GEN_MODELS.iter())
     {
-        if let Some(model_path) = search_dirs
-            .iter()
-            .find_map(|models_dir| resolve_local_audiocpp_tts_path(spec.id, models_dir))
-        {
-            model_entries.push(json!({
+        if let Some((models_dir, model_path)) = search_dirs.iter().find_map(|dir| {
+            resolve_local_audiocpp_tts_path(spec.id, dir).map(|path| (dir, path))
+        }) {
+            let mut entry = json!({
                 "id": spec.id,
                 "family": spec.family,
                 "path": format_config_path(&model_path),
                 "task": spec.task,
                 "mode": "offline",
                 "threads": threads
-            }));
+            });
+            if spec.id == "f5-tts"
+                && model_path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("safetensors"))
+                && let Some((_, Some(vocos_path))) =
+                    resolve_f5_tts_safetensors_and_vocos(models_dir)
+            {
+                entry["session_options"] = json!({
+                    "f5_tts.vocos_path": format_config_path(&vocos_path)
+                });
+            }
+            model_entries.push(entry);
         }
     }
 
@@ -2212,5 +2271,64 @@ mod tests {
             0.6_f32
         );
         assert!(cfg["models"][2]["session_options"].get("yue2.lora").is_none());
+    }
+
+    #[test]
+    fn f5_tts_resolves_direct_safetensors_and_vocos_session_option() {
+        let dir = tempfile::tempdir().unwrap();
+        let f5_dir = dir.path().join("F5-TTS").join("F5TTS_v1_Base");
+        fs::create_dir_all(&f5_dir).unwrap();
+        let ckpt = f5_dir.join("model_1250000.safetensors");
+        let vocos = f5_dir.join("vocos.safetensors");
+        fs::write(&ckpt, b"ST").unwrap();
+        fs::write(&vocos, b"VOC").unwrap();
+
+        let cfg = build_server_config_for_search_dirs_with_hf(
+            8199,
+            "cuda",
+            &[dir.path().to_path_buf()],
+            None,
+            None,
+            None,
+        );
+        let entry = cfg["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == "f5-tts")
+            .expect("f5-tts entry");
+        assert!(
+            entry["path"]
+                .as_str()
+                .unwrap()
+                .ends_with("model_1250000.safetensors")
+        );
+        assert!(
+            entry["session_options"]["f5_tts.vocos_path"]
+                .as_str()
+                .unwrap()
+                .ends_with("vocos.safetensors")
+        );
+
+        // When a packed GGUF exists, GGUF takes priority and no external vocos_path is injected.
+        let gguf_dir = dir.path().join("F5-TTS-GGUF");
+        fs::create_dir_all(&gguf_dir).unwrap();
+        fs::write(gguf_dir.join("f5-tts.gguf"), b"GGUF").unwrap();
+        let cfg_gguf = build_server_config_for_search_dirs_with_hf(
+            8199,
+            "cuda",
+            &[dir.path().to_path_buf()],
+            None,
+            None,
+            None,
+        );
+        let entry_gguf = cfg_gguf["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == "f5-tts")
+            .expect("f5-tts gguf entry");
+        assert!(entry_gguf["path"].as_str().unwrap().ends_with("f5-tts.gguf"));
+        assert!(entry_gguf.get("session_options").is_none());
     }
 }

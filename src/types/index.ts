@@ -1279,6 +1279,8 @@ export interface ModelManagementRequest {
   backend: string;
   modelPath: string;
   quant?: string | null;
+  /** Optional artifact format: 'hf' targets raw Hugging Face safetensors cache instead of GGUF. */
+  format?: 'gguf' | 'hf' | null;
 }
 
 export interface ModelLoadRequest {

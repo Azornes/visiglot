@@ -47,7 +47,17 @@ export interface PolishTrainingProfile {
     s2WerToPct?: number;
   };
   /** Optional i18n key suffix for model-specific pitfall note. */
-  pitfallKey?: 'qwen3EosLr' | 'chatterboxVocab' | 'cosyvoice3Steps' | 'voxcpm1Steps' | 'nonLatinJa' | 'enBaseOnly';
+  pitfallKey?:
+    | 'qwen3EosLr'
+    | 'chatterboxVocab'
+    | 'cosyvoice3Steps'
+    | 'voxcpm1Steps'
+    | 'nonLatinJa'
+    | 'enBaseOnly'
+    | 'outettsLlamaOnly'
+    | 'vibevoiceLmOnly'
+    | 'f5SafetensorsVocos'
+    | 'fishS2Wqkv';
 }
 
 export interface PolishMetricObservation {
@@ -180,6 +190,7 @@ export const VOICE_POLISH_PROFILES: Record<string, PolishTrainingProfile> = {
       minHours: 0.25,
       recommendedHours: 1.0,
     },
+    pitfallKey: 'fishS2Wqkv',
   },
   vibevoice: {
     canonicalKey: 'vibevoice',
@@ -193,6 +204,7 @@ export const VOICE_POLISH_PROFILES: Record<string, PolishTrainingProfile> = {
       minHours: 0.1,
       recommendedHours: 0.5,
     },
+    pitfallKey: 'vibevoiceLmOnly',
     measuredGain: {
       fromLabel: 'clone',
       toLabel: 'smoke 10 kr.',
@@ -323,7 +335,7 @@ export const VOICE_POLISH_PROFILES: Record<string, PolishTrainingProfile> = {
       minHours: 1.0,
       recommendedHours: 3.0,
     },
-    pitfallKey: 'enBaseOnly',
+    pitfallKey: 'f5SafetensorsVocos',
   },
   'outetts-1.0': {
     canonicalKey: 'outetts-1.0',
@@ -337,7 +349,7 @@ export const VOICE_POLISH_PROFILES: Record<string, PolishTrainingProfile> = {
       minHours: 1.0,
       recommendedHours: 3.0,
     },
-    pitfallKey: 'enBaseOnly',
+    pitfallKey: 'outettsLlamaOnly',
   },
   'irodori-tts-v5': {
     canonicalKey: 'irodori-tts-v5',

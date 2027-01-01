@@ -95,14 +95,41 @@ pub(crate) fn lora_option_prefix(model_id: &str) -> &'static str {
     }
 }
 
+/// Normalizes synthesis prompt text for `audio.cpp` model families with strict formatting rules.
+/// Notably, `audio.cpp` VibeVoice rejects prompts lacking a `Speaker N:` prefix.
+pub(crate) fn normalize_audiocpp_speech_input(model_id: &str, text: &str) -> String {
+    if lora_option_prefix(model_id) != "vibevoice" {
+        return text.to_string();
+    }
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let has_speaker_line = trimmed.lines().any(|line| {
+        let lower = line.trim_start().to_ascii_lowercase();
+        if let Some(rest) = lower.strip_prefix("speaker ") {
+            if let Some((digits, _)) = rest.split_once(':') {
+                return !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit());
+            }
+        }
+        false
+    });
+    if has_speaker_line {
+        text.to_string()
+    } else {
+        format!("Speaker 1: {trimmed}")
+    }
+}
+
 pub(crate) fn build_speech_payload(
     model_id: &str,
     text: &str,
     options: &AudioCppSpeechOptions<'_>,
 ) -> serde_json::Value {
+    let normalized_input = normalize_audiocpp_speech_input(model_id, text);
     let mut payload = json!({
         "model": model_id,
-        "input": text,
+        "input": normalized_input,
         "response_format": "wav"
     });
 
@@ -869,6 +896,32 @@ mod tests {
             "/models/yue_ar.safetensors"
         );
         assert_eq!(yue_payload["session_options"]["yue2.ar_lora_scale"], 0.8_f32);
+    }
+
+    #[test]
+    fn normalizes_vibevoice_speaker_prefix_without_double_prefixing() {
+        assert_eq!(
+            super::normalize_audiocpp_speech_input("vibevoice", "Hello world."),
+            "Speaker 1: Hello world."
+        );
+        assert_eq!(
+            super::normalize_audiocpp_speech_input("vibevoice", "Speaker 2: Already tagged."),
+            "Speaker 2: Already tagged."
+        );
+        assert_eq!(
+            super::normalize_audiocpp_speech_input("vibevoice", "speaker 0: Lowercase ok."),
+            "speaker 0: Lowercase ok."
+        );
+        assert_eq!(
+            super::normalize_audiocpp_speech_input("voxcpm2", "Plain text"),
+            "Plain text"
+        );
+        let vv_payload = build_speech_payload(
+            "vibevoice",
+            "Test line",
+            &AudioCppSpeechOptions::default(),
+        );
+        assert_eq!(vv_payload["input"], "Speaker 1: Test line");
     }
 
     #[test]

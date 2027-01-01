@@ -384,6 +384,10 @@ pub struct ModelManagementRequest {
     pub model_path: String,
     #[serde(default)]
     pub quant: Option<String>,
+    /// Optional explicit artifact format: `"hf"` targets the raw Hugging Face safetensors /
+    /// PyTorch cache snapshot (used for LoRA training) instead of the default GGUF runtime file.
+    #[serde(default)]
+    pub format: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

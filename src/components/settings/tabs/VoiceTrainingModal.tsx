@@ -2177,7 +2177,15 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
                             ? 'voiceTraining.plPitfallVoxcpm1Steps'
                             : polishProfile.pitfallKey === 'nonLatinJa'
                               ? 'voiceTraining.plPitfallNonLatinJa'
-                              : 'voiceTraining.plPitfallEnBaseOnly'
+                              : polishProfile.pitfallKey === 'outettsLlamaOnly'
+                                ? 'voiceTraining.plPitfallOutettsLlamaOnly'
+                                : polishProfile.pitfallKey === 'vibevoiceLmOnly'
+                                  ? 'voiceTraining.plPitfallVibevoiceLmOnly'
+                                  : polishProfile.pitfallKey === 'f5SafetensorsVocos'
+                                    ? 'voiceTraining.plPitfallF5SafetensorsVocos'
+                                    : polishProfile.pitfallKey === 'fishS2Wqkv'
+                                      ? 'voiceTraining.plPitfallFishS2Wqkv'
+                                      : 'voiceTraining.plPitfallEnBaseOnly'
                   )}
                 </div>
               )}

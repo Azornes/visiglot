@@ -38,7 +38,7 @@ import { ModelCenterHeader } from './modelCenter/ModelCenterHeader';
 import { ModelCenterRuntimeSection } from './modelCenter/ModelCenterRuntimeSection';
 import { ModelCenterCacheSection } from './modelCenter/ModelCenterCacheSection';
 import { ModelCenterInventorySection } from './modelCenter/ModelCenterInventorySection';
-import { ModelCenterModals } from './modelCenter/ModelCenterModals';
+import { ModelCenterModals, type ModelCenterDeleteTarget } from './modelCenter/ModelCenterModals';
 
 export interface ModelCenterTabProps {
   globalModelsDir?: string;
@@ -83,7 +83,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
 
   const [actionBusyKey, setActionBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<RuntimeModelInventoryItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ModelCenterDeleteTarget | null>(null);
   const [confirmPruneCache, setConfirmPruneCache] = useState(false);
   const [setupLogsCollapsed, setSetupLogsCollapsed] = useState(false);
   const [cacheEntriesCollapsed, setCacheEntriesCollapsed] = useState(true);
@@ -537,6 +537,43 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     }
   };
 
+  const handleStartHfDownload = async (item: RuntimeModelInventoryItem) => {
+    const key = `${item.backend}::${item.configuredReference}::hf`;
+    setActionBusyKey(`dl-${key}`);
+    setFeedback(null);
+    try {
+      const job = await api.startRuntimeModelDownload({
+        backend: item.backend,
+        modelPath: item.configuredReference,
+        format: 'hf',
+      });
+      setActiveDownloads((prev) => ({
+        ...prev,
+        [key]: {
+          jobId: job.jobId,
+          backend: item.backend,
+          modelPath: item.configuredReference,
+          displayName: `${item.hfCacheRepoId || item.displayName} (HF)`,
+          format: 'hf',
+          job: {
+            jobId: job.jobId,
+            operation: job.operation,
+            status: job.status,
+            progress: job.progress,
+            progressPayload: null,
+            result: null,
+            error: null,
+          },
+        },
+      }));
+    } catch (err) {
+      soundEffects.playErrorTone();
+      setFeedback({ type: 'error', message: String(err) });
+    } finally {
+      setActionBusyKey(null);
+    }
+  };
+
   const handleCancelModelDownload = async (key: string, jobId: string) => {
     try {
       await api.cancelRuntimeModelDownload(jobId);
@@ -578,14 +615,15 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
 
   const handleConfirmDeleteModel = async () => {
     if (!deleteTarget) return;
-    const target = deleteTarget;
+    const { item: target, format } = deleteTarget;
     setDeleteTarget(null);
-    setActionBusyKey(`del-${target.backend}::${target.configuredReference}`);
+    setActionBusyKey(`del-${format}-${target.backend}::${target.configuredReference}`);
     try {
       const res = await api.deleteRuntimeModel({
         backend: target.backend,
         modelPath: target.configuredReference,
-        quant: target.installedQuant || null,
+        quant: format === 'hf' ? null : target.installedQuant || null,
+        format: format === 'hf' ? 'hf' : null,
       });
       setFeedback({ type: 'success', message: res.message });
       await refreshAll();
@@ -850,8 +888,10 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
         onCancelDownload={(itemKey, jobId) => void handleCancelModelDownload(itemKey, jobId)}
         onDownloadDrama3={() => void handleDownloadDrama3()}
         onStartModelDownload={(item, quant) => void handleStartModelDownload(item, quant)}
+        onStartHfDownload={(item) => void handleStartHfDownload(item)}
         onLoadOrUnloadModel={(item) => void handleLoadOrUnloadModel(item)}
-        onRequestDelete={setDeleteTarget}
+        onRequestDelete={(item) => setDeleteTarget({ item, format: 'gguf' })}
+        onRequestDeleteHf={(item) => setDeleteTarget({ item, format: 'hf' })}
       />
 
       <ModelCenterModals

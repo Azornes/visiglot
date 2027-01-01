@@ -5787,6 +5787,10 @@
     "plPitfallCosyvoice3Steps": "الوضع الصفري غير مفهوم (100% WER). عند r=32 تخفض 318 خطوة (0.24 س) خطأ S1 إلى 11.1%، وتوسيع التدريب إلى 1066 خطوة (1.21 س) يخفض S2 الصعب من 150% → 87.5% → 43.8% (CER 26.5%).",
     "plPitfallVoxcpm1Steps": "الأفضل ~100 خطوة على 0.24 س (77.8% ← 44.4% WER). 400 خطوة تفرط في التدريب (66.7% WER، SIM 61.8%)؛ VoxCPM2 أفضل للبولندية.",
     "plPitfallNonLatinJa": "محلل ياباني (modernbert-ja-310m) — استخدمه لليابانية فقط.",
-    "plPitfallEnBaseOnly": "نموذج أساسي يركز على الإنجليزية — استنساخ نبرة ممتاز ونطق بولندي أضعف."
+    "plPitfallEnBaseOnly": "نموذج أساسي يركز على الإنجليزية — استنساخ نبرة ممتاز ونطق بولندي أضعف.",
+    "plPitfallOutettsLlamaOnly": "لتشغيل audio.cpp outetts.lora استخدم Llama-OuteTTS-1.0-1B (LlamaForCausalLM) فقط. يتم رفض OuteTTS-1.0-0.6B (Qwen3ForCausalLM) من قِبل audio.cpp.",
+    "plPitfallVibevoiceLmOnly": "درّب LoRA على وحدة LM فقط (لتجنّب التوقف المبكر EOS مع diffusion_head + connectors). يضيف Visiglot بادئة 'Speaker 1: ' المطلوبة تلقائيًا في audio.cpp.",
+    "plPitfallF5SafetensorsVocos": "نموذج يركز على الإنجليزية — نبرة قوية ونطق بولندي أضعف. مع ملفات safetensors الخام في audio.cpp وجّه المسار مباشرة إلى model_*.safetensors مع f5_tts.vocos_path (يُضبط تلقائيًا).",
+    "plPitfallFishS2Wqkv": "ترخيص بحثي غير تجاري. يتطلب audio.cpp fish_audio.lora مفاتيح wqkv المدمجة وملفي model_audio_cpp.safetensors.index.json وcodec.safetensors (أو GGUF)."
   }
 }

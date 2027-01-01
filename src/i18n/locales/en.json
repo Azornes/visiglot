@@ -5787,6 +5787,10 @@
     "plPitfallCosyvoice3Steps": "Zero-shot PL is unintelligible (100% WER). At r=32, 318 steps (0.24 h) hit 11.1% WER on S1, and scaling to 1,066 steps (1.21 h) cuts hard S2 WER from 150% → 87.5% → 43.8% (CER 26.5%).",
     "plPitfallVoxcpm1Steps": "Sweet spot is ~100 steps on 0.24 h (77.8% → 44.4% WER). 400 steps overfits (66.7% WER, SIM 61.8%); prefer VoxCPM2 for PL.",
     "plPitfallNonLatinJa": "Japanese tokenizer (modernbert-ja-310m) — use for Japanese voices only.",
-    "plPitfallEnBaseOnly": "English-focused base model — great timbre cloning, weaker Polish pronunciation."
+    "plPitfallEnBaseOnly": "English-focused base model — great timbre cloning, weaker Polish pronunciation.",
+    "plPitfallOutettsLlamaOnly": "For audio.cpp outetts.lora, use Llama-OuteTTS-1.0-1B (LlamaForCausalLM). OuteTTS-1.0-0.6B (Qwen3ForCausalLM) is rejected by audio.cpp.",
+    "plPitfallVibevoiceLmOnly": "Train LM-only LoRA (avoid joint diffusion_head + connectors EOS collapse). audio.cpp prompts auto-receive the required 'Speaker 1: ' prefix.",
+    "plPitfallF5SafetensorsVocos": "EN-focused base — strong timbre, weak PL diction. For raw safetensors in audio.cpp, point directly to model_*.safetensors with f5_tts.vocos_path (auto-configured).",
+    "plPitfallFishS2Wqkv": "Non-commercial research weights. audio.cpp fish_audio.lora needs fused wqkv adapter keys and model_audio_cpp.safetensors.index.json + codec.safetensors (or GGUF)."
   }
 }

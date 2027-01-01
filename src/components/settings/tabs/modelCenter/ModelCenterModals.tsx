@@ -4,9 +4,14 @@ import { ConfirmModal } from '../../../../shared-ui';
 import { formatModelBytes } from '../../../../utils/modelCenter';
 import type { RuntimeModelCacheSummary, RuntimeModelInventoryItem } from '../../../../types';
 
+export interface ModelCenterDeleteTarget {
+  item: RuntimeModelInventoryItem;
+  format: 'gguf' | 'hf';
+}
+
 export interface ModelCenterModalsProps {
   t: TFunction;
-  deleteTarget: RuntimeModelInventoryItem | null;
+  deleteTarget: ModelCenterDeleteTarget | null;
   onCloseDelete: () => void;
   onConfirmDelete: () => void;
   confirmPruneCache: boolean;
@@ -25,16 +30,23 @@ export const ModelCenterModals: React.FC<ModelCenterModalsProps> = ({
   onConfirmPruneCache,
   cacheSummary,
 }) => {
+  const isHfDelete = deleteTarget?.format === 'hf';
   return (
     <>
       <ConfirmModal
         isOpen={Boolean(deleteTarget)}
         onClose={onCloseDelete}
         onConfirm={onConfirmDelete}
-        title={t('modelCenter.deleteConfirmTitle')}
-        description={t('modelCenter.deleteConfirmMessage', {
-          name: deleteTarget?.displayName ?? '',
-        })}
+        title={isHfDelete ? t('modelCenter.deleteHfConfirmTitle') : t('modelCenter.deleteConfirmTitle')}
+        description={
+          isHfDelete
+            ? t('modelCenter.deleteHfConfirmMessage', {
+                name: deleteTarget?.item.hfCacheRepoId || deleteTarget?.item.displayName || '',
+              })
+            : t('modelCenter.deleteConfirmMessage', {
+                name: deleteTarget?.item.displayName ?? '',
+              })
+        }
         confirmLabel={t('modelCenter.deleteConfirmBtn')}
         variant="danger"
       />

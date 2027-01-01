@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -180,13 +181,27 @@ pub fn voice_training_start(
     app: AppHandle,
     config: TrainingConfig,
     audiocpp: State<'_, AudioCppState>,
+    settings_manager: State<'_, Arc<SettingsManager>>,
     training: State<'_, VoiceTrainingState>,
 ) -> Result<TrainingStatus, String> {
     let app_data_dir = resolve_training_app_data_dir(&app);
+    let hf_raw = settings_manager.get().huggingface_cache_dir;
+    let configured_hf = (!hf_raw.trim().is_empty()).then(|| PathBuf::from(hf_raw.trim()));
+    let fallback_app_data = app_data_dir.clone().unwrap_or_else(|| PathBuf::from("."));
+    let shared_hf_hub = crate::runtime_models::native_inventory::default_writable_hf_hub_cache_root(
+        configured_hf.as_deref(),
+        &fallback_app_data,
+    );
     let mut mgr = training
         .lock()
         .map_err(|_| "Voice training mutex poisoned".to_string())?;
-    mgr.start(config, app_data_dir.as_deref(), &audiocpp, Some(app))
+    mgr.start(
+        config,
+        app_data_dir.as_deref(),
+        Some(shared_hf_hub.as_path()),
+        &audiocpp,
+        Some(app),
+    )
 }
 
 #[tauri::command]

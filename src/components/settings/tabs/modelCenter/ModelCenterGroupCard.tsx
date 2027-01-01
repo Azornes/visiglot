@@ -44,8 +44,10 @@ export interface ModelCenterGroupCardProps {
   onCancelDownload: (itemKey: string, jobId: string) => void;
   onDownloadDrama3: () => void;
   onStartModelDownload: (item: RuntimeModelInventoryItem, quant?: string) => void;
+  onStartHfDownload: (item: RuntimeModelInventoryItem) => void;
   onLoadOrUnloadModel: (item: RuntimeModelInventoryItem) => void;
   onRequestDelete: (item: RuntimeModelInventoryItem) => void;
+  onRequestDeleteHf: (item: RuntimeModelInventoryItem) => void;
 }
 
 const SortHeaderButton: React.FC<{
@@ -107,8 +109,10 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
   onCancelDownload,
   onDownloadDrama3,
   onStartModelDownload,
+  onStartHfDownload,
   onLoadOrUnloadModel,
   onRequestDelete,
+  onRequestDeleteHf,
 }) => {
   const [sortState, setSortState] = useState<{ key: ModelSortKey; dir: ModelSortDir }>({
     key: 'default',
@@ -364,6 +368,7 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
                   item={item}
                   catalogMeta={catalogByRef.get(itemKey)}
                   activeJob={activeDownloads[itemKey]}
+                  activeHfJob={activeDownloads[`${itemKey}::hf`]}
                   hardwareTier={hardwareTier}
                   preferredLanguages={preferredLanguages}
                   catalogPicks={catalogPicks}
@@ -375,8 +380,10 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
                   onCancelDownload={onCancelDownload}
                   onDownloadDrama3={onDownloadDrama3}
                   onStartModelDownload={onStartModelDownload}
+                  onStartHfDownload={onStartHfDownload}
                   onLoadOrUnloadModel={onLoadOrUnloadModel}
                   onRequestDelete={onRequestDelete}
+                  onRequestDeleteHf={onRequestDeleteHf}
                   gridTemplate={gridTemplate}
                   showQualityCol={showQuality}
                   showSpeedCol={showSpeed}
