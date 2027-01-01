@@ -102,13 +102,13 @@
 
 :root[data-theme="light"],
 [data-theme="light"] {
-  --fg-dim: #504c44;
-  --border: #d0cabd;
-  --border-strong: #9c9485;
+  --fg-dim: #4a463f;
+  --border: #c6bfb1;
+  --border-strong: #8f8778;
   --c-working: #1d4ed8;
-  --c-awaiting_permission: #9a4b0b;
-  --c-new: #0f6d46;
-  --c-errored: #b42318;
+  --c-awaiting_permission: #8a3f06;
+  --c-new: #065f46;
+  --c-errored: #991b1b;
 }
 
 :root[data-theme="light"] input::placeholder,
@@ -164,10 +164,13 @@
 :root[data-theme="light"] .text-amber-200,
 :root[data-theme="light"] .text-amber-300,
 :root[data-theme="light"] .text-amber-400,
+:root[data-theme="light"] .text-amber-500,
+:root[data-theme="light"] .text-amber-600,
 :root[data-theme="light"] .text-yellow-200,
 :root[data-theme="light"] .text-yellow-300,
-:root[data-theme="light"] .text-yellow-400 {
-  color: #92400e;
+:root[data-theme="light"] .text-yellow-400,
+:root[data-theme="light"] .text-yellow-500 {
+  color: #854d0e;
 }
 
 :root[data-theme="light"] .text-orange-200,
@@ -269,4 +272,14 @@
 :root[data-theme="light"] .bg-orange-500\/15,
 :root[data-theme="light"] .bg-orange-500\/20 {
   background-color: #ffedd5;
+}
+
+:root[data-theme="light"] .text-\[var\(--accent\)\] {
+  color: #9a3f22;
+}
+
+:root[data-theme="light"] .border-\[var\(--border\)\],
+:root[data-theme="light"] .form-input,
+:root[data-theme="light"] .input-control {
+  border-color: var(--border-strong);
 }

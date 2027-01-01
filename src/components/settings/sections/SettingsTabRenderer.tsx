@@ -789,6 +789,7 @@ export function SettingsTabRenderer({
         <AboutSettingsSection
           appName="Visiglot"
           appVersion={VISIGLOT_APP_VERSION}
+          showVersionBadgeInRow={false}
           logo={<AppLogo className="w-8 h-8" />}
           subtitle={t('settings.aboutSubtitle')}
           description={t('settings.aboutDescription')}

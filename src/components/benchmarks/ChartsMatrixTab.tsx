@@ -1334,7 +1334,9 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             )}
                           </div>
                           <span className="text-[10px] text-[var(--fg-dim)]">
-                            {e.specialization}
+                            {t(`benchmarks.translatorSpec.${e.id.replace(/:/g, '_')}`, {
+                              defaultValue: e.specialization,
+                            })}
                           </span>
                         </div>
                       </div>

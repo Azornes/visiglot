@@ -889,7 +889,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       defaultValue: 'One-time model load time on first run after app start',
                     })}
                   >
-                    <bdi dir="ltr">Cold: {(hudBudget.coldStartMs / 1000).toFixed(1)}s</bdi>
+                    <bdi dir="ltr">{t('benchmarks.coldShort', { defaultValue: 'Cold' })}: {(hudBudget.coldStartMs / 1000).toFixed(1)}s</bdi>
                   </span>
                 )}
               </div>

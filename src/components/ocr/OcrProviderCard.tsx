@@ -154,17 +154,17 @@ export const OcrProviderCard: React.FC<OcrProviderCardProps> = React.memo(({
 
           {/* Language Pair Selectors */}
           <div className="flex flex-col gap-1 w-full min-w-0">
-            <div className="h-[16px] min-h-[16px] flex items-center justify-between gap-1.5 text-xs min-w-0 leading-none">
+            <div className="min-h-[18px] flex items-center justify-between gap-1.5 text-xs min-w-0">
               <label
                 htmlFor="ocr-source-lang"
-                className="flex-1 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0 leading-none"
+                className="flex-1 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0 leading-snug pb-0.5"
               >
                 {t('ocr.sourceLanguageLabel')}
               </label>
               <span className="w-8 shrink-0" aria-hidden="true" />
               <label
                 htmlFor="ocr-target-lang"
-                className="flex-1 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0 leading-none"
+                className="flex-1 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0 leading-snug pb-0.5"
               >
                 {t('ocr.targetLanguageLabel')}
               </label>
