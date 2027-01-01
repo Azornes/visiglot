@@ -2983,7 +2983,7 @@
           "trainingVramGb": 24,
           "license": "Fish Audio Research License",
           "commercialSafe": false,
-          "notes": "audio.cpp family: fish_audio (tasks: tts, clon; 4B Slow AR + 400M Fast AR Dual-AR + 10-codebook Fish DAC 44.1 kHz). 83 languages (PL Tier 3). LICENSE: code is Community License, weights are Fish Audio Research License (strictly non-commercial, HF gated). Official FT/LoRA in fish-speech (note free-run collapse issue #1345). Session LoRA + merge in audio.cpp requires tools/lora/prepare_fish_audio_adapter.py (pass training alpha, not alpha/r); for HF Qwen3 LoRAs use Visiglot scripts/convert_fish_audio_hf_lora.py (fuses Q/K/V -> wqkv, alpha*3)."
+          "notes": "audio.cpp family: fish_audio (tasks: tts, clon; 4B Slow AR + 400M Fast AR Dual-AR + 10-codebook Fish DAC 44.1 kHz). 83 languages (PL Tier 3). LICENSE: code is Community License, weights are Fish Audio Research License (strictly non-commercial, HF gated). Official FT/LoRA in fish-speech (note free-run issue #1345). Session LoRA LIVE-VERIFIED in audio.cpp v0.9.9 (10/10 native LoRA pass: 252 tensors / 3.63B values merged via fish_audio.lora, PL S1 zero-shot WER 0.0% / SIM 70.9%, wqkv LoRA WER 0.0% / SIM 64.2%). For HF Qwen3 LoRAs use Visiglot scripts/convert_fish_audio_hf_lora.py (fuses Q/K/V -> wqkv, alpha*3, unprefixed layers.N.* keys)."
         },
         "languages": [
           "ja",
@@ -4179,7 +4179,7 @@
           "trainingVramGb": null,
           "license": "Apache-2.0 (ZONOS3-Mini & ZAC-1); MIT (w2v-bert-2.0)",
           "commercialSafe": true,
-          "notes": "audio.cpp family: zonos3 (speaker_mode=reference, +ZAC encoder & w2v-bert-2.0 teacher). Same audio.cpp v0.9.9 feature gaps as zonos3-mini; raw-ref encoding is very slow on CPU."
+          "notes": "audio.cpp family: zonos3 (speaker_mode=reference, +ZAC encoder & w2v-bert-2.0 teacher, ~5.58 GB extra). Live-verified on RTX 4090 (encoder_backend=cpu, ~81-85s encode): PL S1 WER 0.0% / SIM 53.3%, S2 WER 20.0% / SIM 51.3% (embedding/LoRA mode achieves higher SIM ~71% and much faster runtime)."
         }
       },
       {
@@ -4621,7 +4621,7 @@
           "trainingVramGb": null,
           "license": "Apache-2.0",
           "commercialSafe": true,
-          "notes": "audio.cpp family: audio8_tts (0.6B DualAR + 10-codebook 44.1 kHz codec, Apache-2.0; do not confuse with CC-BY-NC Audio8-ASR-0.1B). 23 languages in Realistic Air (incl. native PL). BF16 option available in quants if codec convs show Q8 sensitivity. Official SFT guide covers Preview-0.6b; no runtime LoRA in audio.cpp v0.9.9.",
+          "notes": "audio.cpp family: audio8_tts (0.6B DualAR + 10-codebook 44.1 kHz codec, Apache-2.0; do not confuse with CC-BY-NC Audio8-ASR-0.1B). 23 languages in Realistic Air (incl. native PL). Live-verified on RTX 4090 Q8_0 (44.1 kHz): PL S1 WER 0.0% / SIM 66.6%, S2 WER 13.3% / CER 6.4% / SIM 61.3%. BF16 option available in quants if codec convs show Q8 sensitivity. Official SFT guide covers Preview-0.6b; no runtime LoRA in audio.cpp v0.9.9.",
           "polishNative": true
         }
       },
@@ -4689,7 +4689,7 @@
           "trainingVramGb": null,
           "license": "Apache-2.0",
           "commercialSafe": true,
-          "notes": "audio.cpp family: moss_tts_nano (~100M pure AR TTS, 48 kHz STEREO, 20 languages incl. native PL, Apache-2.0). Defaults to BF16 (332 MB) AND Visiglot forces session_options[\"moss_tts_nano.weight_type\"]=\"f16\" on non-CPU backends to avoid q8_0 prefill/decode numerical drift loops. No official LoRA script or runtime LoRA in audio.cpp v0.9.9.",
+          "notes": "audio.cpp family: moss_tts_nano (~100M pure AR TTS, 48 kHz STEREO, 20 languages incl. native PL, Apache-2.0). Defaults to BF16 (332 MB) AND Visiglot forces session_options[\"moss_tts_nano.weight_type\"]=\"f16\" on non-CPU backends to avoid q8_0 CUDA drift loops. Live-verified on RTX 4090: no loops, PL S1 WER 77.8% / SIM 60.3%, S2 WER 66.7% / SIM 59.1% (compact 100M model). No official or runtime LoRA.",
           "polishNative": true
         }
       },
@@ -4751,12 +4751,12 @@
           "loraTrainingUrl": null,
           "styleControl": "none",
           "styleControlExample": null,
-          "sampleRateHz": null,
+          "sampleRateHz": 24000,
           "trainingSampleRateHz": null,
           "trainingVramGb": null,
           "license": "Apache-2.0",
           "commercialSafe": true,
-          "notes": "audio.cpp family: fireredtts3 (Base variant — zero-shot voice cloning; 1.7B Qwen3 + RedAE + CAM++, ~2.6M h, 24 languages incl. native PL + 21 ZH dialects, Apache-2.0). Use fireredtts3-instruct for Voice Design & semantic/acoustic editing. No confirmed LoRA script or runtime LoRA in audio.cpp v0.9.9.",
+          "notes": "audio.cpp family: fireredtts3 (Base variant, task=clon — zero-shot voice cloning; 1.7B Qwen3 + RedAE + CAM++, ~2.6M h, 24 languages incl. native PL + 21 ZH dialects, Apache-2.0). Live-verified on RTX 4090 Q8_0 (24 kHz): PL S1 WER 0.0% / SIM 80.9%, S2 WER 26.7% / SIM 81.0%. Use fireredtts3-instruct for Voice Design & editing. No confirmed LoRA script or runtime LoRA in audio.cpp v0.9.9.",
           "polishNative": true
         }
       },

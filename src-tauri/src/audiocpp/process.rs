@@ -359,7 +359,7 @@ pub const AUDIOCPP_EXTRA_TTS_MODELS: &[AudioCppModelSpec] = &[
         id: "fireredtts3",
         family: "fireredtts3",
         gguf_dir: "FireRedTTS3-Base-GGUF",
-        task: "tts",
+        task: "clon",
     },
     AudioCppModelSpec {
         id: "fireredtts3-instruct",
@@ -1961,7 +1961,7 @@ mod tests {
                 "fireredtts3-base-q8_0.gguf",
                 "fireredtts3",
                 "fireredtts3",
-                "tts",
+                "clon",
             ),
             (
                 "FireRedTTS3-Instruct-GGUF",

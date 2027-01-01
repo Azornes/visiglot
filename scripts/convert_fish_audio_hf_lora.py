@@ -67,7 +67,7 @@ def load_hf_peft_adapter(adapter_dir: Path) -> Tuple[Dict[str, torch.Tensor], fl
 def convert_hf_qwen3_to_fish_audio(
     hf_tensors: Dict[str, torch.Tensor],
     lora_alpha: float,
-    target_prefix: str = "text_model.model",
+    target_prefix: str = "",
     output_dtype: str = "preserve",
 ) -> Tuple[Dict[str, torch.Tensor], dict]:
     """Convert HF Qwen3 PEFT LoRA tensors into audio.cpp fish_audio fused wqkv tensors."""
@@ -103,6 +103,7 @@ def convert_hf_qwen3_to_fish_audio(
     fused_qkv_layers = 0
     mapped_simple = 0
     prefix = target_prefix.strip().strip(".")
+    layer_base = f"{prefix}.layers" if prefix else "layers"
 
     for li in sorted(by_layer):
         parts = by_layer[li]
@@ -145,7 +146,7 @@ def convert_hf_qwen3_to_fish_audio(
                 row_off += rows
                 col_off += cols
 
-            target = f"{prefix}.layers.{li}.attention.wqkv"
+            target = f"{layer_base}.{li}.attention.wqkv"
             out[f"{target}.lora_A"] = cast_tensor(a_fused)
             out[f"{target}.lora_B"] = cast_tensor(b_fused)
             # Multiply alpha by 3 so (alpha_fused / (3r)) == (alpha / r)
@@ -159,7 +160,7 @@ def convert_hf_qwen3_to_fish_audio(
             b = parts[hf_part]["B"]
             if a.ndim != 2 or b.ndim != 2 or a.shape[0] != b.shape[1]:
                 raise ValueError(f"Layer {li} {hf_part} invalid LoRA shapes: A={tuple(a.shape)}, B={tuple(b.shape)}")
-            target = f"{prefix}.layers.{li}.{fish_part}"
+            target = f"{layer_base}.{li}.{fish_part}"
             out[f"{target}.lora_A"] = cast_tensor(a)
             out[f"{target}.lora_B"] = cast_tensor(b)
             out[f"{target}.alpha"] = torch.tensor(float(lora_alpha), dtype=torch.float32)
@@ -183,7 +184,12 @@ def main() -> int:
     parser.add_argument("--input", type=Path, required=True, help="HF PEFT adapter directory (containing adapter_model.safetensors)")
     parser.add_argument("--output", type=Path, required=True, help="Output audio.cpp fish_audio .safetensors path")
     parser.add_argument("--alpha", type=float, default=None, help="Override training lora_alpha from adapter_config.json")
-    parser.add_argument("--prefix", type=str, default="text_model.model", help="Target module prefix (default: text_model.model)")
+    parser.add_argument(
+        "--prefix",
+        type=str,
+        default="",
+        help="Target module prefix (default: '' matching audio.cpp prepare_fish_audio_adapter.py -> layers.N.*)",
+    )
     parser.add_argument("--dtype", choices=("preserve", "f32", "bf16", "f16"), default="preserve")
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()

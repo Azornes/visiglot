@@ -51,9 +51,9 @@ def main() -> None:
     assert stats["total_tensors"] == 15
 
     # Check exact fused delta equivalence: (alpha_qkv / r_qkv) * (B_qkv @ A_qkv) == cat([dq, dk, dv])
-    aqkv = out["text_model.model.layers.0.attention.wqkv.lora_A"]
-    bqkv = out["text_model.model.layers.0.attention.wqkv.lora_B"]
-    alpha_qkv = float(out["text_model.model.layers.0.attention.wqkv.alpha"].item())
+    aqkv = out["layers.0.attention.wqkv.lora_A"]
+    bqkv = out["layers.0.attention.wqkv.lora_B"]
+    alpha_qkv = float(out["layers.0.attention.wqkv.alpha"].item())
     assert aqkv.shape == (3 * r, d_in)
     assert bqkv.shape == (d_q + 2 * d_kv, 3 * r)
     assert abs(alpha_qkv - 3.0 * alpha) < 1e-6
@@ -63,12 +63,12 @@ def main() -> None:
     max_err = float((actual - expected).abs().max().item())
     assert max_err < 1e-5, f"Delta mismatch: max_err={max_err}"
 
-    # Verify simple mappings
+    # Verify simple mappings (audio.cpp fish_audio expects unprefixed layers.N.*)
     for key in (
-        "text_model.model.layers.0.attention.wo",
-        "text_model.model.layers.0.feed_forward.w1",
-        "text_model.model.layers.0.feed_forward.w3",
-        "text_model.model.layers.0.feed_forward.w2",
+        "layers.0.attention.wo",
+        "layers.0.feed_forward.w1",
+        "layers.0.feed_forward.w3",
+        "layers.0.feed_forward.w2",
     ):
         assert f"{key}.lora_A" in out and f"{key}.lora_B" in out and f"{key}.alpha" in out
 
