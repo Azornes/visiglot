@@ -387,7 +387,7 @@ pub fn list_training_engines() -> Vec<TrainingEngineDescriptor> {
             recommended_lora_scale: Some(1.0),
             recommended_learning_rate: Some(1e-4),
             notes: Some(
-                "Non-commercial research license. 80+ languages incl. Polish, 44.1 kHz. Native audio.cpp fish_audio.lora requires model_audio_cpp.safetensors.index.json + codec.safetensors (or GGUF) and fused wqkv adapter keys converted via tools/lora/prepare_fish_audio_adapter.py (HF Qwen3 q/k/v_proj keys must be mapped first). Upstream removed training scripts in v3."
+                "Non-commercial research license. 80+ languages incl. Polish, 44.1 kHz. Native audio.cpp fish_audio.lora requires model_audio_cpp.safetensors.index.json + codec.safetensors (or GGUF) and fused wqkv adapter keys converted via scripts/convert_fish_audio_hf_lora.py (exact block-diagonal Q/K/V fusion, alpha*3). Upstream removed training scripts in v3."
                     .to_string(),
             ),
         },
@@ -1164,10 +1164,17 @@ lora:
             }
         }
         "outetts-1.0" => {
+            let base_model = cfg
+                .base_model_path
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("OuteAI/Llama-OuteTTS-1.0-1B");
             let content = serde_json::json!({
                 "engine": "outetts-1.0",
+                "base_model": base_model,
+                "architecture": "LlamaForCausalLM",
                 "commercialSafe": false,
-                "license": "Apache-2.0 (0.6B) / CC-BY-NC-SA-4.0 (1B Llama)",
+                "license": "CC-BY-NC-SA-4.0 (Llama-1B, audio.cpp-compatible) / Apache-2.0 (0.6B Qwen, Python-only)",
                 "runtimeLoraPrefix": "outetts",
                 "codec": "ibm-research/DAC.speech.v1.0 (150 tok/s)",
                 "polish_native": true,
@@ -1180,10 +1187,17 @@ lora:
                 "learning_rate": lr.min(1e-5),
                 "epochs": epochs,
                 "lora": { "r": rank, "alpha": alpha, "dropout": 0.05 },
+                "commandTemplate": format!(
+                    "python train_outetts_lora.py --model {} --output_dir {} --lora_r {} --lora_alpha {}",
+                    yaml_quote(base_model),
+                    yaml_quote(cfg.output_dir.trim()),
+                    rank,
+                    alpha
+                ),
                 "notes": [
-                    "audio.cpp outetts requires OuteAI/Llama-OuteTTS-1.0-1B (LlamaForCausalLM); OuteTTS-1.0-0.6B (Qwen3ForCausalLM) is rejected.",
+                    "Default base is OuteAI/Llama-OuteTTS-1.0-1B (LlamaForCausalLM) for full audio.cpp outetts.lora compatibility; OuteTTS-1.0-0.6B (Qwen3ForCausalLM) is rejected by audio.cpp.",
                     "OuteTTS 1.0 requires a 64-token recent repetition-penalty window at inference.",
-                    "0.6B Qwen variant is Apache-2.0; 1B Llama variant is CC-BY-NC-SA-4.0."
+                    "1B Llama variant is CC-BY-NC-SA-4.0; 0.6B Qwen variant is Apache-2.0."
                 ]
             });
             EngineLaunchSpec {
@@ -1208,7 +1222,7 @@ lora:
                 "postProcess": if is_drama {
                     "Export drama3-tower-qkv-o-v1 folder (adapter.json + F32 MLX [in,r]/[r,out] adapter.safetensors, 52 tensors, <=128 MB; lora_id = SHA-256 of adapter.json bytes) for fish_drama3.lora or lora_root (streaming)."
                 } else {
-                    "Run tools/lora/prepare_fish_audio_adapter.py --input <ckpt> --output <adapter.safetensors> --alpha <alpha> before loading in audio.cpp. HF Qwen3 adapters (q_proj/k_proj/v_proj) must fuse into wqkv and base weights need model_audio_cpp.safetensors.index.json + codec.safetensors (or GGUF)."
+                    "Convert HF Qwen3 PEFT adapters (q_proj/k_proj/v_proj -> fused wqkv with exact block-diagonal fusion & alpha*3) via `python scripts/convert_fish_audio_hf_lora.py --input <adapter_dir> --output <adapter.safetensors>`, or Lightning checkpoints via tools/lora/prepare_fish_audio_adapter.py. Base weights need model_audio_cpp.safetensors.index.json + codec.safetensors (or GGUF)."
                 },
                 "upstreamNote": if is_drama {
                     "fishaudio/fish-speech removed training scripts in v3; Option A CPU-offloaded FP8 bsgemm-moe backbone + GPU 13L Drama3Tower LoRA fits in ~3.9 GB VRAM with ~30 GB compressed FP8 experts in host RAM (~66 GB peak RSS)."
@@ -2841,12 +2855,13 @@ mod tests {
         assert!(vox1_spec.config_content.contains("out_sample_rate: 16000"));
         assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "outetts-1.0".to_string(), ..cfg.clone() }).config_content.contains("DAC.speech.v1.0"));
         assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "outetts-1.0".to_string(), ..cfg.clone() }).config_content.contains("LlamaForCausalLM"));
+        assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "outetts-1.0".to_string(), ..cfg.clone() }).config_content.contains("OuteAI/Llama-OuteTTS-1.0-1B"));
         let vv_spec = build_engine_launch_spec(&TrainingConfig { engine_id: "vibevoice".to_string(), ..cfg.clone() });
         assert!(vv_spec.config_content.contains("\"train_diffusion_head\": false"));
         assert!(vv_spec.config_content.contains("\"train_connectors\": false"));
         assert!(vv_spec.config_content.contains("--train_diffusion_head False --train_connectors False"));
         assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "f5-tts".to_string(), ..cfg.clone() }).config_content.contains("f5_tts.vocos_path"));
-        assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "fish-s2-pro".to_string(), ..cfg.clone() }).config_content.contains("wqkv"));
+        assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "fish-s2-pro".to_string(), ..cfg.clone() }).config_content.contains("convert_fish_audio_hf_lora.py"));
         assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "yue2".to_string(), ..cfg.clone() }).config_content.contains("yue2.ar_lora"));
         assert!(build_engine_launch_spec(&TrainingConfig { engine_id: "ace-music-v1-flash".to_string(), ..cfg.clone() }).config_content.contains("hoppouai-flash-lm-lora.safetensors"));
 
