@@ -111,6 +111,12 @@
   --c-errored: #b42318;
 }
 
+:root[data-theme="light"] .switch input[type="checkbox"]:not(:checked) + .switch-track,
+:root[data-theme="light"] .switch-control input[type="checkbox"]:not(:checked) + .switch-track {
+  background-color: #a8a194;
+  border-color: #827b6e;
+}
+
 :root[data-theme="light"] .text-emerald-200,
 :root[data-theme="light"] .text-emerald-300,
 :root[data-theme="light"] .text-emerald-400,

@@ -4448,7 +4448,7 @@
     },
     "grok": {
       "categoryLabel": "Oficjalne API (wymaga klucza)",
-      "badge": "API KEY .DLL",
+      "badge": "KLUCZ API .DLL",
       "specialization": "LLM kontekstowy",
       "description": "Model językowy xAI do slangu i gier słownych.",
       "languagesCount": "Wielojęzyczny (Dowolny)",
@@ -5177,7 +5177,7 @@
     "restartWorker": "Restartuj",
     "stopWorker": "Zatrzymaj",
     "audiocppTitle": "Natywny serwer audio.cpp (GGUF)",
-    "audiocppDesc": "Inferencja C++/CUDA/Vulkan przez 0xShug0/audio.cpp (150+ rodzin modeli audio bez Pythona). Obsługiwane w Visiglot: Drama 3, dots.tts, Fish Speech, VoxCPM 2, Qwen3-ASR, CrisperWhisper i ForcedAligner.",
+    "audiocppDesc": "Inferencja C++/CUDA/Vulkan przez 0xShug0/audio.cpp (150+ rodzin modeli audio bez Pythona).",
     "audiocppRequiredFor": "Uruchamia lokalnie w C++ modele Fish Audio Drama 3 (GGUF), dots.tts, Fish Speech, VoxCPM 2, Qwen3-ASR, CrisperWhisper i ForcedAligner.",
     "otherEnginesHint": "Lokalne modele LLM (Ollama, LM Studio, llama.cpp) ustawisz w zakładce AI / LLM, a Whistle Cactus, Piper ONNX i Pocket TTS w zakładkach Mowa i TTS.",
     "audiocppBackendLabel": "Backend obliczeniowy audio.cpp",

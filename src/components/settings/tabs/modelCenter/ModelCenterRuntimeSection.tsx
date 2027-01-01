@@ -192,10 +192,10 @@ export const ModelCenterRuntimeSection: React.FC<ModelCenterRuntimeSectionProps>
                 <span
                   className={`text-[11px] px-2 py-0.5 rounded-full font-medium shrink-0 whitespace-nowrap ${
                     runtimeStatus?.loadedModels
-                      ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/35'
                       : runtimeStatus?.adapters.some((a) => a.backend === 'whisper' && a.available)
-                        ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                        : 'bg-[var(--c-errored)]/15 text-[var(--c-errored)]'
+                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                        : 'bg-[var(--c-errored)]/15 text-[var(--c-errored)] border border-[var(--c-errored)]/30'
                   }`}
                 >
                   {runtimeStatus?.loadedModels
@@ -290,10 +290,10 @@ export const ModelCenterRuntimeSection: React.FC<ModelCenterRuntimeSectionProps>
                 <span
                   className={`text-[11px] px-2 py-0.5 rounded-full font-medium shrink-0 whitespace-nowrap ${
                     audiocppStatus?.running
-                      ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/35'
                       : audiocppStatus?.installed
-                        ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                        : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                        : 'bg-[var(--control-bg)] text-[var(--fg)] border border-[var(--border-strong)]'
                   }`}
                 >
                   {audiocppStatus?.running

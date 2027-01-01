@@ -463,6 +463,28 @@ const MODULE_REGISTRY = {
         await page.waitForTimeout(450);
       `,
     },
+    {
+      id: '12_settings_diagnostics',
+      label: 'Settings — Diagnostics & Logs',
+      tab: 'settings',
+      waitSelector: '[data-testid="settings-quick-search-input"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        await page.locator('button.chatgpt-nav-item:has(svg.lucide-activity)').first().click();
+        await page.waitForTimeout(450);
+      `,
+    },
+    {
+      id: '13_settings_about',
+      label: 'Settings — About',
+      tab: 'settings',
+      waitSelector: '[data-testid="settings-quick-search-input"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        await page.locator('button.chatgpt-nav-item:has(svg.lucide-info)').first().click();
+        await page.waitForTimeout(450);
+      `,
+    },
   ],
 };
 

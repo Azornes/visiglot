@@ -105,7 +105,7 @@ export const ModelCenterHeader: React.FC<ModelCenterHeaderProps> = ({
             type="button"
             onClick={onRefreshAll}
             disabled={isLoading}
-            className="btn-primary inline-flex items-center gap-1.5 text-xs px-3 py-1.5"
+            className="btn-secondary inline-flex items-center gap-1.5 text-xs px-3 py-1.5"
           >
             <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
             {t('modelCenter.refresh')}
