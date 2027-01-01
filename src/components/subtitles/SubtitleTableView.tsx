@@ -265,7 +265,7 @@ const SubtitleTableRow = memo(
         </div>
 
         {/* Timestamp */}
-        <div className="text-[var(--fg-dim)] text-[11px] truncate select-none tabular-nums">
+        <div dir="ltr" className="text-[var(--fg-dim)] text-[11px] truncate select-none tabular-nums text-start">
           {entry.start_time} &rarr; {entry.end_time}
         </div>
 
@@ -274,6 +274,7 @@ const SubtitleTableRow = memo(
           <div
             onDoubleClick={() => onStartEditing(entry.index, 'original', entry.original_text)}
             onContextMenu={(e) => onRowContextMenu(entry.index, 'original', e)}
+            dir="auto"
             className="pe-2 text-[var(--fg)] truncate select-text content-font"
             title={entry.original_text}
           >
@@ -309,6 +310,7 @@ const SubtitleTableRow = memo(
             )
           }
           onContextMenu={(e) => onRowContextMenu(entry.index, 'translated', e)}
+          dir="auto"
           className="pe-1 truncate select-text content-font"
         >
           {editingField === 'translated' ? (

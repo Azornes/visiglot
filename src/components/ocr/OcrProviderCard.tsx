@@ -276,7 +276,7 @@ export const OcrProviderCard: React.FC<OcrProviderCardProps> = React.memo(({
         <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--fg-dim)] shrink-0">
           <Zap size={12} color="var(--accent)" />
           <span>{t('ocr.quickShortcutLabel')}</span>
-          <div className="flex items-center gap-0.5 font-mono text-[10px] text-[var(--fg)]">
+          <div dir="ltr" className="flex items-center gap-0.5 font-mono text-[10px] text-[var(--fg)]">
             {formatShortcutForDisplay(settings.ui?.global_hotkey || 'Control+Alt+Q').map(
               (key, idx, arr) => (
                 <Fragment key={idx}>

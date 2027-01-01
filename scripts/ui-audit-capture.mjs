@@ -348,10 +348,65 @@ const MODULE_REGISTRY = {
   settings: [
     {
       id: '01_settings_main',
-      label: 'Settings — main view',
+      label: 'Settings — Appearance',
       tab: 'settings',
       waitSelector: '[data-testid="settings-quick-search-input"]',
       modes: ['fold', 'full'],
+    },
+    {
+      id: '02_settings_ocr',
+      label: 'Settings — OCR Recognition',
+      tab: 'settings',
+      waitSelector: '[data-testid="settings-quick-search-input"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        await page.locator('button.chatgpt-nav-item:has(svg.lucide-camera)').first().click();
+        await page.waitForTimeout(450);
+      `,
+    },
+    {
+      id: '03_settings_translation',
+      label: 'Settings — Translation',
+      tab: 'settings',
+      waitSelector: '[data-testid="settings-quick-search-input"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        await page.locator('button.chatgpt-nav-item:has(svg.lucide-languages)').first().click();
+        await page.waitForTimeout(450);
+      `,
+    },
+    {
+      id: '04_settings_speech',
+      label: 'Settings — Speech (STT)',
+      tab: 'settings',
+      waitSelector: '[data-testid="settings-quick-search-input"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        await page.locator('button.chatgpt-nav-item:has(svg.lucide-mic)').first().click();
+        await page.waitForTimeout(450);
+      `,
+    },
+    {
+      id: '05_settings_tts',
+      label: 'Settings — TTS',
+      tab: 'settings',
+      waitSelector: '[data-testid="settings-quick-search-input"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        await page.locator('button.chatgpt-nav-item:has(svg.lucide-volume-2)').first().click();
+        await page.waitForTimeout(450);
+      `,
+    },
+    {
+      id: '06_settings_plugins',
+      label: 'Settings — Plugins & Extensions',
+      tab: 'settings',
+      waitSelector: '[data-testid="settings-quick-search-input"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        await page.locator('button.chatgpt-nav-item:has(svg.lucide-cpu)').first().click();
+        await page.waitForTimeout(450);
+      `,
     },
   ],
 };

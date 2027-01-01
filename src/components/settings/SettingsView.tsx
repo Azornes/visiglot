@@ -742,7 +742,9 @@ export const SettingsView = memo(({
           nativeTranslatorPlugins.length +
           nativeOcrPlugins.length +
           nativeSpeechPlugins.length +
-          nativeTtsPlugins.length,
+          nativeTtsPlugins.length +
+          dynamicTranslators.length +
+          dynamicOcrEngines.length,
       }),
     [
       t,
@@ -754,6 +756,7 @@ export const SettingsView = memo(({
       nativeOcrPlugins.length,
       nativeSpeechPlugins.length,
       nativeTtsPlugins.length,
+      dynamicOcrEngines.length,
       formData.llm?.provider_preset,
     ]
   );
@@ -790,6 +793,7 @@ export const SettingsView = memo(({
           saveLabel={t('settings.saveSettings')}
           uiScale={uiScale}
           storageKey="visiglot_settings_sidebar_width"
+          showSidebarSearch={false}
           contentHeaderSlot={
             <div className="mb-3 -mx-3">
               <SettingsQuickSearch

@@ -142,7 +142,7 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
             }`}
           >
             <Tag size={10} />
-            <span>#{tag}</span>
+            <span><bdi dir="ltr">#{tag}</bdi></span>
           </button>
         );
       })}

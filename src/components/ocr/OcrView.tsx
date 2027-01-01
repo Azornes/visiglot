@@ -1916,7 +1916,7 @@ export const OcrView = memo(({
                       </strong>
                       <br />
                       {t('ocr.directionLabel')}{' '}
-                      <strong className="text-[var(--accent)] inline-flex items-center gap-1.5 align-middle">
+                      <strong dir="ltr" className="text-[var(--accent)] inline-flex items-center gap-1.5 align-middle">
                         <LocaleFlagIcon code={settings.translation.source_language} size={14} variant="circle" />
                         <span>{getLanguageDisplayName(settings.translation.source_language)}</span>
                         <ArrowRight size={11} className="shrink-0" />
@@ -2003,6 +2003,7 @@ export const OcrView = memo(({
               />
             </div>
             <span
+              dir="ltr"
               className="text-[10.5px] text-[var(--fg-dim)] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
               title={`${getLanguageDisplayName(settings.translation.source_language)} → ${getLanguageDisplayName(settings.translation.target_language)}`}
             >

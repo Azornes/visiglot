@@ -391,7 +391,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
           </span>
 
           {/* Flags & Language direction badge */}
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-[var(--chip-bg)] text-[var(--fg)] border border-[var(--border)]">
+          <span dir="ltr" className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-[var(--chip-bg)] text-[var(--fg)] border border-[var(--border)]">
             <LocaleFlagIcon code={srcLangCode} size={11} />
             <span className="font-mono text-[10px] uppercase opacity-85">
               {srcLangCode === 'auto' ? 'Auto' : srcLangCode}
@@ -517,6 +517,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
 
             <div
               data-testid={`history-source-text-${item.id}`}
+              dir="auto"
               className={`text-[var(--fg)] text-[12.5px] leading-relaxed whitespace-pre-wrap select-text ${
                 isMonospace ? 'code-font' : 'content-font'
               } ${!isExpanded && isLong ? 'max-h-28 overflow-hidden relative' : ''}`}
@@ -577,6 +578,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
 
               <div
                 data-testid={`history-translated-text-${item.id}`}
+                dir="auto"
                 className={`text-[var(--fg-heading)] text-[12.5px] font-medium leading-relaxed whitespace-pre-wrap select-text ${
                   isMonospace ? 'code-font' : 'content-font'
                 } ${!isExpanded && isLong ? 'max-h-28 overflow-hidden relative' : ''}`}
@@ -616,7 +618,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
                       onClick={() => onToggleTagFilter(tag)}
                       className="hover:text-[var(--accent)] cursor-pointer"
                     >
-                      #{tag}
+                      <bdi dir="ltr">#{tag}</bdi>
                     </button>
                     {onUpdateTags && (
                       <button
