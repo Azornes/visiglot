@@ -1458,7 +1458,7 @@
     "smartCleanupEnabled": "Highlight unnecessary subtitles automatically",
     "smartCleanupEnabledDesc": "Highlights song lyrics, empty lines, and patterns you previously deleted in similar series or authors",
     "smartCleanupLearnedRules": "Learned cleanup patterns",
-    "smartCleanupLearnedRulesDesc": "{{count}} remembered pattern(s) from your past deletions across series and authors",
+    "smartCleanupLearnedRulesDesc": "Remembered cleanup patterns from your past deletions: {{count}}",
     "smartCleanupResetRulesBtn": "Clear learned patterns",
     "dualSubsSection": "Default Dual Subtitles Settings (Dual Subs)",
     "mergeDualSubs": "Merge dual subtitles",
@@ -5392,6 +5392,9 @@
       "cpu": "CPU Only"
     },
     "quantSelectLabel": "Quantization",
+    "quantModeFull": "★ Full precision (BF16/F16)",
+    "quantModeBalanced": "★ Balanced (Q8_0)",
+    "quantModeTooltip": "When enabled, stars BF16/F16 on models that comfortably fit under 65% of your detected GPU VRAM; otherwise falls back to Q8_0 or smaller.",
     "commercialSafeOnly": "Commercial-Safe",
     "commercialSafeTooltip": "Show only MIT / Apache-2.0 / BSD / CC-BY-4.0 models",
     "licenseSafe": "Commercial-safe license",

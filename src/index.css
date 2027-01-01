@@ -347,3 +347,53 @@
   color: #075985;
   border-color: rgba(3, 105, 161, 0.38);
 }
+
+:root[data-theme="light"] .select-badge-dll {
+  background-color: #e0f2fe;
+  color: #0c4a6e;
+}
+
+:root[data-theme="light"] select.form-input {
+  background-color: var(--bg);
+}
+
+:root[data-theme="light"] input[type="range"]:not(.chatgpt-slider) {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+
+:root[data-theme="light"] input[type="range"]:not(.chatgpt-slider)::-webkit-slider-runnable-track {
+  background: #b4ac9d;
+  height: 4px;
+  border-radius: 9999px;
+}
+
+:root[data-theme="light"] input[type="range"]:not(.chatgpt-slider)::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--accent) 82%, #260a02);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  margin-top: -5px;
+  cursor: pointer;
+}
+
+:root[data-theme="light"] input[type="range"]:not(.chatgpt-slider)::-moz-range-track {
+  background: #b4ac9d;
+  height: 4px;
+  border-radius: 9999px;
+}
+
+:root[data-theme="light"] input[type="range"]:not(.chatgpt-slider)::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--accent) 82%, #260a02);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}

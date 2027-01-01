@@ -160,7 +160,7 @@ export const ModelCenterInventorySection: React.FC<ModelCenterInventorySectionPr
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1">
             {(['all', 'tts', 'clone', 'lora', 'hfBase', 'asr', 'align', 'diarize', 'installed'] as const).map((chip) => (
               <button
@@ -168,7 +168,7 @@ export const ModelCenterInventorySection: React.FC<ModelCenterInventorySectionPr
                 type="button"
                 data-testid={`model-center-filter-${chip}`}
                 onClick={() => onFilterChange(chip)}
-                className={`px-2 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`px-1.5 py-0.5 rounded-full text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   filter === chip
                     ? 'btn-primary'
                     : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
@@ -185,7 +185,7 @@ export const ModelCenterInventorySection: React.FC<ModelCenterInventorySectionPr
               title={t('modelCenter.commercialSafeTooltip', {
                 defaultValue: 'Show only MIT / Apache-2.0 / BSD / CC-BY-4.0 models',
               })}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10.5px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
                 commercialSafeOnly
                   ? 'border-[var(--c-working)] bg-[var(--c-working)]/15 text-[var(--c-working)]'
                   : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'

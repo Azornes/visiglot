@@ -229,7 +229,7 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(
               type="button"
               onClick={onOpenExportDialog}
               className="btn-secondary !py-1 !px-2.5 text-xs shrink-0"
-              style={{ color: 'var(--c-new)', borderColor: 'color-mix(in srgb, var(--c-new) 40%, var(--border))' }}
+              style={{ color: 'var(--c-new)', borderColor: 'color-mix(in srgb, var(--c-new) 55%, var(--border-strong))' }}
             >
               <Download size={13} />
               <span>{t('subtitles.exportFile', { defaultValue: 'Export Subtitles' })}</span>

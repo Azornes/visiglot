@@ -109,7 +109,7 @@ export const OcrSessionControlsBar: React.FC<OcrSessionControlsBarProps> = React
               : ''}
           </span>
           {!isLlmActive && rollingContextEnabled && (
-            <span className="text-[9px] opacity-75 font-mono">LLM</span>
+            <span className="text-[9px] font-mono font-semibold">LLM</span>
           )}
         </button>
 

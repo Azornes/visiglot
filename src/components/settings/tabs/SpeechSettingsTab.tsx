@@ -373,7 +373,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                       type="button"
                       onClick={onInstallEdgeModel}
                       disabled={isInstallingEdgeModel}
-                      className="px-4 py-2 rounded-md text-xs font-medium bg-[var(--accent)] hover:brightness-110 text-white shadow-2xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="btn-primary px-4 py-2 rounded-md text-xs font-medium shadow-2xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Download size={14} />
                       <span>

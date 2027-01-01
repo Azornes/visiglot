@@ -6,7 +6,7 @@
     "benchmarks": "Benchmarks",
     "history": "Verlauf",
     "brandTitle": "Visiglot",
-    "brandSubtitle": "OCR & Untertitel Studio",
+    "brandSubtitle": "OCR- & Untertitel-Studio",
     "settingsTabs": {
       "general": "Allgemein",
       "appearance": "Erscheinungsbild",
@@ -1269,7 +1269,7 @@
     "useInOcr": "In OCR öffnen und bearbeiten",
     "confirmClearTitle": "Gesamten Verlauf löschen?",
     "confirmClearDesc": "Möchten Sie wirklich alle {{count}} Einträge dauerhaft aus dem Verlauf löschen?",
-    "filterAll": "Alle Engines",
+    "filterAll": "Alle Dienste",
     "filterType": "Eintragstyp",
     "viewCards": "Detaillierte Karten",
     "viewCompact": "Kompakte Liste",
@@ -5392,6 +5392,9 @@
       "cpu": "Nur CPU"
     },
     "quantSelectLabel": "Quantisierung",
+    "quantModeFull": "★ Volle Präzision (BF16/F16)",
+    "quantModeBalanced": "★ Ausgewogen (Q8_0)",
+    "quantModeTooltip": "Wenn aktiv, wird BF16/F16 für Modelle empfohlen, die unter 65 % des erkannten GPU-VRAM bleiben; größere Modelle fallen auf Q8_0 oder kleiner zurück.",
     "commercialSafeOnly": "Kommerziell sicher",
     "commercialSafeTooltip": "Nur MIT / Apache-2.0 / BSD / CC-BY-4.0 Modelle anzeigen",
     "licenseSafe": "Kommerziell sichere Lizenz",

@@ -552,14 +552,14 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                 title={t('audiobooks.editAuthorTooltip', {
                   defaultValue: 'Click to set author & metadata',
                 })}
-                className="text-[var(--fg-dim)]/80 hover:text-[var(--accent)] underline decoration-dotted cursor-pointer truncate max-w-[160px]"
+                className="text-[var(--fg-dim)] hover:text-[var(--accent)] underline decoration-dotted cursor-pointer truncate max-w-[160px]"
               >
                 {t('audiobooks.unknownAuthor', { defaultValue: 'Unknown author' })}
               </button>
             ) : (
               <span className="truncate max-w-[200px]">— {rawAuthor}</span>
             )}
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[9.5px] uppercase font-medium">
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[9.5px] font-medium">
               {project.sourceFormat?.toLowerCase() === 'paste'
                 ? t('audiobooks.sourcePaste', { defaultValue: 'Pasted' })
                 : project.sourceFormat}

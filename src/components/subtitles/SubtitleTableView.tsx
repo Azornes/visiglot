@@ -219,8 +219,9 @@ const SubtitleTableRow = memo(
         className={`grid ${gridColsClass} gap-x-1.5 px-2.5 items-center cursor-pointer select-none border-b border-[var(--border)] ${rowStyle}`}
       >
         {/* Index + QA / Dubbing Audio badge */}
-        <div className="flex items-center justify-center gap-1 text-[var(--fg-dim)] select-none font-semibold text-[11px]">
-          <span>{entry.index}</span>
+        <div className="flex items-center justify-center gap-1 text-[var(--fg-dim)] select-none font-semibold text-[11px] tabular-nums">
+          <span className="min-w-[18px] text-end">{entry.index}</span>
+          <span className="inline-flex items-center gap-0.5 min-w-[14px] shrink-0">
           {!showDubCols && entry.audio_file && (
             <span
               ref={dubBadgeTooltipRef}
@@ -262,6 +263,7 @@ const SubtitleTableRow = memo(
               )}
             </span>
           )}
+          </span>
         </div>
 
         {/* Timestamp */}
