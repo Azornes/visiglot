@@ -399,7 +399,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
 
           {project && !isGenerating && (
             <div className="relative">
-              <div className="inline-flex rounded-lg overflow-hidden border border-[var(--accent)]">
+              <div className="inline-flex rounded-lg overflow-hidden border border-[color-mix(in_srgb,var(--accent)_80%,#260a02)]">
                 <button
                   type="button"
                   onClick={onGenerateMissing}
@@ -413,7 +413,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                         })
                       : t('audiobooks.regenerateAll', { defaultValue: 'Regenerate all segments' })
                   }
-                  className="h-7 px-2.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-7 px-2.5 bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] hover:bg-[color-mix(in_srgb,var(--accent)_66%,#1f0701)] text-white text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Sparkles size={13} />
                   <span>
@@ -431,7 +431,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                   aria-label={t('audiobooks.moreGenerateOptions', {
                     defaultValue: 'More generation options',
                   })}
-                  className="h-7 px-1.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] border-s border-[var(--border-strong)]/40 text-[10px] cursor-pointer"
+                  className="h-7 px-1.5 bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] hover:bg-[color-mix(in_srgb,var(--accent)_66%,#1f0701)] text-white border-s border-white/25 text-[10px] cursor-pointer"
                 >
                   ▾
                 </button>

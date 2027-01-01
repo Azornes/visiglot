@@ -1249,7 +1249,9 @@
     "explainInAiBtn": "Explain in AI",
     "explainInAiTooltip": "Ask AI Assistant to explain grammar and idioms",
     "addGlossaryFromMsgTooltip": "Save term from this answer to RPG Glossary",
-    "messagesCountShort": "{{count}} msg"
+    "messagesCountShort": "{{count}} msg",
+    "customLlmLabel": "Custom LLM",
+    "threadsHeading": "Threads"
   },
   "history": {
     "title": "Operation History",

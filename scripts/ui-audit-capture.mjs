@@ -458,8 +458,14 @@ function buildCaptureScript({ url, moduleName, shots, locale, theme, opts, runDi
             if (settings && settings.ui) {
               settings.ui.app_language = loc;
               settings.ui.theme = isLight ? 'light' : 'dark';
-              if (isLight) settings.ui.light_theme_preset = 'paper';
-              else settings.ui.dark_theme_preset = 'midnight';
+              if (isLight) {
+                settings.ui.light_theme_preset = 'paper';
+                settings.ui.accent_color = '';
+                settings.ui.bg_color = '';
+                settings.ui.fg_color = '';
+              } else {
+                settings.ui.dark_theme_preset = 'midnight';
+              }
               await window.__TAURI_INTERNALS__.invoke('save_settings', { settings });
             }
           }
@@ -471,7 +477,9 @@ function buildCaptureScript({ url, moduleName, shots, locale, theme, opts, runDi
             ...(parsed.ui || {}),
             app_language: loc,
             theme: isLight ? 'light' : 'dark',
-            ...(isLight ? { light_theme_preset: 'paper' } : { dark_theme_preset: 'midnight' }),
+            ...(isLight
+              ? { light_theme_preset: 'paper', accent_color: '', bg_color: '', fg_color: '' }
+              : { dark_theme_preset: 'midnight' }),
           };
           localStorage.setItem('visiglot_browser_settings_v1', JSON.stringify(parsed));
         } catch {}

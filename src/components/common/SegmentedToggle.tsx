@@ -38,10 +38,10 @@ export function SegmentedToggle<T extends string | number>({
             aria-pressed={isSelected}
             title={opt.title}
             onClick={() => onChange(opt.value)}
-            className={`${buttonPaddingClass} rounded font-medium transition-all cursor-pointer ${
+            className={`${buttonPaddingClass} rounded border font-medium transition-all cursor-pointer ${
               isSelected
-                ? 'bg-[var(--accent)] text-white shadow-xs'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                ? 'bg-[var(--accent)]/15 text-[var(--accent)] border-[var(--accent)]/40 font-semibold'
+                : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
             }`}
           >
             {opt.label}

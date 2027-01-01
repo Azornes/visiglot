@@ -1249,7 +1249,9 @@
     "explainInAiBtn": "Mit KI erklären",
     "explainInAiTooltip": "KI-Assistent nach Grammatik und Redewendungen fragen",
     "addGlossaryFromMsgTooltip": "Begriff aus dieser Antwort im RPG-Glossar speichern",
-    "messagesCountShort": "{{count}} Nachr."
+    "messagesCountShort": "{{count}} Nachr.",
+    "customLlmLabel": "Eigenes LLM",
+    "threadsHeading": "Gespräche"
   },
   "history": {
     "title": "Verlauf",

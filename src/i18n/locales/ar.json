@@ -1249,7 +1249,9 @@
     "explainInAiBtn": "اشرح بالذكاء الاصطناعي",
     "explainInAiTooltip": "اطلب من المساعد الذكي شرح القواعد والتعابير",
     "addGlossaryFromMsgTooltip": "حفظ مصطلح من هذه الإجابة في مسرد المصطلحات",
-    "messagesCountShort": "{{count}} رسالة"
+    "messagesCountShort": "{{count}} رسالة",
+    "customLlmLabel": "نموذج LLM مخصص",
+    "threadsHeading": "المحادثات"
   },
   "history": {
     "title": "سجل العمليات",

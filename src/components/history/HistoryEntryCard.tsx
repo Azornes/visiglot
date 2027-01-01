@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  CopyPlus,
   FlaskConical,
   Languages,
   Plus,
@@ -427,6 +428,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
             </button>
           )}
 
+          <span aria-hidden="true" className="w-px h-3.5 bg-[var(--border)] mx-0.5" />
           <button
             type="button"
             onClick={(e) => {
@@ -439,7 +441,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
             {copiedId === `${item.id}-pair` ? (
               <Check size={12} className="text-emerald-400" />
             ) : (
-              <Copy size={12} />
+              <CopyPlus size={12} />
             )}
           </button>
 

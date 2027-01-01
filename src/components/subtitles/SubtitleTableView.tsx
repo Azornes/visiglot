@@ -256,9 +256,9 @@ const SubtitleTableRow = memo(
               className="inline-flex items-center"
             >
               {hasQaError ? (
-                <AlertCircle size={11} className="text-rose-400" />
+                <AlertCircle size={12} strokeWidth={2.2} className="text-rose-500" />
               ) : (
-                <AlertTriangle size={11} className="text-amber-400" />
+                <AlertTriangle size={12} strokeWidth={2.2} className="text-amber-500" />
               )}
             </span>
           )}
@@ -331,7 +331,7 @@ const SubtitleTableRow = memo(
                   ? 'text-[var(--fg-heading)]'
                   : displayText.isFallbackOriginal
                     ? 'text-[var(--fg-dim)] italic'
-                    : 'text-[var(--fg-dim)] opacity-50 italic'
+                    : 'text-[var(--fg-dim)] italic'
               }
             >
               {displayText.isEmpty ? noTranslationLabel : displayText.text.replace(/\r?\n/g, ' ')}

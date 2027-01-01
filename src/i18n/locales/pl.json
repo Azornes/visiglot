@@ -350,7 +350,7 @@
     "inputModeVoiceTooltip": "Głos / Mikrofon (Speech-to-Text)\nMów do mikrofonu, aby transkrybować mowę i tłumaczyć na żywo.",
     "logsBadge": "Logi",
     "modeMulti": "Multi",
-    "modeMultiEngine": "Multi-Engine",
+    "modeMultiEngine": "Wiele",
     "modeSingle": "Pojedynczy",
     "multiOcrBarLabel": "Silniki OCR ({{count}}/6):",
     "multiOcrDefaultError": "Wystąpił błąd podczas rozpoznawania tekstu.",
@@ -501,7 +501,7 @@
     "rollingContextClearBtn": "Resetuj",
     "rollingContextClearTooltip": "Wyczyść pamięć kontekstu dialogu",
     "rollingContextClearedStatus": "Wyczyszczono pamięć kontekstu dialogu",
-    "failoverLabel": "Failover",
+    "failoverLabel": "Zapasowy",
     "failoverNone": "Wył.",
     "failoverTooltip": "Skonfiguruj zapasowych dostawców tłumaczeń na wypadek błędu, limitu API lub CAPTCHA",
     "failoverOrderHint": "Kolejność awaryjna:",
@@ -1249,7 +1249,9 @@
     "explainInAiBtn": "Wyjaśnij w AI",
     "explainInAiTooltip": "Poproś Asystenta AI o wyjaśnienie gramatyki i idiomów",
     "addGlossaryFromMsgTooltip": "Zapisz termin z tej odpowiedzi do glosariusza RPG",
-    "messagesCountShort": "{{count}} wiad."
+    "messagesCountShort": "{{count}} wiad.",
+    "customLlmLabel": "Własny LLM",
+    "threadsHeading": "Wątki"
   },
   "history": {
     "title": "Historia operacji",

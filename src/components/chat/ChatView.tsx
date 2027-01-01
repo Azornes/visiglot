@@ -432,7 +432,9 @@ export const ChatView = memo(({
             {showSidebar ? <PanelLeftClose size={13} /> : <PanelLeftOpen size={13} />}
           </button>
           <span className="settings-badge active text-[10.5px]">
-            {activeChannel.provider}
+            {activeChannel.provider === 'CustomLLM'
+              ? t('chat.customLlmLabel', { defaultValue: 'Custom LLM' })
+              : activeChannel.provider}
           </span>
         </div>
       </div>
@@ -444,6 +446,9 @@ export const ChatView = memo(({
             data-testid="chat-threads-sidebar"
             className="w-56 shrink-0 border-e border-[var(--border)] bg-[var(--panel)]/50 flex flex-col p-2.5 gap-2 overflow-hidden"
           >
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-dim)] px-0.5">
+              {t('chat.threadsHeading', { defaultValue: 'Threads' })}
+            </div>
             <button
               type="button"
               data-testid="chat-new-thread-btn"
