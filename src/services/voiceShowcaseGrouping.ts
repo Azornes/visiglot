@@ -734,18 +734,37 @@ export function buildShowcaseMatrix(
       .filter((v): v is number => v !== null);
     const meta = opts.getModelMeta?.(modelKey);
 
-    // Baseline = best zero-shot WER (fallback: native WER); trained = best LoRA WER
-    const baselineSamples = cells['zero-shot'].length > 0 ? cells['zero-shot'] : cells.native;
-    const baseWers = baselineSamples
-      .map((s) => s.werPct)
-      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-    const trainedWers = [...cells.smoke, ...cells.pilot, ...cells.full]
-      .map((s) => s.werPct)
-      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-    const werDeltaPp =
-      baseWers.length > 0 && trainedWers.length > 0
-        ? Math.min(...trainedWers) - Math.min(...baseWers)
-        : null;
+    // Compare trained LoRA strictly against baseline clips with the SAME (language, sentence)
+    // so e.g. a Polish LoRA is never compared against an English zero-shot clip.
+    const addBestWer = (map: Map<string, number>, sample: VoiceShowcaseSample) => {
+      if (typeof sample.werPct !== 'number' || !Number.isFinite(sample.werPct)) return;
+      const pairKey = `${resolveShowcaseLanguage(sample)}::${resolveShowcaseSentenceKey(sample)}`;
+      const prev = map.get(pairKey);
+      if (prev === undefined || sample.werPct < prev) {
+        map.set(pairKey, sample.werPct);
+      }
+    };
+    const baselineByPair = new Map<string, number>();
+    for (const s of cells['zero-shot']) addBestWer(baselineByPair, s);
+    for (const s of cells.native) {
+      if (typeof s.werPct !== 'number' || !Number.isFinite(s.werPct)) continue;
+      const pairKey = `${resolveShowcaseLanguage(s)}::${resolveShowcaseSentenceKey(s)}`;
+      if (!baselineByPair.has(pairKey)) {
+        baselineByPair.set(pairKey, s.werPct);
+      }
+    }
+    const trainedByPair = new Map<string, number>();
+    for (const s of [...cells.smoke, ...cells.pilot, ...cells.full]) {
+      addBestWer(trainedByPair, s);
+    }
+    const matchedDeltas: number[] = [];
+    for (const [pairKey, trainedWer] of trainedByPair.entries()) {
+      const baseWer = baselineByPair.get(pairKey);
+      if (baseWer !== undefined) {
+        matchedDeltas.push(trainedWer - baseWer);
+      }
+    }
+    const werDeltaPp = matchedDeltas.length > 0 ? Math.min(...matchedDeltas) : null;
 
     rows.push({
       modelKey,

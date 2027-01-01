@@ -3952,7 +3952,9 @@
       "showcaseUnsupportedShort": "غير مدعوم",
       "showcaseUnsupportedNativeTip": "يتطلب هذا النموذج عينة مرجعية (لا يوجد صوت أصلي مدمج).",
       "showcaseUnsupportedCloneTip": "لا يدعم هذا النموذج الاستنساخ الصفري للصوت.",
-      "showcaseUnsupportedLoraTip": "لا يدعم هذا النموذج تدريب LoRA."
+      "showcaseUnsupportedLoraTip": "لا يدعم هذا النموذج تدريب LoRA.",
+      "showcaseNotGeneratedShort": "لا توجد عينة",
+      "showcaseNotGeneratedTip": "يدعمه هذا النموذج، لكن لم يتم توليد عينة لهذه المرحلة بعد."
     }
   },
   "common": {

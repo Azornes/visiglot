@@ -3952,7 +3952,9 @@
       "showcaseUnsupportedShort": "Nicht unterstützt",
       "showcaseUnsupportedNativeTip": "Dieses Modell benötigt eine Referenzprobe (keine integrierte native Stimme).",
       "showcaseUnsupportedCloneTip": "Dieses Modell unterstützt kein Zero-Shot-Stimmklonen.",
-      "showcaseUnsupportedLoraTip": "Dieses Modell unterstützt kein LoRA-Finetuning."
+      "showcaseUnsupportedLoraTip": "Dieses Modell unterstützt kein LoRA-Finetuning.",
+      "showcaseNotGeneratedShort": "Kein Clip",
+      "showcaseNotGeneratedTip": "Von diesem Modell unterstützt, aber für diese Stufe wurde noch kein Clip erzeugt."
     }
   },
   "common": {

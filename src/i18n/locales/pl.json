@@ -3952,7 +3952,9 @@
       "showcaseUnsupportedShort": "Brak wsparcia",
       "showcaseUnsupportedNativeTip": "Ten model wymaga próbki referencyjnej (brak wbudowanego głosu natywnego).",
       "showcaseUnsupportedCloneTip": "Ten model nie obsługuje klonowania głosu zero-shot.",
-      "showcaseUnsupportedLoraTip": "Ten model nie obsługuje dotrenowania LoRA."
+      "showcaseUnsupportedLoraTip": "Ten model nie obsługuje dotrenowania LoRA.",
+      "showcaseNotGeneratedShort": "Brak próbki",
+      "showcaseNotGeneratedTip": "Model wspiera ten etap, ale próbka nie została jeszcze wygenerowana."
     }
   },
   "common": {

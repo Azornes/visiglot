@@ -382,6 +382,52 @@ test('builds Model x Stage matrix with WER delta and sentence filter', () => {
     matrixDelta.rows.map((r) => r.modelKey),
     ['cosyvoice3', 'chatterbox']
   );
+
+  // Regression guard: F5-TTS (EN zero-shot 0%, PL zero-shot 111.1%, PL LoRA 111.1%)
+  // must report 0.0 pp, NOT +111.1 pp from cross-language comparison.
+  const crossLang = buildShowcaseMatrix(
+    [
+      {
+        id: 'f5-en-zs',
+        modelKey: 'f5-tts',
+        mode: 'clone',
+        stage: 'zero-shot',
+        label: 'Klon EN',
+        audioPath: '/a/f5e.wav',
+        text: 'In the evening...',
+        language: 'en',
+        sentenceId: 'en-s1',
+        werPct: 0.0,
+      },
+      {
+        id: 'f5-pl-zs',
+        modelKey: 'f5-tts',
+        mode: 'clone',
+        stage: 'zero-shot',
+        label: 'Klon PL',
+        audioPath: '/a/f5p.wav',
+        text: 'Wieczorem...',
+        language: 'pl',
+        sentenceId: 'pl-s1',
+        werPct: 111.1,
+      },
+      {
+        id: 'f5-pl-lora',
+        modelKey: 'f5-tts',
+        mode: 'lora',
+        stage: 'smoke',
+        label: 'LoRA PL',
+        audioPath: '/a/f5l.wav',
+        text: 'Wieczorem...',
+        language: 'pl',
+        sentenceId: 'pl-s1',
+        werPct: 111.1,
+      },
+    ],
+    'default',
+    'asc'
+  );
+  assert.equal(crossLang.rows[0].werDeltaPp, 0.0);
 });
 
 test('distinguishes unsupported stages from supported-but-unrendered stages', () => {

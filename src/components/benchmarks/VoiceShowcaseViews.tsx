@@ -197,11 +197,13 @@ export const VoiceShowcaseViews: React.FC<VoiceShowcaseViewsProps> = React.memo(
                           );
                         }
                         return (
-                          <td
-                            key={st}
-                            className="py-1.5 px-2 text-[var(--fg-dim)]/40 font-mono align-middle"
-                          >
-                            —
+                          <td key={st} className="py-1.5 px-2 align-middle">
+                            <span
+                              title={t('benchmarks.voiceArena.showcaseNotGeneratedTip')}
+                              className="text-[9.5px] text-[var(--fg-dim)]/55 whitespace-nowrap"
+                            >
+                              {t('benchmarks.voiceArena.showcaseNotGeneratedShort')}
+                            </span>
                           </td>
                         );
                       }

@@ -3952,7 +3952,9 @@
       "showcaseUnsupportedShort": "Unsupported",
       "showcaseUnsupportedNativeTip": "This model requires a reference audio prompt (no built-in native voice).",
       "showcaseUnsupportedCloneTip": "This model does not support zero-shot reference voice cloning.",
-      "showcaseUnsupportedLoraTip": "This model does not support LoRA fine-tuning."
+      "showcaseUnsupportedLoraTip": "This model does not support LoRA fine-tuning.",
+      "showcaseNotGeneratedShort": "No clip yet",
+      "showcaseNotGeneratedTip": "Supported by this model, but no sample has been generated for this stage yet."
     }
   },
   "common": {
