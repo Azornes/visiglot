@@ -322,7 +322,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             data-testid="run-live-benchmark-btn"
             disabled={isBatchRunning || Boolean(testingEngineId)}
             onClick={onBatchTestPendingOnPc}
-            className="px-4 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold text-[12px] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+            className="btn-primary px-4 py-2.5 rounded-xl font-bold text-[12px] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60"
           >
             <Play size={15} />
             <span>
@@ -646,9 +646,10 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             </span>
             <span
               data-testid="live-scenes-count"
-              className="text-[19px] font-mono font-bold text-[var(--fg-heading)] tabular-nums"
+              dir="ltr"
+              className="text-[19px] font-mono font-bold text-[var(--fg-heading)] tabular-nums self-start"
             >
-              <bdi dir="ltr">{testedTranslatorCount} / {TRANSLATOR_ENGINE_BENCHMARKS.length}</bdi>
+              {`${testedTranslatorCount} / ${TRANSLATOR_ENGINE_BENCHMARKS.length}`}
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
               {t('benchmarks.pendingCount', { defaultValue: 'Pending' })}: {pendingTranslatorCount}
@@ -659,8 +660,11 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
               {t('benchmarks.runnerTestedOcrCard', { defaultValue: 'TESTED OCR ENGINES' })}
             </span>
-            <span className="text-[19px] font-mono font-bold text-[var(--fg-heading)] tabular-nums">
-              <bdi dir="ltr">{testedOcrCount} / {OCR_ENGINE_BENCHMARKS.length}</bdi>
+            <span
+              dir="ltr"
+              className="text-[19px] font-mono font-bold text-[var(--fg-heading)] tabular-nums self-start"
+            >
+              {`${testedOcrCount} / ${OCR_ENGINE_BENCHMARKS.length}`}
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
               {t('benchmarks.runnerWaitingPc', {
@@ -682,7 +686,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
               <bdi dir="ltr">
-                {TRANSLATION_BENCHMARK_CORPUS.length} × {t('benchmarks.runnerLangsUnit', { defaultValue: '9 langs' })} • chrF++ • HUD Fit
+                {TRANSLATION_BENCHMARK_CORPUS.length} × {t('benchmarks.runnerLangsUnit', { defaultValue: '9 langs' })} • chrF++ • {t('benchmarks.metricHudFit', { defaultValue: 'HUD fit' })}
               </bdi>
             </span>
           </div>

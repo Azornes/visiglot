@@ -99,7 +99,7 @@ export const ModelFoldersControl: React.FC<ModelFoldersControlProps> = ({
         label={t('settings.globalModelsDir')}
         description={t('settings.globalModelsDirDesc')}
         control={
-          <div className="w-full sm:w-[30rem] flex items-center gap-2">
+          <div className="w-full sm:w-[32rem] flex items-center gap-2">
             <PathInput
               value={globalModelsDir}
               onChange={onGlobalModelsDirChange}

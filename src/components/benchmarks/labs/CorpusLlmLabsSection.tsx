@@ -39,6 +39,63 @@ export type CorpusLlmLabsSectionProps = Pick<
   | 'getScoreCellColor'
 >;
 
+const CORPUS_ENGINE_DISPLAY_NAMES: Record<string, string> = {
+  GoogleFree: 'Google Translate',
+  DeepL: 'DeepL API',
+  Grok: 'Grok API',
+  CustomLLM: 'Custom LLM',
+  alibaba: 'Alibaba',
+  baidu: 'Baidu',
+  bing: 'Bing Translator',
+  caiyun: 'Caiyun',
+  cambridge: 'Cambridge',
+  cloudtranslation: 'CloudTranslation',
+  duckduckgo: 'DuckDuckGo',
+  fallback: 'Fallback',
+  gemini: 'Google Gemini',
+  itranslate: 'iTranslate',
+  lara: 'Lara',
+  libretranslate: 'LibreTranslate',
+  linguee: 'Linguee',
+  lingva: 'Lingva',
+  lingvanex: 'Lingvanex',
+  modernmt: 'ModernMT',
+  mymemory: 'MyMemory',
+  niutrans: 'NiuTrans',
+  opus_mt: 'OPUS-MT',
+  papago: 'Papago',
+  pons: 'PONS',
+  qcri: 'QCRI',
+  reverso: 'Reverso',
+  sogou: 'Sogou',
+  systran: 'SYSTRAN',
+  tartunlp: 'TartuNLP',
+  translatecom: 'Translate.com',
+  transmart: 'Tencent TranSmart',
+  volcengine: 'ByteDance Volcano',
+  xunjie: 'Xunjie',
+  yandex: 'Yandex',
+  youdao: 'Youdao',
+};
+
+const CORPUS_DOMAIN_KEY_MAP: Record<string, { key: string; fallback: string }> = {
+  inplace_game_hud: { key: 'benchmarks.labs.domainHud', fallback: 'Game HUD & Keybinds (3)' },
+  dark_ui_buttons: { key: 'benchmarks.labs.domainDarkUi', fallback: 'Dark UI / EN+DE (3)' },
+  manga_ja: { key: 'benchmarks.labs.domainMangaJa', fallback: 'Manga & VN JA (3)' },
+  manhua_zh: { key: 'benchmarks.labs.domainManhuaZh', fallback: 'Manhua Xianxia ZH (3)' },
+  manhwa_ko: { key: 'benchmarks.labs.domainManhwaKo', fallback: 'Manhwa System KO (3)' },
+  rpg_items_tech: { key: 'benchmarks.labs.domainRpgTech', fallback: 'RPG Lore & IT Logs (3)' },
+  subtitles_srt_ass: { key: 'benchmarks.labs.domainSubtitles', fallback: 'ASS Subtitles EN/FR (3)' },
+  nordic_arabic_slavic: { key: 'benchmarks.labs.domainRtlSlavic', fallback: 'RU / UK / AR RTL (3)' },
+};
+
+function getCorpusEngineDisplayName(engineId: string): string {
+  const mapped = CORPUS_ENGINE_DISPLAY_NAMES[engineId];
+  if (mapped) return mapped;
+  const bench = TRANSLATOR_ENGINE_BENCHMARKS.find((tr) => tr.id === engineId);
+  return bench ? bench.name.split(' (')[0] : engineId;
+}
+
 export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
   testingEngineId,
   isBatchRunning,
@@ -94,11 +151,20 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
           onChange={(e) => onChangeSelectedCorpusSampleId(e.target.value)}
           className="px-3 py-1.5 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[12px] text-[var(--fg-heading)] font-semibold max-w-full sm:max-w-[440px]"
         >
-          {filteredCorpusSamples.map((s) => (
-            <option key={s.id} value={s.id}>
-              [{s.domainLabel} • {s.sourceLang.toUpperCase()}→{s.targetLang.toUpperCase()}] {s.sourceText.slice(0, 52)}
-            </option>
-          ))}
+          {filteredCorpusSamples.map((s) => {
+            const domainMeta = CORPUS_DOMAIN_KEY_MAP[s.domain];
+            const indexMatch = s.domainLabel.match(/\(\d+\/\d+(?:\s+[A-Z]{2})?\)/);
+            const localizedDomain = domainMeta
+              ? `${t(domainMeta.key, { defaultValue: domainMeta.fallback }).replace(/\s*\(\d+\)\s*$/, '')}${
+                  indexMatch ? ` ${indexMatch[0]}` : ''
+                }`
+              : s.domainLabel;
+            return (
+              <option key={s.id} value={s.id}>
+                [{localizedDomain} • {s.sourceLang.toUpperCase()}→{s.targetLang.toUpperCase()}] {s.sourceText.slice(0, 52)}
+              </option>
+            );
+          })}
         </select>
       </div>
 
@@ -432,7 +498,7 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
                   <th className="py-2 px-2">chrF++</th>
                   <th className="py-2 px-2">{t('benchmarks.labs.colTerms', { defaultValue: 'Terms' })}</th>
                   <th className="py-2 px-2">ASS</th>
-                  <th className="py-2 px-2">HUD Fit</th>
+                  <th className="py-2 px-2">{t('benchmarks.metricHudFit', { defaultValue: 'HUD Fit' })}</th>
                   <th className="py-2 px-2">{t('benchmarks.labs.colLlmJudge', { defaultValue: 'LLM Judge' })}</th>
                 </tr>
               </thead>
@@ -455,7 +521,7 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
                       <td className="py-2 px-2 font-bold text-[var(--fg-heading)]">
                         <div className="flex items-center gap-2">
                           <EngineIcon id={ev.engineId} size={15} />
-                          <span>{ev.engineId}</span>
+                          <span>{getCorpusEngineDisplayName(ev.engineId)}</span>
                         </div>
                       </td>
                       <td className="py-2 px-2 select-text text-[var(--fg)]">

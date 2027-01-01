@@ -300,7 +300,7 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
     if (cat === 'offline') return '#10b981';
     if (cat === 'web_free') return '#38bdf8';
     if (cat === 'llm') return '#a855f7';
-    return '#f59e0b';
+    return '#b45309';
   };
 
   if (points.length === 0) {
@@ -612,7 +612,7 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
             LLM
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-[#f59e0b]" />
+            <span className="w-2 h-2 rounded-full bg-[#b45309]" />
             {t('benchmarks.catApiKey', { defaultValue: 'API Key' })}
           </span>
         </div>

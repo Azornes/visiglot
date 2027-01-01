@@ -371,7 +371,8 @@ export const ModelCenterStorageBar: React.FC<ModelCenterStorageBarProps> = ({
       </span>
       <div className="flex items-center gap-1.5 min-w-0 flex-1 w-full sm:w-auto">
         <code
-          className="font-mono text-[11px] text-[var(--fg)] truncate min-w-0 flex-1"
+          dir="ltr"
+          className="font-mono text-[11px] text-[var(--fg)] truncate min-w-0 flex-1 text-start"
           title={opts.path}
         >
           {opts.path || '—'}
@@ -396,7 +397,7 @@ export const ModelCenterStorageBar: React.FC<ModelCenterStorageBarProps> = ({
       </div>
       <div className="flex items-center gap-1.5 shrink-0 ms-auto">
         <span className="text-[11px] text-[var(--fg-dim)] tabular-nums min-w-[54px] text-end">
-          {formatModelBytes(opts.sizeBytes)}
+          <bdi dir="ltr">{formatModelBytes(opts.sizeBytes)}</bdi>
         </span>
         {opts.path && (
           <button
@@ -469,7 +470,7 @@ export const ModelCenterStorageBar: React.FC<ModelCenterStorageBarProps> = ({
                     <div className="flex items-center gap-1.5 min-w-0">
                       <HardDrive size={13} className="text-[var(--fg-dim)] shrink-0" />
                       <span className="font-mono font-semibold text-[var(--fg-heading)]">
-                        {disk.root}
+                        <bdi dir="ltr">{disk.root}</bdi>
                       </span>
                       {disk.isSystemDrive && (
                         <span
@@ -501,15 +502,17 @@ export const ModelCenterStorageBar: React.FC<ModelCenterStorageBarProps> = ({
                           healthColor === 'var(--c-working)' ? 'var(--fg-dim)' : healthColor,
                       }}
                     >
-                      {t('modelCenter.storage.freeOfTotal', {
-                        free: formatModelBytes(disk.freeBytes),
-                        total: formatModelBytes(disk.totalBytes),
-                      })}
+                      <bdi dir="ltr">
+                        {t('modelCenter.storage.freeOfTotal', {
+                          free: formatModelBytes(disk.freeBytes),
+                          total: formatModelBytes(disk.totalBytes),
+                        })}
+                      </bdi>
                     </span>
                   </div>
 
                   {/* Health-colored drive fill bar */}
-                  <div className="w-full h-1.5 bg-[var(--control-bg)] rounded-full overflow-hidden border border-[var(--border)]/60">
+                  <div className="w-full h-2 bg-[var(--control-bg)] rounded-full overflow-hidden border border-[var(--border)]/60">
                     <div
                       className="h-full transition-all duration-300"
                       style={{ width: `${usedPct}%`, backgroundColor: healthColor }}
@@ -521,21 +524,25 @@ export const ModelCenterStorageBar: React.FC<ModelCenterStorageBarProps> = ({
                       <>
                         {disk.modelsBytes > 0 && (
                           <span>
-                            {t('modelCenter.storage.modelsBytesLabel', {
-                              size: formatModelBytes(disk.modelsBytes),
-                            })}
+                            <bdi dir="ltr">
+                              {t('modelCenter.storage.modelsBytesLabel', {
+                                size: formatModelBytes(disk.modelsBytes),
+                              })}
+                            </bdi>
                           </span>
                         )}
                         {disk.hfBytes > 0 && (
                           <span>
-                            {t('modelCenter.storage.hfBytesLabel', {
-                              size: formatModelBytes(disk.hfBytes),
-                            })}
+                            <bdi dir="ltr">
+                              {t('modelCenter.storage.hfBytesLabel', {
+                                size: formatModelBytes(disk.hfBytes),
+                              })}
+                            </bdi>
                           </span>
                         )}
                       </>
                     ) : (
-                      <span className="opacity-70">{t('modelCenter.storage.noVisiglotModels')}</span>
+                      <span>{t('modelCenter.storage.noVisiglotModels')}</span>
                     )}
                   </div>
                 </div>

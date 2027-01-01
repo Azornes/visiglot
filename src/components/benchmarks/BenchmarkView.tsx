@@ -1149,6 +1149,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
 
   const corpusSampleEvaluations = useMemo(() => {
     return Object.entries(selectedCorpusSample.engineOutputs)
+      .filter(([engineId]) => engineId !== 'example-template')
       .map(([engineId, text]) =>
         evaluateTranslationSample(text, selectedCorpusSample, engineId)
       )

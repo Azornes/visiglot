@@ -256,10 +256,9 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
             ctx.restore();
           }
 
-          // Badge anchored cleanly outside/below the block (only for selected block or severe bleed to keep labels legible)
+          // Badge anchored cleanly outside/below the block (selected block + every severe bleed >6% to match the legend)
           const showBleedPill =
-            selectedBlockId === gt.id ||
-            (selectedBlockId === null && ev.ghostingBleedPct > 6);
+            selectedBlockId === gt.id || ev.ghostingBleedPct > 6;
           if (showBleedPill) {
             ctx.save();
             const badgeText = t('benchmarks.inspector.bleedBadge', {
@@ -565,7 +564,10 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
           <div className="pointer-events-none absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold tracking-wide border border-white/20">
             {resolvedOriginalBadge}
           </div>
-          <div className="pointer-events-none absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-[var(--accent)]/90 text-white text-[10px] font-bold tracking-wide border border-white/20">
+          <div
+            style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 74%, #260a02)' }}
+            className="pointer-events-none absolute top-2.5 right-2.5 px-2 py-0.5 rounded text-white text-[10px] font-bold tracking-wide border border-white/20"
+          >
             {resolvedOverlayBadge}
           </div>
 
@@ -595,7 +597,10 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
             style={{ left: `${clampedSplit}%` }}
             className="absolute inset-y-0 -ml-[1px] w-[2px] bg-white shadow-[0_0_8px_rgba(0,0,0,0.85)] cursor-ew-resize z-10 flex items-center justify-center focus:outline-none"
           >
-            <div className="w-7 h-7 rounded-full bg-[var(--accent)] border-2 border-white shadow-md flex items-center justify-center text-white text-[10px] font-bold select-none">
+            <div
+              style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 74%, #260a02)' }}
+              className="w-7 h-7 rounded-full border-2 border-white shadow-md flex items-center justify-center text-white text-[10px] font-bold select-none"
+            >
               &#8596;
             </div>
           </div>

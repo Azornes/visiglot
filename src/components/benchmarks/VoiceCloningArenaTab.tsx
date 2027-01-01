@@ -2808,7 +2808,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-[10.5px] font-mono text-[var(--fg-dim)]">
                   <span>{measureSummaryText}</span>
-                  {showMeasureOptions ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                  {showMeasureOptions ? <ChevronDown size={12} /> : <ChevronRight size={12} className="rtl:rotate-180" />}
                 </span>
               </button>
               {showMeasureOptions && (

@@ -1295,7 +1295,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                     pct: e.cloneOverlapPct ?? 100,
                                     engine: cloneTarget,
                                   })}
-                                  className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/35 cursor-pointer"
+                                  className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-500/45 hover:bg-rose-500/35 cursor-pointer"
                                 >
                                   {t('benchmarks.cloneBadge', {
                                     engine: cloneTarget,

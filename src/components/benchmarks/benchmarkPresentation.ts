@@ -631,7 +631,7 @@ export function resolveBenchmarkButtonState(
   return 'idle';
 }
 
-const CHART_SERIES_COLORS = ['#d97757', '#e5c07b', '#f472b6', '#94a3b8'];
+const CHART_SERIES_COLORS = ['#c25937', '#0d9488', '#db2777', '#64748b'];
 
 export function getSeriesColor(index: number): string {
   return CHART_SERIES_COLORS[index % CHART_SERIES_COLORS.length];

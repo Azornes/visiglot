@@ -208,23 +208,13 @@ export function computeScatterLayout(
     labelY: zoneY1 + 10,
   };
 
-  // Pre-compute point coordinates and circle obstacles
+  // Pre-compute point coordinates
   const pointCoords = inputPoints.map((pt) => ({
     pt,
     cx: getX(pt.latencyMs),
     cy: getY(pt.score),
     shortName: pt.name.split(' (')[0],
   }));
-
-  const pointObstacles: RectBox[] = pointCoords.map(({ pt, cx, cy }) => {
-    const r = pt.isSelected ? 10.5 : 6.5;
-    return {
-      x1: cx - r,
-      y1: cy - r,
-      x2: cx + r,
-      y2: cy + r,
-    };
-  });
 
   // Reserve Live HUD badge area so no engine label collides with it
   const staticObstacles: RectBox[] = [
@@ -236,30 +226,22 @@ export function computeScatterLayout(
     },
   ];
 
-  // Deterministic subtle vertical spacing check so nearly-identical points (e.g. Google Translate vs OPUS-MT)
+  // Deterministic subtle vertical/horizontal spacing so nearly-identical points (e.g. Google Translate vs OPUS-MT)
   // never stack their labels/dots directly on top of each other.
   const placedLabelRects: RectBox[] = [];
   const placementMap = new Map<string, PlacedScatterLabel>();
 
-  // Place selected points first, then outer/extreme points
-  const ordered = [...pointCoords].sort((a, b) => {
-    if (Boolean(a.pt.isSelected) !== Boolean(b.pt.isSelected)) {
-      return a.pt.isSelected ? -1 : 1;
-    }
-    return b.pt.score - a.pt.score;
-  });
-
-  // Slightly nudge visually identical dots horizontally by up to ±10px so both remain clickable & distinct
+  // Slightly nudge visually identical dots horizontally/vertically so both remain clickable & distinct
   const clusterOffset = new Map<string, { dx: number; dy: number }>();
   for (let i = 0; i < pointCoords.length; i++) {
     const a = pointCoords[i];
     const neighbors = pointCoords.filter(
-      (b) => Math.hypot(b.cx - a.cx, b.cy - a.cy) < 12
+      (b) => Math.hypot(b.cx - a.cx, b.cy - a.cy) < 16
     );
     if (neighbors.length > 1) {
       const idxInCluster = neighbors.findIndex((n) => n.pt.id === a.pt.id);
-      const spread = (idxInCluster - (neighbors.length - 1) / 2) * 10;
-      clusterOffset.set(a.pt.id, { dx: spread, dy: idxInCluster % 2 === 0 ? -2.5 : 2.5 });
+      const spread = (idxInCluster - (neighbors.length - 1) / 2) * 12;
+      clusterOffset.set(a.pt.id, { dx: spread, dy: idxInCluster % 2 === 0 ? -3.5 : 3.5 });
     }
   }
   for (const item of pointCoords) {
@@ -269,6 +251,25 @@ export function computeScatterLayout(
       item.cy = Math.max(padT + 4, Math.min(height - padB - 4, item.cy + off.dy));
     }
   }
+
+  // Compute circle obstacles AFTER cluster nudging so collision checks match rendered coordinates
+  const pointObstacles: RectBox[] = pointCoords.map(({ pt, cx, cy }) => {
+    const r = pt.isSelected ? 11.5 : 7.5;
+    return {
+      x1: cx - r,
+      y1: cy - r,
+      x2: cx + r,
+      y2: cy + r,
+    };
+  });
+
+  // Place selected points first, then outer/extreme points
+  const ordered = [...pointCoords].sort((a, b) => {
+    if (Boolean(a.pt.isSelected) !== Boolean(b.pt.isSelected)) {
+      return a.pt.isSelected ? -1 : 1;
+    }
+    return b.pt.score - a.pt.score;
+  });
 
   const minBoundX = padL + 2;
   const maxBoundX = width - padR - 2;
@@ -314,14 +315,16 @@ export function computeScatterLayout(
     }
 
     // 2. Stepped leader-line positions across radial rings
-    const vertDistances = [-18, 22, -28, 32, -40, 44, -52, 56];
+    const vertDistances = [-18, 22, -28, 32, -40, 44, -54, 56, -66, 68];
     for (const dy of vertDistances) {
       candidates.push(
-        { dx: baseR + 2, dy, anchor: 'start', needsLeader: true },
-        { dx: -(baseR + 2), dy, anchor: 'end', needsLeader: true },
+        { dx: baseR + 3, dy, anchor: 'start', needsLeader: true },
+        { dx: -(baseR + 3), dy, anchor: 'end', needsLeader: true },
         { dx: 0, dy: dy > 0 ? dy + 4 : dy - 2, anchor: 'middle', needsLeader: true },
-        { dx: baseR + 16, dy, anchor: 'start', needsLeader: true },
-        { dx: -(baseR + 16), dy, anchor: 'end', needsLeader: true }
+        { dx: baseR + 20, dy, anchor: 'start', needsLeader: true },
+        { dx: -(baseR + 20), dy, anchor: 'end', needsLeader: true },
+        { dx: baseR + 36, dy, anchor: 'start', needsLeader: true },
+        { dx: -(baseR + 36), dy, anchor: 'end', needsLeader: true }
       );
     }
 
@@ -342,6 +345,7 @@ export function computeScatterLayout(
       const y1 = ly - estHeight + 2;
       const y2 = ly + 3;
       const box: RectBox = { x1, y1, x2, y2 };
+      const breathingBox: RectBox = { x1: x1 - 4, y1: y1 - 3, x2: x2 + 4, y2: y2 + 3 };
 
       let cost = Math.hypot(cand.dx, cand.dy) * 0.4 + (cand.needsLeader ? 6 : 0);
 
@@ -358,7 +362,7 @@ export function computeScatterLayout(
         }
       }
 
-      // Static & already-placed label overlap
+      // Static & already-placed label overlap (+ soft breathing-room penalty for tight proximity)
       for (const sObs of staticObstacles) {
         if (rectsOverlap(box, sObs)) {
           cost += 3000 + rectOverlapArea(box, sObs) * 80;
@@ -367,6 +371,8 @@ export function computeScatterLayout(
       for (const lObs of placedLabelRects) {
         if (rectsOverlap(box, lObs)) {
           cost += 2500 + rectOverlapArea(box, lObs) * 80;
+        } else if (rectsOverlap(breathingBox, lObs)) {
+          cost += 90 + rectOverlapArea(breathingBox, lObs) * 2;
         }
       }
 

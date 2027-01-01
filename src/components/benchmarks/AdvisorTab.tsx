@@ -906,7 +906,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     heroTranslatorItem.engine.id
                   )
                 }
-                className="w-full px-4 py-2.5 rounded-lg font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,white)] shadow-xs"
+                className="btn-primary w-full px-4 py-2.5 rounded-lg font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
               >
                 <Zap size={14} />
                 <span>

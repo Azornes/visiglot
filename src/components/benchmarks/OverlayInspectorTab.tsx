@@ -487,7 +487,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
               type="button"
               disabled={Boolean(testingEngineId) || isBatchRunning}
               onClick={() => onRunSceneOcr(inspectorOcrId, selectedScene.id)}
-              className="px-2 py-0.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold text-[10.5px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
+              className="btn-primary px-2 py-0.5 rounded-md disabled:opacity-50 font-bold text-[10.5px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
             >
               <Eye size={11} />
               <span>
@@ -1080,7 +1080,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 onClick={() => setAbScope('current')}
                 className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
                   abScope === 'current'
-                    ? 'bg-[var(--accent)] text-white'
+                    ? 'btn-primary'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
               >
@@ -1092,7 +1092,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 onClick={() => setAbScope('all_12')}
                 className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
                   abScope === 'all_12'
-                    ? 'bg-[var(--accent)] text-white'
+                    ? 'btn-primary'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
               >
