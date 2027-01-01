@@ -196,6 +196,11 @@ const BENCHMARK_SHOTS = [
         await toggleIncompat.first().click();
         await page.waitForTimeout(180);
       }
+      await page.evaluate(() => {
+        for (const el of document.querySelectorAll('.overflow-y-auto')) {
+          if (el.scrollTop > 0) el.scrollTop = 0;
+        }
+      });
     `,
   },
 ];

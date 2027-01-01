@@ -2748,6 +2748,18 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   })}
                 </label>
                 <div className="flex flex-wrap gap-1">
+                  {!isPolishUi && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLanguage('en');
+                        setPromptText(EN_REFERENCE_BENCHMARK_SENTENCE);
+                      }}
+                      className="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[10px] text-[var(--fg)] cursor-pointer"
+                    >
+                      {t('benchmarks.voiceArena.presetEn', { defaultValue: 'EN Ref' })}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -2768,16 +2780,18 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   >
                     {t('benchmarks.voiceArena.presetPlDialogue', { defaultValue: 'PL Dialogue' })}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLanguage('en');
-                      setPromptText(EN_REFERENCE_BENCHMARK_SENTENCE);
-                    }}
-                    className="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[10px] text-[var(--fg)] cursor-pointer"
-                  >
-                    {t('benchmarks.voiceArena.presetEn', { defaultValue: 'EN Ref' })}
-                  </button>
+                  {isPolishUi && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLanguage('en');
+                        setPromptText(EN_REFERENCE_BENCHMARK_SENTENCE);
+                      }}
+                      className="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[10px] text-[var(--fg)] cursor-pointer"
+                    >
+                      {t('benchmarks.voiceArena.presetEn', { defaultValue: 'EN Ref' })}
+                    </button>
+                  )}
                 </div>
               </div>
               <textarea

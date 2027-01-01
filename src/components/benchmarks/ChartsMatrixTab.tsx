@@ -935,8 +935,8 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                               suffix={` ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`}
                             />
                           </td>
-                          <td className="py-2.5 px-2 tabular-nums">
-                            <div className="flex items-center gap-2">
+                          <td className="py-2.5 px-2 tabular-nums whitespace-nowrap">
+                            <div className="flex items-center gap-2 whitespace-nowrap">
                               <MetricBarCell value={e.scores.textAccuracy} />
                               <span className="text-[10.5px] text-[var(--fg-dim)]">
                                 {t(accVerdict.labelKey, { defaultValue: accVerdict.defaultLabel })}
@@ -1352,8 +1352,8 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                               suffix={` ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`}
                             />
                           </td>
-                          <td className="py-2.5 px-2 tabular-nums">
-                            <div className="flex items-center gap-2">
+                          <td className="py-2.5 px-2 tabular-nums whitespace-nowrap">
+                            <div className="flex items-center gap-2 whitespace-nowrap">
                               <MetricBarCell
                                 value={e.supportedQualityScore}
                                 suffix={` ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`}

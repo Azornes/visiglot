@@ -53,7 +53,7 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
 
   return (
     <div className="flex flex-col items-center justify-between gap-1.5 w-full flex-1 min-h-0">
-      <div className="w-full flex-1 flex items-center justify-center min-h-[190px]">
+      <div dir="ltr" className="w-full flex-1 flex items-center justify-center min-h-[190px]">
         <svg
           viewBox={`-104 -18 ${size + 208} ${size + 36}`}
           className="w-full max-w-[680px] max-h-[240px] h-auto select-none overflow-visible"
@@ -97,7 +97,7 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
           {/* Axis spokes & well-padded labels (zero vertex overlap) */}
           {axes.map((label, idx) => {
             const outer = getPoint(idx, 100);
-            const labelPt = getPoint(idx, 117, false);
+            const labelPt = getPoint(idx, 124, false);
             const textAnchor =
               Math.abs(labelPt.x - cx) < 12
                 ? 'middle'
@@ -388,7 +388,7 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
         </div>
 
         {hasWarmBreakdown && latencyMode === 'warm_p50' && (
-          <span className="text-[10px] font-mono text-[var(--fg-dim)]">
+          <span className="text-[10px] text-[var(--fg-dim)]">
             {t('benchmarks.scatterColdSeparated', {
               defaultValue: 'Cold-start spikes isolated',
             })}
@@ -396,7 +396,7 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
         )}
       </div>
 
-      <div className="relative w-full">
+      <div dir="ltr" className="relative w-full">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           className="w-full max-h-[215px] h-auto select-none overflow-visible"
@@ -617,9 +617,9 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
           </span>
         </div>
 
-        <div className="font-mono text-[10px] text-[var(--fg)]">
+        <div className="text-[10px] text-[var(--fg)]">
           {hoveredPoint ? (
-            <span>
+            <span className="font-mono">
               <strong className="text-[var(--fg-heading)]">{hoveredPoint.name}</strong>
               {`: ${hoveredPoint.score} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })} • Warm P50: ${hoveredPoint.warmP50Ms ?? hoveredPoint.latencyMs} ms`}
               {hoveredPoint.coldStartMs ? ` • Cold Start: ${hoveredPoint.coldStartMs} ms` : ''}
