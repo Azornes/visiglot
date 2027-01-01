@@ -448,7 +448,7 @@ export const ChatView = memo(({
               type="button"
               data-testid="chat-new-thread-btn"
               onClick={() => handleCreateNewThread()}
-              className="btn-primary !py-1.5 !px-2.5 text-xs flex items-center justify-center gap-1.5 w-full cursor-pointer"
+              className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center justify-center gap-1.5 w-full cursor-pointer"
             >
               <Plus size={13} />
               <span>{t('chat.newThreadBtn')}</span>
@@ -500,8 +500,12 @@ export const ChatView = memo(({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[11.5px]">{th.title}</div>
-                      <div className="text-[9.5px] opacity-65 truncate">
-                        {th.messages.length} msg · {th.channelId}
+                      <div className="text-[10px] opacity-80 truncate">
+                        {t('chat.messagesCountShort', {
+                          count: th.messages.length,
+                          defaultValue: '{{count}} msg',
+                        })}{' '}
+                        · {th.channelId}
                       </div>
                     </div>
                     <button

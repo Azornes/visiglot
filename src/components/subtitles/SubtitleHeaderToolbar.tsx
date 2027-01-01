@@ -125,11 +125,7 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(
             type="button"
             data-testid="subtitles-open-file-btn"
             onClick={onOpenFile}
-            className={
-              project
-                ? 'btn-primary !py-1.5 !px-3 text-xs shrink-0'
-                : 'btn-secondary !py-1.5 !px-3 text-xs shrink-0'
-            }
+            className="btn-secondary !py-1.5 !px-3 text-xs shrink-0"
           >
             <FolderOpen size={14} />
             <span>{t('subtitles.loadFile', { defaultValue: 'Open Subtitle File' })}</span>

@@ -14,7 +14,7 @@
       "ocr": "Rozpoznawanie tekstu (OCR)",
       "translation": "Tłumaczenia tekstu",
       "llm": "Modele LLM & AI",
-      "speech": "Rozpoznawanie mowy (STT)",
+      "speech": "Rozpoznawanie mowy",
       "tts": "Synteza mowy (TTS)",
       "models": "Centrum Modeli",
       "subtitles": "Napisy filmowe",
@@ -351,7 +351,7 @@
     "logsBadge": "Logi",
     "modeMulti": "Multi",
     "modeMultiEngine": "Multi-Engine",
-    "modeSingle": "Single",
+    "modeSingle": "Pojedynczy",
     "multiOcrBarLabel": "Silniki OCR ({{count}}/6):",
     "multiOcrDefaultError": "Wystąpił błąd podczas rozpoznawania tekstu.",
     "multiOcrEmptyDesc": "Wybierz silniki powyżej i zaznacz obszar (lub kliknij Uruchom OCR), żeby porównać wyniki obok siebie.",
@@ -609,7 +609,7 @@
     "shiftLines": "Przesuń czasy",
     "dualSubSettings": "Styl podwójnych napisów",
     "colIndex": "#",
-    "colStart": "Początek",
+    "colStart": "Czas",
     "colEnd": "Koniec",
     "colOriginal": "Tekst oryginalny",
     "colTranslation": "Tłumaczenie",
@@ -771,7 +771,7 @@
     "selectFileFromDisk": "Wybierz plik z dysku",
     "statusLabel": "Status:",
     "statusReadyHint": "Otwórz plik .srt, .ass, .ssa lub wideo, aby rozpocząć",
-    "tableShortcutsHint": "Podwójny klik = edycja | Prawy przycisk myszy = menu przesunięcia (Shift Up/Down)",
+    "tableShortcutsHint": "Podwójny klik = edycja | Prawy przycisk myszy = menu przesunięcia (Shift + Góra/Dół)",
     "translateRemaining": "Przetłumacz pozostałe",
     "stopBtn": "Zatrzymaj",
     "saveProgressBtn": "Zapisz postęp",
@@ -1248,7 +1248,8 @@
     "explainThreadTitle": "Wyjaśnienie tłumaczenia",
     "explainInAiBtn": "Wyjaśnij w AI",
     "explainInAiTooltip": "Poproś Asystenta AI o wyjaśnienie gramatyki i idiomów",
-    "addGlossaryFromMsgTooltip": "Zapisz termin z tej odpowiedzi do glosariusza RPG"
+    "addGlossaryFromMsgTooltip": "Zapisz termin z tej odpowiedzi do glosariusza RPG",
+    "messagesCountShort": "{{count}} wiad."
   },
   "history": {
     "title": "Historia operacji",
@@ -1318,7 +1319,9 @@
     "tagPlaceholder": "Nazwa tagu...",
     "unpinFavorite": "Odepnij z ulubionych",
     "thumbnailAlt": "Miniatura zrzutu OCR",
-    "viewThumbnailTooltip": "Powiększ przechwycony wycinek ekranu"
+    "viewThumbnailTooltip": "Powiększ przechwycony wycinek ekranu",
+    "wordOne": "słowo",
+    "wordsFew": "słowa"
   },
   "settings": {
     "tabOcr": "Silniki OCR",
@@ -5624,7 +5627,8 @@
     "workspaceQa": "QA",
     "workspaceSwitcherAria": "Widok roboczy audiobooka",
     "spectrumToggleTooltip": "Pokaż/ukryj spektrogram FFT",
-    "defaultVoiceShort": "Domyślny"
+    "defaultVoiceShort": "Domyślny",
+    "sourcePaste": "Wklejono"
   },
   "onboarding": {
     "title": "Kreator konfiguracji mowy i modeli",

@@ -7,7 +7,6 @@ import {
   Download,
   LayoutGrid,
   List,
-  Type,
   Code,
   X,
   AlertTriangle,
@@ -770,7 +769,7 @@ export const HistoryView = React.memo(({
                 onClick={() => setViewMode('cards')}
                 className={`h-full px-1.5 rounded-md transition-colors flex items-center justify-center disabled:cursor-not-allowed ${
                   viewMode === 'cards'
-                    ? 'bg-[var(--accent)] text-white shadow-xs'
+                    ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 } ${history.length === 0 ? '' : 'cursor-pointer'}`}
                 title={t('history.viewCards')}
@@ -783,7 +782,7 @@ export const HistoryView = React.memo(({
                 onClick={() => setViewMode('compact')}
                 className={`h-full px-1.5 rounded-md transition-colors flex items-center justify-center disabled:cursor-not-allowed ${
                   viewMode === 'compact'
-                    ? 'bg-[var(--accent)] text-white shadow-xs'
+                    ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 } ${history.length === 0 ? '' : 'cursor-pointer'}`}
                 title={t('history.viewCompact')}
@@ -802,7 +801,11 @@ export const HistoryView = React.memo(({
               } ${history.length === 0 ? '' : 'cursor-pointer'}`}
               title={isMonospace ? t('history.fontSans') : t('history.fontMono')}
             >
-              {isMonospace ? <Code size={12} /> : <Type size={12} />}
+              {isMonospace ? (
+                <Code size={12} />
+              ) : (
+                <span className="text-[10.5px] font-bold leading-none">Aa</span>
+              )}
             </button>
 
             {/* Sort Order Toggle */}
@@ -829,7 +832,7 @@ export const HistoryView = React.memo(({
               }}
               className={`h-7 px-2 rounded-lg border text-xs transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed ${
                 isSelectionMode
-                  ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-xs font-medium'
+                  ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white border-[color-mix(in_srgb,var(--accent)_80%,#260a02)] shadow-xs font-medium'
                   : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
               } ${history.length === 0 ? '' : 'cursor-pointer'}`}
               title={t('history.selectMode')}

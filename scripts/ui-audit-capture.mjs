@@ -219,6 +219,19 @@ const MODULE_REGISTRY = {
       waitSelector: 'main',
       modes: ['fold', 'full'],
     },
+    {
+      id: '02_subtitles_seeded',
+      label: 'Subtitles — seeded project',
+      tab: 'subtitles',
+      waitSelector: '[data-testid="subtitles-open-file-btn"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        const btn = page.locator('[data-testid="subtitles-open-file-btn"]').first();
+        await btn.click();
+        await page.locator('#sub-row-1').waitFor({ state: 'visible', timeout: 8000 });
+        await page.waitForTimeout(250);
+      `,
+    },
   ],
   audiobooks: [
     {
@@ -226,6 +239,35 @@ const MODULE_REGISTRY = {
       label: 'Audiobooks — main view',
       tab: 'audiobooks',
       waitSelector: 'main',
+      modes: ['fold', 'full'],
+    },
+    {
+      id: '02_audiobooks_seeded',
+      label: 'Audiobooks — seeded chapters',
+      tab: 'audiobooks',
+      waitSelector: '[data-testid="audiobook-paste-text-btn"]',
+      modes: ['fold', 'full'],
+      setupJs: `
+        await page.locator('[data-testid="audiobook-paste-text-btn"]').click();
+        const nl = String.fromCharCode(10);
+        const sample = '# Rozdział 1: Brama Świtu' + nl + nl +
+          'Wiatr niósł zapach mokrego kamienia i dymu znad odległych wzgórz. Strażnik poprawił płaszcz i spojrzał na mapę.' + nl + nl +
+          'Nie ma sensu wracać przed zmrokiem — powiedział cicho.' + nl + nl +
+          '# Rozdział 2: Księga Popiołów' + nl + nl +
+          'W bibliotece panowała cisza, przerywana jedynie tykaniem starego zegara.';
+        await page.locator('[data-testid="audiobook-paste-textarea"]').fill(sample);
+        await page.locator('[data-testid="audiobook-paste-submit-btn"]').click();
+        await page.locator('[data-testid="audiobook-segment-0"]').waitFor({ state: 'visible', timeout: 8000 });
+        await page.waitForTimeout(250);
+      `,
+    },
+  ],
+  chat: [
+    {
+      id: '01_chat_main',
+      label: 'AI Assistant Chat — main view',
+      tab: 'chat',
+      waitSelector: '[data-testid="chat-threads-sidebar"]',
       modes: ['fold', 'full'],
     },
   ],
@@ -236,6 +278,71 @@ const MODULE_REGISTRY = {
       tab: 'history',
       waitSelector: 'main',
       modes: ['fold', 'full'],
+    },
+    {
+      id: '02_history_seeded',
+      label: 'History — seeded entries',
+      tab: 'history',
+      waitSelector: 'main',
+      modes: ['fold', 'full'],
+      setupJs: `
+        const nowIso = new Date().toISOString();
+        const prevIso = new Date(Date.now() - 86400000 * 2).toISOString();
+        const seeded = [
+          {
+            id: 'audit-hist-1',
+            timestamp: nowIso,
+            source_text: 'Ancient Dragon Shrine Gate — press E to unlock seal',
+            translated_text: 'Brama Starożytnej Świątyni Smoka — naciśnij E, aby złamać pieczęć',
+            provider: 'GoogleFree',
+            source_lang: 'en',
+            target_lang: 'pl',
+            is_favorite: true,
+            tags: ['RPG', 'HUD'],
+          },
+          {
+            id: 'audit-hist-2',
+            timestamp: nowIso,
+            source_text: 'Critical Strike Damage +45% (Cooldown 12s)',
+            translated_text: 'Obrażenia Krytyczne +45% (Czas odnowienia 12 s)',
+            provider: 'DeepL',
+            source_lang: 'en',
+            target_lang: 'pl',
+            is_favorite: false,
+            tags: ['Statystyki'],
+          },
+          {
+            id: 'audit-hist-3',
+            timestamp: prevIso,
+            source_text: 'もう遅いから、今日はここで休もう。',
+            translated_text: 'Jest już późno, odpocznijmy dziś tutaj.',
+            provider: 'ModernMT',
+            source_lang: 'ja',
+            target_lang: 'pl',
+            is_favorite: false,
+            tags: ['VN'],
+          },
+          {
+            id: 'audit-hist-4',
+            timestamp: prevIso,
+            source_text: 'Warning: Network latency spike detected in dungeon server.',
+            translated_text: 'Uwaga: wykryto skok opóźnień sieci na serwerze lochu.',
+            provider: 'BingFree',
+            source_lang: 'en',
+            target_lang: 'pl',
+            is_favorite: false,
+            tags: [],
+          },
+        ];
+        await page.evaluate((items) => {
+          localStorage.setItem('visiglot_history', JSON.stringify(items));
+        }, seeded);
+        await page.reload({ waitUntil: 'networkidle' });
+        await page.locator('[data-testid="sidebar-nav-history"]').first().waitFor({ state: 'visible', timeout: 15000 });
+        await page.locator('[data-testid="sidebar-nav-history"]').first().click();
+        await page.locator('[data-testid^="history-entry-card-"]').first().waitFor({ state: 'visible', timeout: 10000 });
+        await page.waitForTimeout(250);
+      `,
     },
   ],
   settings: [

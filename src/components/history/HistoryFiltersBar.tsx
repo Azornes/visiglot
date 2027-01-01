@@ -59,7 +59,7 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
         onClick={onResetAll}
         className={`px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer ${
           selectedProvider === 'all' && !onlyFavorites && !onlyToday
-            ? 'bg-[var(--accent)] text-white font-medium shadow-xs'
+            ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white font-medium shadow-xs'
             : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
         }`}
       >
@@ -80,7 +80,7 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
       >
         <Calendar size={11} className={onlyToday ? 'text-white' : 'text-blue-500'} />
         <span>{t('history.today')}</span>
-        <span className="opacity-75 text-[10px]">({todayCount})</span>
+        <span className="text-[10px]">({todayCount})</span>
       </button>
 
       {/* Favorites Chip */}
@@ -98,7 +98,7 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
       >
         <Star size={11} className={onlyFavorites ? 'fill-current' : 'text-amber-500'} />
         <span>{t('history.favorites')}</span>
-        <span className="opacity-75 text-[10px]">({favoritesCount})</span>
+        <span className="text-[10px]">({favoritesCount})</span>
       </button>
 
       {/* Provider Chips */}
@@ -115,13 +115,13 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
             onClick={() => onSelectProvider(isSelected ? 'all' : p)}
             className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer max-w-[200px] tabular-nums ${
               isSelected
-                ? 'bg-[var(--accent)] text-white font-medium shadow-xs'
+                ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white font-medium shadow-xs'
                 : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
             }`}
           >
             <EngineIcon id={p} size={11} />
             <span className="truncate">{displayLabel}</span>
-            <span className="opacity-60 text-[10px] shrink-0">({count})</span>
+            <span className="text-[10px] shrink-0">({count})</span>
           </button>
         );
       })}
@@ -137,7 +137,7 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
             onClick={() => onSelectTag(isTagSelected ? 'all' : tag)}
             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer ${
               isTagSelected
-                ? 'bg-[var(--accent)] text-white font-medium shadow-xs'
+                ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white font-medium shadow-xs'
                 : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
             }`}
           >

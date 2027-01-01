@@ -105,6 +105,12 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
   const { formatted, relative } = formatTimestamp(item.timestamp, currentLocale);
   const srcStats = getTextStats(item.source_text);
   const trStats = item.translated_text ? getTextStats(item.translated_text) : null;
+  const formatWordsLabel = (count: number) => {
+    const rule = new Intl.PluralRules(currentLocale || 'en').select(count);
+    if (rule === 'one') return t('history.wordOne', { defaultValue: 'word' });
+    if (rule === 'few') return t('history.wordsFew', { defaultValue: 'words' });
+    return t('history.words', { defaultValue: 'words' });
+  };
   const isLong =
     item.source_text.length > 250 || Boolean(item.translated_text && item.translated_text.length > 250);
 
@@ -450,8 +456,8 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
               <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-dim)] flex items-center gap-1.5">
                 <ScanText size={12} />
                 <span>{t('history.source')}</span>
-                <span className="text-[10px] text-[var(--fg-dim)]/70 font-mono font-normal ms-1">
-                  &bull; {srcStats.words} {t('history.words')} ({srcStats.chars} {t('history.chars')})
+                <span className="text-[10px] text-[var(--fg-dim)] font-mono font-normal ms-1">
+                  &bull; {srcStats.words} {formatWordsLabel(srcStats.words)} ({srcStats.chars} {t('history.chars')})
                 </span>
               </span>
 
@@ -530,8 +536,8 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
                   <Languages size={12} />
                   <span>{t('history.translation')}</span>
                   {trStats && (
-                    <span className="text-[10px] text-[var(--accent)]/70 font-mono font-normal ms-1">
-                      &bull; {trStats.words} {t('history.words')} ({trStats.chars} {t('history.chars')})
+                    <span className="text-[10px] text-[var(--accent)] font-mono font-normal ms-1">
+                      &bull; {trStats.words} {formatWordsLabel(trStats.words)} ({trStats.chars} {t('history.chars')})
                     </span>
                   )}
                 </span>
@@ -675,7 +681,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
                 <>
                   <ChevronDown size={12} />
                   <span>
-                    {t('history.showMore')} ({Math.max(srcStats.words, trStats?.words || 0)} {t('history.words')})
+                    {t('history.showMore')} ({Math.max(srcStats.words, trStats?.words || 0)} {formatWordsLabel(Math.max(srcStats.words, trStats?.words || 0))})
                   </span>
                 </>
               )}

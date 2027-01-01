@@ -609,7 +609,7 @@
     "shiftLines": "إزاحة التوقيت",
     "dualSubSettings": "نمط الترجمة المزدوجة",
     "colIndex": "#",
-    "colStart": "البداية",
+    "colStart": "الوقت",
     "colEnd": "النهاية",
     "colOriginal": "النص الأصلي",
     "colTranslation": "الترجمة",
@@ -1248,7 +1248,8 @@
     "explainThreadTitle": "شرح الترجمة",
     "explainInAiBtn": "اشرح بالذكاء الاصطناعي",
     "explainInAiTooltip": "اطلب من المساعد الذكي شرح القواعد والتعابير",
-    "addGlossaryFromMsgTooltip": "حفظ مصطلح من هذه الإجابة في مسرد المصطلحات"
+    "addGlossaryFromMsgTooltip": "حفظ مصطلح من هذه الإجابة في مسرد المصطلحات",
+    "messagesCountShort": "{{count}} رسالة"
   },
   "history": {
     "title": "سجل العمليات",
@@ -1318,7 +1319,9 @@
     "tagPlaceholder": "اسم الوسم...",
     "unpinFavorite": "إزالة من المفضلة",
     "thumbnailAlt": "صورة مصغرة لالتقاط OCR",
-    "viewThumbnailTooltip": "معاينة لقطة شاشة OCR الملتقطة"
+    "viewThumbnailTooltip": "معاينة لقطة شاشة OCR الملتقطة",
+    "wordOne": "كلمة",
+    "wordsFew": "كلمات"
   },
   "settings": {
     "tabOcr": "محركات OCR",
@@ -5624,7 +5627,8 @@
     "workspaceQa": "الجودة",
     "workspaceSwitcherAria": "وضع مساحة عمل الكتاب الصوتي",
     "spectrumToggleTooltip": "إظهار/إخفاء الطيف FFT",
-    "defaultVoiceShort": "افتراضي"
+    "defaultVoiceShort": "افتراضي",
+    "sourcePaste": "ملصق"
   },
   "onboarding": {
     "title": "معالج إعداد الصوت والنماذج",

@@ -609,7 +609,7 @@
     "shiftLines": "Shift Timings",
     "dualSubSettings": "Dual Subtitles Style",
     "colIndex": "#",
-    "colStart": "Start",
+    "colStart": "Time",
     "colEnd": "End",
     "colOriginal": "Original Text",
     "colTranslation": "Translated Text",
@@ -1248,7 +1248,8 @@
     "explainThreadTitle": "Translation explanation",
     "explainInAiBtn": "Explain in AI",
     "explainInAiTooltip": "Ask AI Assistant to explain grammar and idioms",
-    "addGlossaryFromMsgTooltip": "Save term from this answer to RPG Glossary"
+    "addGlossaryFromMsgTooltip": "Save term from this answer to RPG Glossary",
+    "messagesCountShort": "{{count}} msg"
   },
   "history": {
     "title": "Operation History",
@@ -1318,7 +1319,9 @@
     "tagPlaceholder": "Tag name...",
     "unpinFavorite": "Unpin from favorites",
     "thumbnailAlt": "OCR capture thumbnail",
-    "viewThumbnailTooltip": "Inspect captured OCR screenshot"
+    "viewThumbnailTooltip": "Inspect captured OCR screenshot",
+    "wordOne": "word",
+    "wordsFew": "words"
   },
   "settings": {
     "tabOcr": "OCR Engines",
@@ -5624,7 +5627,8 @@
     "workspaceQa": "QA",
     "workspaceSwitcherAria": "Audiobook workspace view",
     "spectrumToggleTooltip": "Toggle FFT spectrum preview",
-    "defaultVoiceShort": "Default"
+    "defaultVoiceShort": "Default",
+    "sourcePaste": "Pasted"
   },
   "onboarding": {
     "title": "Voice & Model Setup Wizard",

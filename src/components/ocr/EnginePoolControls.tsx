@@ -67,10 +67,10 @@ export const EngineModeHeaderControls: React.FC<EngineModeHeaderControlsProps> =
         data-testid={singleTestId}
         aria-pressed={!isMulti}
         onClick={() => onSetMulti(false)}
-        className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
+        className={`px-2 py-0.5 rounded border transition-all flex items-center gap-1 font-medium ${
           !isMulti
-            ? 'bg-[var(--accent)] text-white shadow-xs'
-            : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+            ? 'bg-[var(--accent)]/15 text-[var(--accent)] border-[var(--accent)]/40 font-semibold'
+            : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
         }`}
         title={singleTooltip}
       >
@@ -81,16 +81,18 @@ export const EngineModeHeaderControls: React.FC<EngineModeHeaderControlsProps> =
         data-testid={multiTestId}
         aria-pressed={isMulti}
         onClick={() => onSetMulti(true)}
-        className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
+        className={`px-2 py-0.5 rounded border transition-all flex items-center gap-1 font-medium ${
           isMulti
-            ? 'bg-[var(--accent)] text-white shadow-xs'
-            : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+            ? 'bg-[var(--accent)]/15 text-[var(--accent)] border-[var(--accent)]/40 font-semibold'
+            : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)]'
         }`}
         title={multiTooltip}
       >
         <span>{multiLabel}</span>
         {isMulti && (
-          <span className="px-1 py-0 rounded-full bg-white/20 text-[9px]">{selectedCount}</span>
+          <span className="px-1 py-0 rounded-full bg-[var(--accent)]/20 text-[var(--accent)] text-[9px] font-bold">
+            {selectedCount}
+          </span>
         )}
       </button>
     </div>

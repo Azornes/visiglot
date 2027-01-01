@@ -609,7 +609,7 @@
     "shiftLines": "Zeiten verschieben",
     "dualSubSettings": "Duale Untertitel Stile",
     "colIndex": "#",
-    "colStart": "Start",
+    "colStart": "Zeit",
     "colEnd": "Ende",
     "colOriginal": "Originaltext",
     "colTranslation": "Übersetzung",
@@ -1248,7 +1248,8 @@
     "explainThreadTitle": "Übersetzungserklärung",
     "explainInAiBtn": "Mit KI erklären",
     "explainInAiTooltip": "KI-Assistent nach Grammatik und Redewendungen fragen",
-    "addGlossaryFromMsgTooltip": "Begriff aus dieser Antwort im RPG-Glossar speichern"
+    "addGlossaryFromMsgTooltip": "Begriff aus dieser Antwort im RPG-Glossar speichern",
+    "messagesCountShort": "{{count}} Nachr."
   },
   "history": {
     "title": "Verlauf",
@@ -1318,7 +1319,9 @@
     "tagPlaceholder": "Tag-Name...",
     "unpinFavorite": "Aus Favoriten lösen",
     "thumbnailAlt": "OCR-Aufnahme-Vorschau",
-    "viewThumbnailTooltip": "Erfassten OCR-Ausschnitt vergrößern"
+    "viewThumbnailTooltip": "Erfassten OCR-Ausschnitt vergrößern",
+    "wordOne": "Wort",
+    "wordsFew": "Wörter"
   },
   "settings": {
     "tabOcr": "OCR-Engines",
@@ -5624,7 +5627,8 @@
     "workspaceQa": "QA",
     "workspaceSwitcherAria": "Hörbuch-Arbeitsbereich",
     "spectrumToggleTooltip": "FFT-Spektrum umschalten",
-    "defaultVoiceShort": "Standard"
+    "defaultVoiceShort": "Standard",
+    "sourcePaste": "Eingefügt"
   },
   "onboarding": {
     "title": "Einrichtungsassistent für Sprache & Modelle",

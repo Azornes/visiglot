@@ -73,6 +73,28 @@
 }
 
 /* ==========================================================================
+   Global Primary CTA WCAG AA Contrast (preserves warm preset hue)
+   Ensures >= 4.5:1 white text contrast on Dark (#d97757) & Light (#c96442)
+   and crisp neutral disabled state across all modules.
+   ========================================================================== */
+
+.btn-primary {
+  background: color-mix(in srgb, var(--accent) 74%, #260a02);
+  border-color: color-mix(in srgb, var(--accent) 80%, #260a02);
+  color: #ffffff;
+}
+.btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 66%, #1f0701);
+  border-color: color-mix(in srgb, var(--accent) 72%, #1f0701);
+}
+.btn-primary:disabled {
+  background: var(--control-bg);
+  border-color: var(--border);
+  color: var(--fg-dim);
+  opacity: 0.72;
+}
+
+/* ==========================================================================
    Light Mode WCAG AA/AAA Contrast Calibration (preserves Dark Mode 1:1)
    Remaps dark-tuned pastel text shades (-200/-300/-400) & status tokens
    to crisp dark inks on light presets (e.g. paper, snow, sand).

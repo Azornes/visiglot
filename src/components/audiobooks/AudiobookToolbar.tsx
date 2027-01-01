@@ -207,7 +207,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
               data-testid="audiobook-mode-library"
               className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
                 sidebarMode === 'library'
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg,#fff)]'
+                  ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white'
                   : 'text-[var(--fg-dim)] hover:text-[var(--fg-heading)]'
               }`}
             >
@@ -223,7 +223,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                 !project ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
               } ${
                 sidebarMode === 'chapters'
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg,#fff)]'
+                  ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white'
                   : 'text-[var(--fg-dim)] hover:text-[var(--fg-heading)]'
               }`}
             >
@@ -560,7 +560,9 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
               <span className="truncate max-w-[200px]">— {rawAuthor}</span>
             )}
             <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[9.5px] uppercase font-medium">
-              {project.sourceFormat}
+              {project.sourceFormat?.toLowerCase() === 'paste'
+                ? t('audiobooks.sourcePaste', { defaultValue: 'Pasted' })
+                : project.sourceFormat}
             </span>
             <span
               data-testid="audiobook-summary-stats"

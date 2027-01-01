@@ -371,9 +371,11 @@ export const AudiobookChaptersSidebar: React.FC<AudiobookChaptersSidebarProps> =
       {/* Selected chapter quick settings footer */}
       {activeChapter && (
         <div className="border-t border-[var(--border)] p-2.5 flex flex-col gap-2 bg-[var(--control-bg)]/50">
-          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--fg-dim)] truncate">
-            {t('audiobooks.chapterSettings', { defaultValue: 'Chapter settings' })} ·{' '}
-            <span className="text-[var(--fg-heading)]">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--fg-dim)]">
+              {t('audiobooks.chapterSettings', { defaultValue: 'Chapter settings' })}
+            </span>
+            <span className="text-[11px] font-semibold text-[var(--fg-heading)] leading-snug break-words">
               {formatAudiobookChapterTitle(
                 activeChapter.title,
                 t('audiobooks.chapterDefaultName', { defaultValue: 'Chapter' })
