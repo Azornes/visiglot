@@ -1006,7 +1006,7 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
 
                         {/* Line 2: Description + Right-Aligned Method Badges */}
                         <div className="flex flex-wrap @[640px]:grid @[640px]:grid-cols-[minmax(0,1fr)_auto] @[640px]:items-center gap-x-3 gap-y-1">
-                          <div className="text-xs text-[var(--fg-dim)] leading-relaxed truncate" title={plugin.description}>
+                          <div dir="auto" className="text-xs text-[var(--fg-dim)] leading-relaxed truncate text-start" title={plugin.description}>
                             {plugin.description}
                           </div>
 

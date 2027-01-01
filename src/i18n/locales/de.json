@@ -2755,7 +2755,7 @@
       "offline_privacy": "100% Offline",
       "nordic_arabic_slavic": "Kyrillisch / RTL"
     },
-    "testE2ePairBtn": "Empf. E2E testen",
+    "testE2ePairBtn": "E2E-Test starten",
     "dictionarySectionTitle": "Kontextwörterbücher & Stichwörter (Einzelwörter)",
     "verdict": {
       "speedUnknown": "Nicht gemessen",
@@ -3350,13 +3350,13 @@
       "legendOverMerge": "Warnung: verschmolzene Blöcke",
       "legendBleedZone": "Original-Durchscheinen (≤1% sauber · 1–6% schwach · >6% Markierung; gewählter Block zeigt exakt %)",
       "legendCleanZone": "Sauberes Inpainting (≤1%)",
-      "ghostColShort": "Durchsch.",
+      "ghostColShort": "Durchscheinen",
       "abMinorGainHint": "Geringe Verbesserung unter der 0,8-Pkt.-Gewinnschwelle",
       "abSlightEdgeB": "Unentschieden (leichter Vorteil B)",
       "abBleedLabel": "Durchscheinen (A → B)",
       "abOverflowLabel": "Überlauf (A → B)",
       "abReferenceScopeNote": "Simulation auf idealen Referenzrahmen zum Vergleich der Visiglot-Layout-Presets unabhängig von den obigen OCR-Rahmenfehlern.",
-      "refCleanBg": "Ref.: Sauberer HG",
+      "refCleanBg": "Ref.: Sauberer Hintergrund",
       "refPerimeter": "Ref.: Randbereich",
       "orderLabel": "Reihenfolge"
     },
@@ -4112,7 +4112,7 @@
       "dark_ui": "Dunkles UI",
       "shadow_3d": "3D-Schatten",
       "rw_png": "Echte PNG",
-      "empty_fp": "Sauberer HG"
+      "empty_fp": "Sauberer Hintergrund"
     },
     "ocrBadge": {
       "pp_ocrv6_tiny": "ULTRASCHNELL ONNX",

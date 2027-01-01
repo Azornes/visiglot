@@ -2658,7 +2658,7 @@
     "verifiedStableAbi": "Zweryfikowana natywna biblioteka C-ABI DLL"
   },
   "benchmarks": {
-    "title": "Centrum Benchmarków i Doradca Silników",
+    "title": "Centrum benchmarków i doradca silników",
     "subtitle": "Porównanie silników OCR i tłumaczy: dokładność układów tekstu, nakładanie tłumaczeń, przebijanie oryginału (ghosting) i jakość przekładu",
     "ocrEnginesCount": "Silniki OCR",
     "translatorsCount": "Tłumacze",
@@ -3080,7 +3080,7 @@
     "detailFpEmptySep": "FP Puste / Sep",
     "useCases": {
       "inplace_game_hud": {
-        "title": "Gry i Nakładka In-Place HUD (Na Żywo)",
+        "title": "Gry i nakładka in-place HUD (na żywo)",
         "desc": "Wymazuje oryginalne napisy w grach (Onion-Peel Inpainting) i nakłada tłumaczenie w miejscu oryginału bez wychodzenia poza ramki przycisków.",
         "metrics": {
           "0": "Niski ghosting",
@@ -3236,7 +3236,7 @@
       "pixelInpaintingSummary": "Inpainting pikseli ({{count}} scen): PSNR {{psnr}} dB • SSIM {{ssim}}% • Czystość {{clean}}/100",
       "showAllCount": "Pokaż wszystkie ({{count}})",
       "testDictionaryBtn": "Testuj słownik",
-      "testHybridBtn": "Testuj Hybrydę 2-Stage",
+      "testHybridBtn": "Testuj hybrydę 2-stage",
       "testOcrBtn": "Testuj OCR",
       "testTranslatorBtn": "Testuj tłumacza",
       "translatorEnginesGroup": "Silniki tłumaczenia",
@@ -3818,7 +3818,7 @@
       "layoutPreset_compact_font": "Kompaktowy gęsty font",
       "layoutPreset_solid_hud_mask": "Pełna maska HUD o wysokim kontraście"
     },
-    "saveAsProfileBtn": "Zapisz jako Profil",
+    "saveAsProfileBtn": "Zapisz jako profil",
     "savedAsProfileBtn": "Zapisano Profil",
     "saveAsProfileTooltip": "Zapisz tę parę OCR + Tłumacz jako Profil Gry",
     "polishTts": {

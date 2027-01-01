@@ -29,18 +29,17 @@ export function formatTimestamp(raw: string, locale: string): { formatted: strin
   }
 
   const relative = formatRelativeTime(d, locale);
-  const formatted = formatDate(
-    d,
-    {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    },
-    locale
-  );
+  const dateOpts: Intl.DateTimeFormatOptions = {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  };
+  const formatted = locale.toLowerCase().startsWith('ar')
+    ? new Intl.DateTimeFormat('ar-u-nu-latn', { ...dateOpts, numberingSystem: 'latn' }).format(d)
+    : formatDate(d, dateOpts, locale);
 
   return { formatted, relative };
 }

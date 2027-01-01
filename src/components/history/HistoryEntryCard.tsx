@@ -188,7 +188,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
           }
           title={t('history.useInOcr')}
         >
-          <ArrowUpRight size={isCompact ? 12 : 13} />
+          <ArrowUpRight size={isCompact ? 12 : 13} className="rtl:-scale-x-100" />
         </button>
       )}
 
