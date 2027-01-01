@@ -147,13 +147,13 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
                 value={formData.translation.source_language}
                 onChange={(lang) => updateSetting('translation', 'source_language', lang)}
                 includeAuto={true}
-                className="w-36"
+                className="w-44"
               />
-              <ArrowRight size={13} className="text-[var(--fg-dim)] shrink-0 self-center" />
+              <ArrowRight size={13} className="text-[var(--fg-dim)] shrink-0 self-center rtl:rotate-180" />
               <LanguageSelect
                 value={formData.translation.target_language}
                 onChange={(lang) => updateSetting('translation', 'target_language', lang)}
-                className="w-36"
+                className="w-44"
               />
               <button
                 type="button"
@@ -185,7 +185,7 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
                   className="px-2 py-0.5 rounded text-[11px] bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer inline-flex items-center gap-1"
                 >
                   <span>{preset.from.toUpperCase()}</span>
-                  <ArrowRight size={10} className="shrink-0" />
+                  <ArrowRight size={10} className="shrink-0 rtl:rotate-180" />
                   <span>{preset.to.toUpperCase()}</span>
                 </button>
               ))}

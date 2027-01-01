@@ -2382,7 +2382,7 @@
     "testFailed": "Plugin-Test fehlgeschlagen",
     "responseTime": "Antwortzeit",
     "setAsActive": "Als aktive Engine festlegen",
-    "isActive": "In Ansicht aktiv",
+    "isActive": "Aktiv",
     "showLogs": "Plugin-Protokolle anzeigen",
     "statusReady": "Einsatzbereit",
     "statusNeedsConfig": "Konfiguration erforderlich",
@@ -4449,7 +4449,7 @@
     },
     "grok": {
       "categoryLabel": "Offizielle API (Key erforderlich)",
-      "badge": "API KEY .DLL",
+      "badge": "API-SCHLÜSSEL .DLL",
       "specialization": "Kontext-LLM",
       "description": "xAI-Sprachmodell für Slang und Wortspiele.",
       "languagesCount": "Mehrsprachig (Alle)",

@@ -174,7 +174,7 @@ export const ActiveEngineConfigCard: React.FC<ActiveEngineConfigCardProps> = ({
               title={openCardLabel || String(t('plugin.openCard'))}
             >
               <span>{openCardLabel || String(t('plugin.openCard'))}</span>
-              <ArrowRight size={11} />
+              <ArrowRight size={11} className="rtl:rotate-180" />
             </button>
           )}
         </div>

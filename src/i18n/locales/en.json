@@ -2382,7 +2382,7 @@
     "testFailed": "Plugin test failed",
     "responseTime": "Response time",
     "setAsActive": "Set as active engine",
-    "isActive": "Active in view",
+    "isActive": "Active",
     "showLogs": "Show plugin logs",
     "statusReady": "Ready to use",
     "statusNeedsConfig": "Needs configuration",
@@ -5183,7 +5183,7 @@
     "otherEnginesHint": "Configure local LLMs (Ollama, LM Studio, llama.cpp) under AI / LLM, and manage Whistle Cactus, Piper ONNX, and Pocket TTS in Speech and TTS.",
     "audiocppBackendLabel": "audio.cpp compute backend",
     "updateAudiocpp": "Update audio.cpp",
-    "installAudiocpp": "Setup audio.cpp",
+    "installAudiocpp": "Set up audio.cpp",
     "downloadDrama3": "Download Drama 3 Q2_K",
     "dramaDownloadNote": "Downloads default Q2_K GGUF quantization into Drama-3-GGUF (runs natively via audio.cpp).",
     "engineBadge": {

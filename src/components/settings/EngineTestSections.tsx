@@ -357,6 +357,7 @@ function TestCardLayout({
           <div className="flex flex-col sm:flex-row items-stretch gap-2">
             <input
               type="text"
+              dir="auto"
               value={sampleValue}
               onChange={(e) => onSampleChange(e.target.value)}
               onKeyDown={(e) => {
