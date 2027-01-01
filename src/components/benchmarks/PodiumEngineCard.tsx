@@ -128,6 +128,12 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
   onOpenHeadToHeadDiff,
 }) => {
   const { t } = useTranslation();
+  const displayEngineName =
+    kind === 'ocr'
+      ? t(`benchmarks.ocrName.${engineId.replace(/:/g, '_')}`, {
+          defaultValue: engineName,
+        })
+      : engineName;
   const opponentId = resolveHeadToHeadOpponentId(rankedEngineIds, engineId);
 
   const builtMetaItems: PodiumMetaItem[] = [...(metaItems ?? [])];
@@ -186,7 +192,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
           <div className="flex flex-col gap-0.5 min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap min-w-0">
               <span className="text-[13px] font-bold text-[var(--fg-heading)] truncate">
-                {engineName}
+                {displayEngineName}
               </span>
               {headerExtraBadgesBeforeActive}
               <span

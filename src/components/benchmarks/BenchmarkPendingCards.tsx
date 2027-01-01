@@ -250,9 +250,13 @@ export const PendingEngineCard: React.FC<PendingEngineCardProps> = ({
           </div>
           <span
             className="text-[12px] font-bold text-[var(--fg-heading)] truncate"
-            title={engine.name}
+            title={t(`benchmarks.ocrName.${engine.id.replace(/:/g, '_')}`, {
+              defaultValue: engine.name,
+            })}
           >
-            {engine.name}
+            {t(`benchmarks.ocrName.${engine.id.replace(/:/g, '_')}`, {
+              defaultValue: engine.name,
+            })}
           </span>
         </div>
 

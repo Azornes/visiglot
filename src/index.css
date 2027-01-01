@@ -80,6 +80,9 @@
 
 :root[data-theme="light"],
 [data-theme="light"] {
+  --fg-dim: #5c584f;
+  --border: #d4cfc3;
+  --border-strong: #b4ad9f;
   --c-working: #1d4ed8;
   --c-awaiting_permission: #9a4b0b;
   --c-new: #0f6d46;

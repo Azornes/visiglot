@@ -764,13 +764,13 @@
     "secondaryAlpha": "Transparenz der sekundären Untertitel (Alpha):",
     "lineCharLimit": "Zeichenbegrenzung pro Zeile (Zeilenumbruch):",
     "charsUnit": "Zeichen",
-    "videoFfmpegShort": "Video (FFmpeg)",
+    "videoFfmpegShort": "Video importieren",
     "queueBtn": "Warteschlange ({{count}})",
     "emptyStateTitle": "Keine Untertiteldatei geladen",
     "emptyStateDesc": "Klicke auf die Schaltfläche unten oder ziehe eine Untertiteldatei (.srt, .ass, .ssa) bzw. Videodatei (.mkv, .mp4) hierher, um zu beginnen.",
     "selectFileFromDisk": "Datei von Festplatte wählen",
     "statusLabel": "Status:",
-    "statusReadyHint": "Öffne eine .srt- oder .ass-Datei, um zu beginnen",
+    "statusReadyHint": "Öffne eine .srt-, .ass-, .ssa- oder Videodatei, um zu beginnen",
     "tableShortcutsHint": "Doppelklick = Bearbeiten | Rechtsklick = Verschieben-Menü (Shift Hoch/Runter)",
     "translateRemaining": "Verbleibende übersetzen",
     "stopBtn": "Stopp",
@@ -4119,6 +4119,10 @@
       "baidu": "API-SCHLÜSSEL",
       "tesseract": "KLASSISCH CLI",
       "capture2text": "CLI-WERKZEUG"
+    },
+    "ocrName": {
+      "rapid_ocr": "RapidOCR (Natives ONNX)",
+      "pp_doclayout": "PP-DocLayout-S (Layout & Blasen)"
     }
   },
   "common": {
@@ -5619,7 +5623,8 @@
     "workspaceScript": "Skript",
     "workspaceQa": "QA",
     "workspaceSwitcherAria": "Hörbuch-Arbeitsbereich",
-    "spectrumToggleTooltip": "FFT-Spektrum umschalten"
+    "spectrumToggleTooltip": "FFT-Spektrum umschalten",
+    "defaultVoiceShort": "Standard"
   },
   "onboarding": {
     "title": "Einrichtungsassistent für Sprache & Modelle",

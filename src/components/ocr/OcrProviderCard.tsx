@@ -386,7 +386,7 @@ export const OcrProviderCard: React.FC<OcrProviderCardProps> = React.memo(({
             type="button"
             onClick={onStart}
             disabled={isLoading}
-            className="btn-primary h-[28px] px-3 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 shadow-sm transition-all hover:brightness-110 active:scale-95 cursor-pointer"
+            className="btn-primary h-[32px] px-3.5 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 shadow-sm transition-all hover:brightness-110 active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
             title={t('tooltips.runOcrTranslate')}
           >
             {isLoading ? (

@@ -809,7 +809,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                         <div className="flex flex-col">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-bold text-[var(--fg-heading)]">
-                              {e.name}
+                              {t(`benchmarks.ocrName.${e.id.replace(/:/g, '_')}`, { defaultValue: e.name })}
                             </span>
                             <span
                               data-testid={`matrix-ocr-bucket-${e.id}`}
@@ -1258,7 +1258,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                         <div className="flex flex-col">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-bold text-[var(--fg-heading)]">
-                              {e.name}
+                              {t(`benchmarks.ocrName.${e.id.replace(/:/g, '_')}`, { defaultValue: e.name })}
                             </span>
                             {e.role === 'dictionary' && (
                               <span
@@ -1553,7 +1553,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                   <td className="py-1.5 px-2 font-semibold text-[var(--fg-heading)] whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
                       <EngineIcon id={row.engineId} size={13} />
-                      <span>{row.engineName}</span>
+                      <span>{t(`benchmarks.ocrName.${row.engineId.replace(/:/g, '_')}`, { defaultValue: row.engineName })}</span>
                     </div>
                   </td>
                   <td className="py-1.5 px-2 text-center font-mono font-bold tabular-nums text-[var(--fg-heading)]">

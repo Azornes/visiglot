@@ -243,7 +243,7 @@ const MODULE_REGISTRY = {
       id: '01_settings_main',
       label: 'Settings — main view',
       tab: 'settings',
-      waitSelector: 'main',
+      waitSelector: '[data-testid="settings-quick-search-input"]',
       modes: ['fold', 'full'],
     },
   ],
@@ -564,7 +564,7 @@ function buildCaptureScript({ url, moduleName, shots, locale, theme, opts, runDi
     for (const shot of shots) {
       // Navigate to top-level module tab
       const navSel = shot.tab === 'settings'
-        ? '[data-testid="sidebar-nav-settings"], aside button:last-of-type'
+        ? '[data-testid="sidebar-nav-settings"], aside button:has(svg.lucide-settings)'
         : '[data-testid="sidebar-nav-' + shot.tab + '"]';
       await page.locator(navSel).first().waitFor({ state: 'visible', timeout: 15000 });
       await page.locator(navSel).first().click();

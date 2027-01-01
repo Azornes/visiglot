@@ -741,9 +741,10 @@ export const HistoryView = React.memo(({
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
+                disabled={history.length === 0}
                 aria-label={t('history.searchPlaceholder')}
                 placeholder={`${t('history.searchPlaceholder')} (Ctrl+F)`}
-                className="h-7 bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] text-xs rounded-lg ps-8 pe-7 w-44 md:w-60 focus:outline-none focus:border-[var(--accent)] transition-colors placeholder:text-[var(--fg-dim)]/60"
+                className="h-7 bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] text-xs rounded-lg ps-8 pe-7 w-44 md:w-60 focus:outline-none focus:border-[var(--accent)] transition-colors placeholder:text-[var(--fg-dim)] disabled:opacity-50 disabled:cursor-not-allowed"
               />
               {searchTerm && (
                 <button
@@ -758,27 +759,33 @@ export const HistoryView = React.memo(({
             </div>
 
             {/* View Mode Toggle (Cards vs Compact List) */}
-            <div className="h-7 flex items-center bg-[var(--control-bg)] border border-[var(--border)] rounded-lg p-0.5">
+            <div
+              className={`h-7 flex items-center bg-[var(--control-bg)] border border-[var(--border)] rounded-lg p-0.5 ${
+                history.length === 0 ? 'opacity-50' : ''
+              }`}
+            >
               <button
                 type="button"
+                disabled={history.length === 0}
                 onClick={() => setViewMode('cards')}
-                className={`h-full px-1.5 rounded-md transition-colors cursor-pointer flex items-center justify-center ${
+                className={`h-full px-1.5 rounded-md transition-colors flex items-center justify-center disabled:cursor-not-allowed ${
                   viewMode === 'cards'
                     ? 'bg-[var(--accent)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                }`}
+                } ${history.length === 0 ? '' : 'cursor-pointer'}`}
                 title={t('history.viewCards')}
               >
                 <LayoutGrid size={12} />
               </button>
               <button
                 type="button"
+                disabled={history.length === 0}
                 onClick={() => setViewMode('compact')}
-                className={`h-full px-1.5 rounded-md transition-colors cursor-pointer flex items-center justify-center ${
+                className={`h-full px-1.5 rounded-md transition-colors flex items-center justify-center disabled:cursor-not-allowed ${
                   viewMode === 'compact'
                     ? 'bg-[var(--accent)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                }`}
+                } ${history.length === 0 ? '' : 'cursor-pointer'}`}
                 title={t('history.viewCompact')}
               >
                 <List size={12} />
@@ -788,10 +795,11 @@ export const HistoryView = React.memo(({
             {/* Font Style Toggle (Sans vs Monospace) */}
             <button
               type="button"
+              disabled={history.length === 0}
               onClick={() => setIsMonospace(!isMonospace)}
-              className={`h-7 w-7 inline-flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-xs transition-colors cursor-pointer ${
+              className={`h-7 w-7 inline-flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                 isMonospace ? 'text-[var(--accent)] border-[var(--accent)]/50' : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
+              } ${history.length === 0 ? '' : 'cursor-pointer'}`}
               title={isMonospace ? t('history.fontSans') : t('history.fontMono')}
             >
               {isMonospace ? <Code size={12} /> : <Type size={12} />}
@@ -800,8 +808,9 @@ export const HistoryView = React.memo(({
             {/* Sort Order Toggle */}
             <button
               type="button"
+              disabled={history.length === 0}
               onClick={() => setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc')}
-              className="h-7 w-7 inline-flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] text-xs transition-colors cursor-pointer"
+              className="h-7 w-7 inline-flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] text-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-[var(--fg-dim)]"
               title={sortOrder === 'desc' ? t('history.sortNewest') : t('history.sortOldest')}
             >
               <ArrowUpDown size={12} />
@@ -810,6 +819,7 @@ export const HistoryView = React.memo(({
             {/* Batch Selection Mode Toggle */}
             <button
               type="button"
+              disabled={history.length === 0}
               onClick={() => {
                 const nextMode = !isSelectionMode;
                 setIsSelectionMode(nextMode);
@@ -817,11 +827,11 @@ export const HistoryView = React.memo(({
                   setSelectedIds(new Set());
                 }
               }}
-              className={`h-7 px-2 rounded-lg border text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+              className={`h-7 px-2 rounded-lg border text-xs transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed ${
                 isSelectionMode
                   ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-xs font-medium'
                   : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
+              } ${history.length === 0 ? '' : 'cursor-pointer'}`}
               title={t('history.selectMode')}
             >
               <CheckSquare size={12} />
@@ -914,7 +924,7 @@ export const HistoryView = React.memo(({
               type="button"
               onClick={() => setShowClearConfirm(true)}
               disabled={history.length === 0}
-              className="btn-secondary !h-7 !min-h-0 !py-0 !px-2.5 inline-flex items-center gap-1.5 text-[11px] rounded-lg text-red-400 hover:text-red-300 hover:border-red-500/40 disabled:opacity-40 transition-colors"
+              className="btn-secondary !h-7 !min-h-0 !py-0 !px-2.5 inline-flex items-center gap-1.5 text-[11px] rounded-lg text-red-400 hover:text-red-300 hover:border-red-500/40 disabled:text-[var(--fg-dim)] disabled:border-[var(--border)] disabled:hover:text-[var(--fg-dim)] disabled:hover:border-[var(--border)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               title={t('history.clearAll')}
             >
               <Trash2 size={12} />
@@ -1006,10 +1016,7 @@ export const HistoryView = React.memo(({
               <History size={26} className="opacity-75" />
             </div>
             <div className="max-w-md space-y-1">
-              <h4 className="text-sm font-semibold text-[var(--fg-heading)]">
-                {t('history.title')}
-              </h4>
-              <p className="text-xs text-[var(--fg-dim)] leading-relaxed">
+              <p className="text-sm font-medium text-[var(--fg-heading)] leading-relaxed">
                 {t('history.empty')}
               </p>
             </div>

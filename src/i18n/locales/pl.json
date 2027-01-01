@@ -302,7 +302,7 @@
     "hardwareGpuTooltip": "GPU (Akceleracja DirectML / DirectX 12)",
     "actionAttachGame": "Podłącz do gry...",
     "actionDetachGame": "Odłącz ({{process}})",
-    "actionRunRecognition": "Uruchom rozpoznawanie",
+    "actionRunRecognition": "Uruchom OCR",
     "actionStopVoice": "Zatrzymaj ({{seconds}}s{{volume}})",
     "actionStopVad": "Zatrzymaj VAD",
     "actionTranslateClipboard": "Przetłumacz schowek",
@@ -313,7 +313,7 @@
     "activeListLabel": "Aktywne:",
     "addPreset": "Dodaj",
     "directionLabel": "Kierunek:",
-    "emptyOcrHint": "Kliknij URUCHOM, naciśnij {{hotkey}} lub wpisz tekst ręcznie.",
+    "emptyOcrHint": "Kliknij Uruchom OCR, naciśnij {{hotkey}} lub wpisz tekst ręcznie.",
     "emptyOcrTitle": "Pole rozpoznanego tekstu jest puste",
     "emptyTranslationTitle": "Tutaj pojawi się tłumaczenie",
     "filterAll": "Wszystkie",
@@ -354,7 +354,7 @@
     "modeSingle": "Single",
     "multiOcrBarLabel": "Silniki OCR ({{count}}/6):",
     "multiOcrDefaultError": "Wystąpił błąd podczas rozpoznawania tekstu.",
-    "multiOcrEmptyDesc": "Wybierz silniki powyżej i zaznacz obszar (lub kliknij URUCHOM), żeby porównać wyniki obok siebie.",
+    "multiOcrEmptyDesc": "Wybierz silniki powyżej i zaznacz obszar (lub kliknij Uruchom OCR), żeby porównać wyniki obok siebie.",
     "multiOcrEmptyPlaceholder": "(pusty wynik OCR)",
     "multiOcrTitle": "Porównywanie silników OCR (Multi-OCR)",
     "multiTransDefaultError": "Wystąpił błąd podczas tłumaczenia.",
@@ -764,13 +764,13 @@
     "secondaryAlpha": "Przezroczystość napisów podrzędnych (Alpha):",
     "lineCharLimit": "Limit znaków w linii (zawijanie wierszy):",
     "charsUnit": "znaków",
-    "videoFfmpegShort": "Wideo (FFmpeg)",
+    "videoFfmpegShort": "Importuj wideo",
     "queueBtn": "Kolejka ({{count}})",
     "emptyStateTitle": "Nie wczytano żadnego pliku napisów",
     "emptyStateDesc": "Kliknij poniższy przycisk lub przeciągnij plik napisów (.srt, .ass, .ssa) albo plik wideo (.mkv, .mp4), aby rozpocząć edycję i tłumaczenie.",
     "selectFileFromDisk": "Wybierz plik z dysku",
     "statusLabel": "Status:",
-    "statusReadyHint": "Otwórz plik .srt lub .ass, aby rozpocząć",
+    "statusReadyHint": "Otwórz plik .srt, .ass, .ssa lub wideo, aby rozpocząć",
     "tableShortcutsHint": "Podwójny klik = edycja | Prawy przycisk myszy = menu przesunięcia (Shift Up/Down)",
     "translateRemaining": "Przetłumacz pozostałe",
     "stopBtn": "Zatrzymaj",
@@ -4119,6 +4119,10 @@
       "baidu": "KLUCZ API",
       "tesseract": "KLASYCZNY CLI",
       "capture2text": "NARZĘDZIE CLI"
+    },
+    "ocrName": {
+      "rapid_ocr": "RapidOCR (Natywny ONNX)",
+      "pp_doclayout": "PP-DocLayout-S (Układ i Dymki)"
     }
   },
   "common": {
@@ -5619,7 +5623,8 @@
     "workspaceScript": "Skrypt",
     "workspaceQa": "QA",
     "workspaceSwitcherAria": "Widok roboczy audiobooka",
-    "spectrumToggleTooltip": "Pokaż/ukryj spektrogram FFT"
+    "spectrumToggleTooltip": "Pokaż/ukryj spektrogram FFT",
+    "defaultVoiceShort": "Domyślny"
   },
   "onboarding": {
     "title": "Kreator konfiguracji mowy i modeli",

@@ -764,13 +764,13 @@
     "secondaryAlpha": "Secondary subtitle transparency (Alpha):",
     "lineCharLimit": "Line character limit (line wrapping):",
     "charsUnit": "chars",
-    "videoFfmpegShort": "Video (FFmpeg)",
+    "videoFfmpegShort": "Import video",
     "queueBtn": "Queue ({{count}})",
     "emptyStateTitle": "No subtitle file loaded",
     "emptyStateDesc": "Click the button below or drag a subtitle file (.srt, .ass, .ssa) or video file (.mkv, .mp4) to start editing and translating.",
     "selectFileFromDisk": "Choose file from disk",
     "statusLabel": "Status:",
-    "statusReadyHint": "Open an .srt or .ass file to get started",
+    "statusReadyHint": "Open an .srt, .ass, .ssa or video file to get started",
     "tableShortcutsHint": "Double-click = edit | Right-click = shift menu (Shift Up/Down)",
     "translateRemaining": "Translate remaining",
     "stopBtn": "Stop",
@@ -4119,6 +4119,10 @@
       "baidu": "API KEY",
       "tesseract": "CLASSIC CLI",
       "capture2text": "CLI TOOL"
+    },
+    "ocrName": {
+      "rapid_ocr": "RapidOCR (Native ONNX)",
+      "pp_doclayout": "PP-DocLayout-S (Layout & Bubbles)"
     }
   },
   "common": {
@@ -5619,7 +5623,8 @@
     "workspaceScript": "Script",
     "workspaceQa": "QA",
     "workspaceSwitcherAria": "Audiobook workspace view",
-    "spectrumToggleTooltip": "Toggle FFT spectrum preview"
+    "spectrumToggleTooltip": "Toggle FFT spectrum preview",
+    "defaultVoiceShort": "Default"
   },
   "onboarding": {
     "title": "Voice & Model Setup Wizard",

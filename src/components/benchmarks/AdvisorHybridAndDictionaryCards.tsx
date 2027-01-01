@@ -48,9 +48,15 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
   const { t } = useTranslation();
   const [isHybridExpanded, setIsHybridExpanded] = useState(false);
 
+  const hybridRecognizerName = hybridCombo
+    ? t(`benchmarks.ocrName.${hybridCombo.recognizerId.replace(/:/g, '_')}`, {
+        defaultValue: hybridCombo.recognizerName,
+      })
+    : '';
+
   const rationaleText = hybridCombo
     ? t('benchmarks.advisor.hybridRationaleTemplate', {
-        name: hybridCombo.recognizerName,
+        name: hybridRecognizerName,
         defaultValue: hybridCombo.rationale,
       })
     : '';
@@ -73,7 +79,7 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
                     {t('benchmarks.advisor.hybridBadge', { defaultValue: '2-STAGE HYBRID' })}
                   </span>
                   <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                    <bdi dir="ltr">PP-DocLayout-S + {hybridCombo.recognizerName}</bdi>
+                    <bdi dir="ltr">PP-DocLayout-S + {hybridRecognizerName}</bdi>
                   </span>
                   <span className="text-[10.5px] font-mono tabular-nums text-[var(--fg-dim)]">
                     {t('benchmarks.advisor.hybridStats', {

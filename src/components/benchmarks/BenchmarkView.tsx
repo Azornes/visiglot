@@ -1017,7 +1017,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
           if (!found) return null;
           return {
             id: found.id,
-            name: found.name,
+            name: t(`benchmarks.ocrName.${found.id.replace(/:/g, '_')}`, {
+              defaultValue: found.name,
+            }),
             color: getSeriesColor(idx),
             values: [
               found.scores.textAccuracy,
@@ -1051,14 +1053,16 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [matrixMode, effectiveComparedOcrIds, effectiveComparedTranslatorIds, catalogRevision]);
+  }, [matrixMode, effectiveComparedOcrIds, effectiveComparedTranslatorIds, catalogRevision, t]);
 
   const scatterPoints = useMemo(() => {
     void catalogRevision;
     if (matrixMode === 'ocr') {
       return OCR_ENGINE_BENCHMARKS.filter((e) => e.tested).map((e) => ({
         id: e.id,
-        name: e.name,
+        name: t(`benchmarks.ocrName.${e.id.replace(/:/g, '_')}`, {
+          defaultValue: e.name,
+        }),
         latencyMs: e.warmP50Ms || e.avgLatencyMs,
         warmP50Ms: e.warmP50Ms || e.avgLatencyMs,
         avgLatencyMs: e.avgLatencyMs,
@@ -1082,7 +1086,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
       category: e.category,
       isSelected: effectiveComparedTranslatorIds.includes(e.id),
     }));
-  }, [matrixMode, effectiveComparedOcrIds, effectiveComparedTranslatorIds, catalogRevision]);
+  }, [matrixMode, effectiveComparedOcrIds, effectiveComparedTranslatorIds, catalogRevision, t]);
 
   const filteredCorpusSamples = useMemo((): TranslationBenchmarkSample[] => {
     void catalogRevision;

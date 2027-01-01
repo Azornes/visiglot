@@ -1981,7 +1981,7 @@ export const SubtitleView = memo(({
           onIgnoreCleanupCandidate={handleIgnoreCleanupCandidate}
         />
       ) : (
-        <div className="flex-1 m-3 bg-[var(--bg)] border-2 border-dashed border-[var(--border)] rounded-xl flex flex-col items-center justify-center p-6 text-center gap-2.5">
+        <div className="flex-1 m-3 bg-[var(--bg)] border-2 border-dashed border-[var(--border-strong)] rounded-xl flex flex-col items-center justify-center p-6 text-center gap-2.5">
           <div className="stat-icon-wrap" style={{ width: '44px', height: '44px' }}>
             <FileText size={22} color="var(--accent)" />
           </div>

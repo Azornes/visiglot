@@ -325,8 +325,10 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
     const match =
       useCaseRanking.ocrRanked.find((item) => item.engine.id === activeOcrId)?.engine ??
       useCaseRanking.ocrPending.find((e) => e.id === activeOcrId);
-    return match?.name || activeOcrId;
-  }, [activeOcrId, useCaseRanking.ocrRanked, useCaseRanking.ocrPending]);
+    return t(`benchmarks.ocrName.${activeOcrId.replace(/:/g, '_')}`, {
+      defaultValue: match?.name || activeOcrId,
+    });
+  }, [activeOcrId, t, useCaseRanking.ocrRanked, useCaseRanking.ocrPending]);
 
   const activeTranslatorDisplayName = useMemo(() => {
     const match =
@@ -656,7 +658,9 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     <bdi dir="ltr">OCR · {heroOcrItem.taskScore}/100</bdi>
                   </span>
                   <span className="text-[13px] font-bold text-[var(--fg-heading)] truncate">
-                    {heroOcrItem.engine.name}
+                    {t(`benchmarks.ocrName.${heroOcrItem.engine.id.replace(/:/g, '_')}`, {
+                      defaultValue: heroOcrItem.engine.name,
+                    })}
                   </span>
                 </div>
               </div>

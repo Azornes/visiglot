@@ -563,11 +563,19 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     [handleSubmitPasteText]
   );
 
-  const ttsProviderLabel = settings.tts.active_provider || 'web_speech';
-  const ttsModelLabel = formatTtsModelLabel(ttsProviderLabel, settings.tts.model);
-  const ttsVoiceLabel = ttsProviderLabel.includes('gemini')
+  const rawTtsProvider = settings.tts.active_provider || 'web_speech';
+  const ttsProviderLabel =
+    rawTtsProvider === 'web_speech' ? 'Web Speech' : rawTtsProvider;
+  const rawTtsModelLabel = formatTtsModelLabel(rawTtsProvider, settings.tts.model);
+  const ttsModelLabel =
+    rawTtsModelLabel === 'web_speech' ? 'Web Speech' : rawTtsModelLabel;
+  const rawTtsVoice = rawTtsProvider.includes('gemini')
     ? settings.tts.gemini_voice || 'Kore'
     : settings.tts.voice || 'default';
+  const ttsVoiceLabel =
+    rawTtsVoice === 'default'
+      ? t('audiobooks.defaultVoiceShort', { defaultValue: 'Default' })
+      : rawTtsVoice;
   const ttsLicenseInfo = useMemo(
     () => resolveActiveTtsLicenseInfo(settings.tts.active_provider, settings.tts.model),
     [settings.tts.active_provider, settings.tts.model]

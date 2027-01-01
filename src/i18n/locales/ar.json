@@ -764,13 +764,13 @@
     "secondaryAlpha": "شفافية الترجمة الثانوية (Alpha):",
     "lineCharLimit": "حد الأحرف في السطر (التفاف النص):",
     "charsUnit": "أحرف",
-    "videoFfmpegShort": "فيديو (FFmpeg)",
+    "videoFfmpegShort": "استيراد فيديو",
     "queueBtn": "قائمة الانتظار ({{count}})",
     "emptyStateTitle": "لم يتم تحميل ملف ترجمة",
     "emptyStateDesc": "انقر على الزر أدناه أو اسحب ملف ترجمة (.srt، .ass، .ssa) أو ملف فيديو (.mkv، .mp4) لبدء التحرير والترجمة.",
     "selectFileFromDisk": "اختر ملفاً من القرص",
     "statusLabel": "الحالة:",
-    "statusReadyHint": "افتح ملف .srt أو .ass للبدء",
+    "statusReadyHint": "افتح ملف .srt أو .ass أو .ssa أو فيديو للبدء",
     "tableShortcutsHint": "نقر مزدوج = تحرير | نقر أيمن = قائمة الإزاحة (Shift للأعلى/للأسفل)",
     "translateRemaining": "ترجمة المتبقي",
     "stopBtn": "إيقاف",
@@ -4119,6 +4119,10 @@
       "baidu": "مفتاح API",
       "tesseract": "CLI كلاسيكي",
       "capture2text": "أداة CLI"
+    },
+    "ocrName": {
+      "rapid_ocr": "RapidOCR (ONNX أصلي)",
+      "pp_doclayout": "PP-DocLayout-S (تخطيط وفقاعات)"
     }
   },
   "common": {
@@ -5619,7 +5623,8 @@
     "workspaceScript": "النص",
     "workspaceQa": "الجودة",
     "workspaceSwitcherAria": "وضع مساحة عمل الكتاب الصوتي",
-    "spectrumToggleTooltip": "إظهار/إخفاء الطيف FFT"
+    "spectrumToggleTooltip": "إظهار/إخفاء الطيف FFT",
+    "defaultVoiceShort": "افتراضي"
   },
   "onboarding": {
     "title": "معالج إعداد الصوت والنماذج",
