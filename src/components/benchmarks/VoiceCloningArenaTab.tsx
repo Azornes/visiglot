@@ -3259,7 +3259,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   type="button"
                   onClick={handleSelectVisibleReady}
                   disabled={running || groupedModels.localReady.length === 0}
-                  className="hover:text-[var(--fg)] underline-offset-2 hover:underline cursor-pointer disabled:opacity-45"
+                  className="hover:text-[var(--fg)] underline-offset-2 hover:underline cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
                 >
                   {t('benchmarks.voiceArena.selectRunnableBtn', { defaultValue: 'Select ready' })}
                 </button>
@@ -3268,7 +3268,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   type="button"
                   onClick={() => setSelectedKeys(new Set())}
                   disabled={running || selectedRunnableCount === 0}
-                  className="hover:text-[var(--fg)] underline-offset-2 hover:underline cursor-pointer disabled:opacity-45"
+                  className="hover:text-[var(--fg)] underline-offset-2 hover:underline cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
                 >
                   {t('benchmarks.voiceArena.clearSelectionBtn', { defaultValue: 'Clear' })}
                 </button>

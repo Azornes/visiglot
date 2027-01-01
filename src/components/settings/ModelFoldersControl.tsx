@@ -99,26 +99,25 @@ export const ModelFoldersControl: React.FC<ModelFoldersControlProps> = ({
         label={t('settings.globalModelsDir')}
         description={t('settings.globalModelsDirDesc')}
         control={
-          <div className="w-full sm:w-96 space-y-1.5">
+          <div className="w-full sm:w-[30rem] flex items-center gap-2">
             <PathInput
               value={globalModelsDir}
               onChange={onGlobalModelsDirChange}
               placeholder={t('settings.globalModelsDirPlaceholder')}
               mode="directory"
               dialogTitle={t('settings.globalModelsDirDialogTitle')}
+              className="flex-1 min-w-0"
               inputClassName="!bg-[var(--bg)] h-[32px]"
             />
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => api.openModelsFolder()}
-                className="btn-secondary h-[30px] !py-0 !px-3 text-xs inline-flex items-center gap-1.5"
-                title={t('settings.openModelsFolder')}
-              >
-                <FolderOpen size={13} />
-                <span>{t('settings.openBtn')}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => api.openModelsFolder()}
+              className="btn-secondary h-[32px] !py-0 !px-3 text-xs inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+              title={t('settings.openModelsFolder')}
+            >
+              <FolderOpen size={13} />
+              <span>{t('settings.openBtn')}</span>
+            </button>
           </div>
         }
       />

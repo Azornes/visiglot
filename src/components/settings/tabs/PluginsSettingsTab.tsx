@@ -1055,7 +1055,7 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                             selectedPluginName: plugin.name,
                           })
                         }
-                        className="p-1 text-[var(--fg-dim)]/40 group-hover:text-[var(--fg)] transition-all group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 cursor-pointer"
+                        className="p-1 text-[var(--fg-dim)]/80 group-hover:text-[var(--fg)] transition-all group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 cursor-pointer"
                         title={t('plugin.showDetailsTooltip')}
                       >
                         <ChevronRight size={16} className="rtl:rotate-180" />

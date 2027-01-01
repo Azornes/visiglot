@@ -1,6 +1,6 @@
 {
   "nav": {
-    "ocr": "OCR Übersetzer",
+    "ocr": "OCR-Übersetzer",
     "subtitles": "Untertitel",
     "chat": "KI-Assistent",
     "benchmarks": "Benchmarks",
@@ -259,7 +259,7 @@
     "hotkeyModifierRequired": "Modifikatortaste erforderlich (Strg, Alt, Umschalt oder Win) oder Funktionstaste (F1-F12)",
     "hotkeyResetDefault": "Standard-Hotkey wiederherstellen",
     "hotkeyManualEdit": "Manuell bearbeiten",
-    "hotkeyNoShortcut": "Kein Hotkey festgelegt (Klicken zum Zuweisen)",
+    "hotkeyNoShortcut": "Nicht belegt (Klicken zum Zuweisen)",
     "hotkeyConflictPolish": "Kombination kollidiert mit polnischem Zeichen '{{char}}' (AltGr+{{key}})",
     "tags": {
       "local": "Lokal",
@@ -994,7 +994,7 @@
     "dubbingMixModeLabel": "Originalspur",
     "dubbingExportAudioBtn": "Audio exportieren",
     "dubbingExportVideoBtn": "Video exportieren",
-    "dubbingExportRestoreDefaultsBtn": "Standard wiederherstellen",
+    "dubbingExportRestoreDefaultsBtn": "Standardwerte wiederherstellen",
     "dubbingExportRestoreDefaultsTooltip": "Export- und Mix-Optionen für Synchronisation zurücksetzen",
     "dubbingMuxModalTitle": "Video-Muxer & Synchron-Export",
     "dubbingMuxModalSubtitle": "Videostreams prüfen, Spuren wählen, fertiges Synchron-Audio laden und Ducking einstellen.",
@@ -1448,7 +1448,7 @@
     "promptProfilesSection": "Übersetzungs-Prompt-Profile",
     "activePromptProfile": "Aktives Prompt-Profil",
     "activePromptProfileDesc": "Stil und Kontextanweisungen für das LLM-Modell",
-    "promptProfileGeneral": "Allgemein (General)",
+    "promptProfileGeneral": "Allgemein",
     "promptProfileEnPl": "Englisch → Polnisch (Natürliche Synchronisation)",
     "promptProfileCultivation": "Donghua / Xianxia (Kultivierungs-Terminologie)",
     "promptProfileCustom": "Eigener Prompt",
@@ -1511,15 +1511,15 @@
     "engineReadyNoKeysOrFiles": "Bereit (ohne API-Keys oder Zusatzdateien)",
     "engineReadyNoKeysOrModels": "Bereit (ohne API-Keys oder Modell-Downloads)",
     "hotkeyDictationDesc": "Startet Mikrofon-Diktat und fügt transkribierten Text automatisch am Cursor ein",
-    "hotkeyDictationLabel": "Sprachdiktat (Dictate & Paste)",
+    "hotkeyDictationLabel": "Sprachdiktat",
     "hotkeyRepasteLabel": "Letztes Transkript erneut einfügen",
     "hotkeyRepasteDesc": "Kopiert das zuletzt diktierte Ergebnis und fügt es in das aktive Fenster ein (optional, standardmäßig leer)",
     "hotkeyOcrDesc": "Ausgewählten Bildschirmbereich erfassen und Text sofort erkennen",
     "hotkeyOcrLabel": "Bildschirmbereich erfassen (OCR)",
     "hotkeyReplaceDesc": "Übersetzt markierten Text und ersetzt ihn sofort im aktiven Editor",
-    "hotkeyReplaceLabel": "Auswahl übersetzen & ersetzen (Translate & Replace)",
+    "hotkeyReplaceLabel": "Auswahl übersetzen & ersetzen",
     "hotkeySelectionDesc": "Zeigt ein schwebendes HUD-Fenster mit der Übersetzung des markierten Texts",
-    "hotkeySelectionLabel": "Auswahl-Übersetzung (Pop-up Selection)",
+    "hotkeySelectionLabel": "Auswahl-Übersetzung",
     "hotkeysSectionTitle": "Globale Windows-Hook-Tastenkürzel",
     "hotkeysSubtitle": "Globale Windows-Tastenkombinationen für jede App, jeden Browser und Vollbildspiele.",
     "llmApiKeyDesc": "Optional für lokale Server (Ollama, LM Studio). Erforderlich für Cloud-Anbieter.",
@@ -2249,8 +2249,8 @@
     "ttsAudiocppIdleUnloadHint": "Sekunden Leerlauf bis zum Entladen von audio.cpp-Modellen (0 = nie)",
     "ttsGlobalPronunciationTitle": "Globales Aussprachewörterbuch",
     "ttsGlobalPronunciationDesc": "Gilt für Dubbing und alle Hörbücher nach den projektbezogenen Regeln. Unterstützt Visiglot-JSON und W3C-PLS-1.0-XML.",
-    "dubbingThreeStageLabel": "Dreistufige Synchron-Adaption (Übersetzen → Prüfen → Anpassen)",
-    "dubbingThreeStageDesc": "Fügt einen zweiten LLM-Durchlauf hinzu, der Genauigkeit prüft und Zeilen an das Zeitfenster anpasst (~15 Zeichen/s). Verbraucht 2× Tokens; fällt bei Fehler auf Durchlauf 1 zurück.",
+    "dubbingThreeStageLabel": "Zweistufige Synchron-Adaption (Übersetzen → Prüfen & Anpassen)",
+    "dubbingThreeStageDesc": "Fügt einen zweiten LLM-Durchlauf hinzu, der die Genauigkeit prüft und Zeilen an das Zeitfenster anpasst (~15 Zeichen/s). Verbraucht 2× Tokens; fällt bei Fehler auf Durchlauf 1 zurück.",
     "ttsAudiocppRestartEveryShort": "Neustart / N",
     "ttsAudiocppRestartEveryHint": "audio.cpp-Worker alle N synthetisierte Segmente neu starten, um VRAM-Lecks zu vermeiden (0 = aus, 50–100 empfohlen)",
     "offlineModeLabel": "Offlinemodus (HF-Downloads sperren)",
@@ -4191,7 +4191,7 @@
     "currentPair": "Aktuelles Sprachpaar der App:",
     "deleteTitle": "Diese Vorlage löschen",
     "empty": "Keine gespeicherten Vorlagen. Füge das aktuelle Paar hinzu oder stelle Standards wieder her.",
-    "resetDefaults": "Standard wiederherstellen",
+    "resetDefaults": "Standardwerte wiederherstellen",
     "resetTooltip": "4 Standardvorlagen wiederherstellen (Chinesisch, Englisch, Japanisch, Koreanisch -> PL)",
     "saveAsNewTitle": "Als neue Vorlage speichern",
     "title": "Sprachvorlagen (Schnellauswahl)"
@@ -4304,7 +4304,7 @@
     "placeholder": "Zu Ansicht, Einstellung, Preset oder Aktion springen...",
     "empty": "Keine passenden Befehle gefunden.",
     "hint": "↑↓ Navigieren · Enter Ausführen · Esc Schließen",
-    "triggerLabel": "Sprung",
+    "triggerLabel": "Gehe zu",
     "triggerTooltip": "Befehlspalette (Ctrl+Shift+P)",
     "presetAppliedToast": "Sprach-Preset aktiviert: {{label}}",
     "categories": {
@@ -5180,7 +5180,7 @@
     "audiocppTitle": "Nativer audio.cpp-Server (GGUF)",
     "audiocppDesc": "C++/CUDA/Vulkan-Inferenz über 0xShug0/audio.cpp (150+ Audio-Modellfamilien ohne Python). Integriert: Drama 3, dots.tts, Fish Speech, VoxCPM 2, Qwen3-ASR, CrisperWhisper und ForcedAligner.",
     "audiocppRequiredFor": "Führt Fish Audio Drama 3 (GGUF), dots.tts, Fish Speech, VoxCPM 2, Qwen3-ASR, CrisperWhisper und ForcedAligner lokal in C++ aus.",
-    "otherEnginesHint": "Lokale LLMs (Ollama, LM Studio, llama.cpp) stellst du unter KI / LLM ein; Whistle Cactus, Piper ONNX und Pocket TTS findest du unter Sprache und TTS.",
+    "otherEnginesHint": "Lokale LLMs (Ollama, LM Studio, llama.cpp) stellen Sie unter „LLM & KI-Modelle“ ein; Whistle Cactus, Piper ONNX und Pocket TTS finden Sie unter „Spracherkennung (STT)“ und „Sprachsynthese (TTS)“.",
     "audiocppBackendLabel": "audio.cpp Rechen-Backend",
     "updateAudiocpp": "audio.cpp aktualisieren",
     "installAudiocpp": "audio.cpp einrichten",
@@ -5342,7 +5342,7 @@
     "openColorPaletteTooltip": "Farbpalette für dieses Feld öffnen"
   },
   "hotkeysSection": {
-    "tipBody": "Kürzel anklicken und neue Kombination drücken (z. B. Strg+Alt+Q oder F2). Esc bricht ab, Rücktaste löscht."
+    "tipBody": "Kürzel anklicken und neue Kombination drücken (z. B. Ctrl+Alt+Q oder F2). Esc bricht ab, Rücktaste löscht."
   },
   "appearanceSection": {
     "modeDescLight": "Helles Oberflächen-Design",

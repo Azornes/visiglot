@@ -102,13 +102,33 @@
 
 :root[data-theme="light"],
 [data-theme="light"] {
-  --fg-dim: #5c584f;
-  --border: #d4cfc3;
-  --border-strong: #b4ad9f;
+  --fg-dim: #504c44;
+  --border: #d0cabd;
+  --border-strong: #9c9485;
   --c-working: #1d4ed8;
   --c-awaiting_permission: #9a4b0b;
   --c-new: #0f6d46;
   --c-errored: #b42318;
+}
+
+:root[data-theme="light"] input::placeholder,
+:root[data-theme="light"] textarea::placeholder {
+  color: #5c584f;
+  opacity: 1;
+}
+
+:root[data-theme="light"] .help-tooltip-icon {
+  color: #524e46;
+  opacity: 0.92;
+}
+
+:root[data-theme="light"] .btn-secondary {
+  border-color: var(--border-strong);
+}
+
+:root[data-theme="light"] .bg-amber-400,
+:root[data-theme="light"] .bg-amber-500 {
+  background-color: #b45309;
 }
 
 :root[data-theme="light"] .switch input[type="checkbox"]:not(:checked) + .switch-track,
