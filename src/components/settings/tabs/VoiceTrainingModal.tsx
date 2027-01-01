@@ -30,8 +30,15 @@ import {
   getPolishTrainingProfile,
 } from '../../../services/voicePolishAdvisor';
 import { Modal, PathInput, ProgressBar, Switch } from '../../../shared-ui';
+import {
+  computeDownloadFraction,
+  formatDownloadEta,
+  formatModelBytes,
+} from '../../../utils/modelCenter';
 import { ManagedPathInput } from '../../common/ManagedPathInput';
 import type {
+  PythonModelDownloadProgress,
+  RuntimeModelInventoryItem,
   TorchRuntimeProfileChoice,
   VoiceProfile,
   VoiceTrainingClipMeta,
@@ -99,6 +106,55 @@ function engineToProfileModelId(engineId: string): string {
       return 'drama-3';
     default:
       return engineId;
+  }
+}
+
+function engineToCatalogTarget(engineId: string): {
+  backend: string;
+  modelPath: string;
+  hfRepo: string;
+} | null {
+  switch (engineId) {
+    case 'voxcpm2':
+      return { backend: 'voxcpm', modelPath: 'openbmb/VoxCPM2', hfRepo: 'openbmb/VoxCPM2' };
+    case 'qwen3-tts-1.7b-base':
+      return {
+        backend: 'audiocpp',
+        modelPath: 'qwen3-tts-1.7b-base',
+        hfRepo: 'Qwen/Qwen3-TTS-12Hz-1.7B-Base',
+      };
+    case 'chatterbox':
+      return {
+        backend: 'audiocpp',
+        modelPath: 'chatterbox',
+        hfRepo: 'ResembleAI/chatterbox',
+      };
+    case 'fish-s2-pro':
+      return {
+        backend: 'fish-speech',
+        modelPath: 'fishaudio/s2-pro',
+        hfRepo: 'fishaudio/s2-pro',
+      };
+    case 'fish-drama3':
+      return {
+        backend: 'audiocpp',
+        modelPath: 'drama-3',
+        hfRepo: 'fishaudio/drama-3',
+      };
+    case 'zonos3-mini':
+      return {
+        backend: 'audiocpp',
+        modelPath: 'zonos3-mini',
+        hfRepo: 'Zyphra/ZONOS3-Mini',
+      };
+    case 'qwen3-asr':
+      return {
+        backend: 'qwen3-asr',
+        modelPath: 'Qwen/Qwen3-ASR-1.7B',
+        hfRepo: 'Qwen/Qwen3-ASR-1.7B',
+      };
+    default:
+      return null;
   }
 }
 
@@ -210,6 +266,11 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
   const [showRestrictedEngines, setShowRestrictedEngines] = useState(!commercialSafeMode);
   const [customScriptPath, setCustomScriptPath] = useState('');
   const [baseModelPath, setBaseModelPath] = useState('');
+  const [hfBaseItem, setHfBaseItem] = useState<RuntimeModelInventoryItem | null>(null);
+  const [hfBaseLoading, setHfBaseLoading] = useState(false);
+  const [hfBaseJobId, setHfBaseJobId] = useState<string | null>(null);
+  const [hfBaseProgress, setHfBaseProgress] = useState<PythonModelDownloadProgress | null>(null);
+  const hfPollCancelledRef = useRef(false);
   const [runName, setRunName] = useState('character_voice');
   const [outputDir, setOutputDir] = useState('');
   const [preset, setPreset] = useState<VoiceTrainingPreset>('balanced');
@@ -253,6 +314,207 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
       qaAudioRef.current = null;
     }
     setPlayingQaId(null);
+  };
+
+  useEffect(() => {
+    hfPollCancelledRef.current = false;
+    return () => {
+      hfPollCancelledRef.current = true;
+    };
+  }, []);
+
+  const refreshHfBaseStatus = async (engineId: string): Promise<RuntimeModelInventoryItem | null> => {
+    const target = engineToCatalogTarget(engineId);
+    if (!target) {
+      setHfBaseItem(null);
+      return null;
+    }
+    setHfBaseLoading(true);
+    try {
+      const items = await api.getRuntimeModelInventory([
+        {
+          backend: target.backend,
+          displayName: target.hfRepo,
+          modelPath: target.modelPath,
+        },
+      ]);
+      const item = items[0] ?? null;
+      if (!hfPollCancelledRef.current) setHfBaseItem(item);
+      return item;
+    } catch {
+      if (!hfPollCancelledRef.current) setHfBaseItem(null);
+      return null;
+    } finally {
+      if (!hfPollCancelledRef.current) setHfBaseLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const target = engineToCatalogTarget(selectedEngineId);
+    let active = true;
+    if (!target) {
+      return;
+    }
+    api
+      .getRuntimeModelInventory([
+        {
+          backend: target.backend,
+          displayName: target.hfRepo,
+          modelPath: target.modelPath,
+        },
+      ])
+      .then((items) => {
+        if (active) setHfBaseItem(items[0] ?? null);
+      })
+      .catch(() => {
+        if (active) setHfBaseItem(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedEngineId]);
+
+  const downloadHfBaseWeights = async (engineId: string): Promise<void> => {
+    const target = engineToCatalogTarget(engineId);
+    if (!target) return;
+    setErrorMsg(null);
+    setHfBaseProgress(null);
+    const job = await api.startRuntimeModelDownload({
+      backend: target.backend,
+      modelPath: target.modelPath,
+      format: 'hf',
+    });
+    if (!hfPollCancelledRef.current) setHfBaseJobId(job.jobId);
+    try {
+      while (!hfPollCancelledRef.current) {
+        const st = await api.getRuntimeModelDownloadStatus(job.jobId);
+        if (hfPollCancelledRef.current) return;
+        if (st.progressPayload) {
+          setHfBaseProgress(st.progressPayload);
+        }
+        if (st.status === 'completed') {
+          await refreshHfBaseStatus(engineId);
+          return;
+        }
+        if (st.status === 'cancelled') {
+          throw new Error(t('voiceTraining.hfBaseCancelled'));
+        }
+        if (st.status === 'failed') {
+          throw new Error(st.error || t('modelCenter.downloadFailed'));
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 900));
+      }
+    } finally {
+      if (!hfPollCancelledRef.current) {
+        setHfBaseJobId(null);
+        setHfBaseProgress(null);
+      }
+    }
+  };
+
+  const handleManualHfBaseDownload = async () => {
+    try {
+      await downloadHfBaseWeights(selectedEngineId);
+      setInfoMsg(t('voiceTraining.hfBaseDownloadComplete'));
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  };
+
+  const handleCancelHfBaseDownload = async () => {
+    if (!hfBaseJobId) return;
+    try {
+      await api.cancelRuntimeModelDownload(hfBaseJobId);
+    } catch {
+      // ignore cancel race
+    }
+  };
+
+  const activeHfTarget = engineToCatalogTarget(selectedEngineId);
+  const hfBaseFraction = hfBaseProgress ? computeDownloadFraction(hfBaseProgress) : null;
+
+  const renderHfBaseWeightsBar = () => {
+    if (!activeHfTarget || baseModelPath.trim()) return null;
+    const matchesActiveTarget =
+      hfBaseItem?.backend === activeHfTarget.backend &&
+      hfBaseItem?.configuredReference === activeHfTarget.modelPath;
+    const ready = matchesActiveTarget && Boolean(hfBaseItem?.hfCacheDownloaded);
+    const isDownloading = Boolean(hfBaseJobId);
+    return (
+      <div className="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 space-y-2 text-[11px]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span className="font-semibold text-[var(--fg-heading)]">
+              {t('voiceTraining.hfBaseWeightsLabel')}:
+            </span>
+            <code className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg)] text-[var(--fg)] truncate max-w-[260px]">
+              {activeHfTarget.hfRepo}
+            </code>
+            {hfBaseLoading ? (
+              <Loader2 size={12} className="animate-spin text-[var(--fg-dim)]" />
+            ) : ready ? (
+              <span
+                className="text-[10px] px-1.5 py-0.5 rounded-full font-medium tabular-nums"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--c-working) 15%, transparent)',
+                  color: 'var(--c-working)',
+                }}
+              >
+                {t('voiceTraining.hfBaseReady', {
+                  size: formatModelBytes(matchesActiveTarget ? hfBaseItem?.hfCacheSizeBytes : null),
+                })}
+              </span>
+            ) : (
+              <span
+                className="text-[10px] px-1.5 py-0.5 rounded-full font-medium"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--c-processing) 15%, transparent)',
+                  color: 'var(--c-processing)',
+                }}
+              >
+                {t('voiceTraining.hfBaseMissing')}
+              </span>
+            )}
+          </div>
+          {isDownloading ? (
+            <button
+              type="button"
+              onClick={() => void handleCancelHfBaseDownload()}
+              className="btn-secondary inline-flex items-center gap-1 text-[10px] !py-1 !px-2 text-[var(--c-errored)]"
+            >
+              <X size={11} />
+              {t('modelCenter.cancel')}
+            </button>
+          ) : !ready ? (
+            <button
+              type="button"
+              disabled={oneClickBusy || hfBaseLoading}
+              onClick={() => void handleManualHfBaseDownload()}
+              className="btn-secondary inline-flex items-center gap-1 text-[10px] !py-1 !px-2"
+            >
+              <Download size={11} />
+              {t('voiceTraining.hfBaseDownloadBtn')}
+            </button>
+          ) : null}
+        </div>
+        {isDownloading && (
+          <div className="space-y-1">
+            <div className="flex flex-wrap justify-between gap-2 text-[10px] text-[var(--fg-dim)]">
+              <span className="truncate">{hfBaseProgress?.currentFile || activeHfTarget.hfRepo}</span>
+              <span>
+                {hfBaseFraction !== null
+                  ? `${Math.round(hfBaseFraction * 100)}%`
+                  : t('modelCenter.preparing')}
+                {hfBaseProgress ? ` · ${formatModelBytes(hfBaseProgress.downloadedBytes)}` : ''}
+                {hfBaseProgress?.totalBytes ? ` / ${formatModelBytes(hfBaseProgress.totalBytes)}` : ''}
+                {hfBaseProgress?.etaSeconds ? ` · ETA ${formatDownloadEta(hfBaseProgress.etaSeconds)}` : ''}
+              </span>
+            </div>
+            <ProgressBar variant="bar" percent={hfBaseFraction !== null ? hfBaseFraction * 100 : 12} />
+          </div>
+        )}
+      </div>
+    );
   };
 
   useEffect(() => {
@@ -895,6 +1157,15 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
         }
       }
 
+      // Stage 2b: Auto-download raw HF safetensors training weights if missing
+      if (!baseModelPath.trim() && engineToCatalogTarget(selectedEngineId)) {
+        const latestInv = await refreshHfBaseStatus(selectedEngineId);
+        if (!latestInv?.hfCacheDownloaded) {
+          currentStageLabel = t('voiceTraining.hfBaseWeightsLabel');
+          await downloadHfBaseWeights(selectedEngineId);
+        }
+      }
+
       // Stage 3: Launch training & await completion
       currentStageLabel = t('voiceTraining.pipelineStageTrain');
       setPipelineStage('train');
@@ -1223,6 +1494,8 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
               </div>
             </div>
           </div>
+
+          {renderHfBaseWeightsBar()}
 
           <div className="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2277,6 +2550,8 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
             </label>
           </div>
 
+          {renderHfBaseWeightsBar()}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="space-y-1">
               <span className="text-[11px] text-[var(--fg-dim)]">
@@ -2303,6 +2578,8 @@ export const VoiceTrainingModal: React.FC<VoiceTrainingModalProps> = ({
               />
             </div>
           </div>
+
+          {renderHfBaseWeightsBar()}
 
           <div className="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
