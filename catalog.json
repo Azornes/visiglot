@@ -3350,7 +3350,7 @@
           "trainingVramGb": 16,
           "license": "Apache-2.0",
           "commercialSafe": true,
-          "notes": "audio.cpp family: qwen3_tts (tasks: tts, clon; 0.6B, ~0.9B with 12 Hz codec, 24 kHz). 10 languages (no native Polish). Lighter/faster than 1.7B-Base (4-6 GB inf. VRAM vs 6-8 GB) but more sensitive to reference noise. Official single-speaker SFT (QwenLM/Qwen3-TTS/finetuning/sft_12hz.py) + stable PEFT LoRA (instavar/qwen3-tts-lora-finetuning, >=16 GB VRAM for SFT). Full session LoRA and merge_lora.py in audio.cpp."
+          "notes": "audio.cpp family: qwen3_tts (tasks: tts, clon; 0.6B, ~0.9B with 12 Hz codec, 24 kHz, Apache-2.0). 10 languages (no native Polish). Official SFT + PEFT LoRA LIVE-VERIFIED on RTX 4090 (lr=2e-6, cap max_new_tokens=200 to prevent EOS loop on PL S2): zero-shot S1 WER 11.1% / SPK 58.9%, pilot (212 st) S1 SPK 64.6%, full (533 st) S1 WER 33.3% / SPK 75.6% (+16.7 pp) & S2 SPK 76.9% (+13.5 pp). Full session LoRA and merge_lora.py in audio.cpp."
         }
       },
       {
@@ -3553,7 +3553,7 @@
           "trainingVramGb": null,
           "license": "CC-BY-NC (weights, since 2026-07-03); Apache-2.0 (code); Boson Higgs Audio 2 Community License (tokenizer)",
           "commercialSafe": false,
-          "notes": "audio.cpp family: omnivoice (tasks: tts, clon, vdes). 646 languages (581k h), incl. confirmed Polish 911.68 h and 21/24 EU languages directly verified (mt/sk/sl not confirmed in truncated docs table). LICENSE TRAP: on 2026-07-03 weights changed from Apache-2.0 to CC-BY-NC due to Emilia data; Higgs v2 tokenizer has its own Community License. Official PEFT LoRA + omnivoice-merge-lora; Voice Design trained on ZH/EN only. No runtime LoRA in audio.cpp v0.9.9 (requires merge & reconversion)."
+          "notes": "audio.cpp family: omnivoice (tasks: tts, clon, vdes). 646 languages (581k h), incl. confirmed Polish 911.68 h and 21/24 EU languages (mt/sk/sl unconfirmed in truncated docs table). LICENSE TRAP: 2026-07-03 weights changed Apache-2.0 -> CC-BY-NC (Emilia); Higgs v2 tokenizer has its own Community License. Official PEFT LoRA + omnivoice-merge-lora LIVE-VERIFIED on RTX 4090 (transformers 5.x, disable use_kernels, patch WebDataset gopen for D: paths, prefetch_factor=None when num_workers=0): zero-shot PL S1 WER 0.0% / SPK 74.6%, pilot (40 st, 72s) S1 WER 0.0% / SPK 73.2%, full (160 st, 179s) S1 WER 0.0% / SPK 71.1% & S2 SPK 76.0% (+4.6 pp). No runtime LoRA in audio.cpp v0.9.9 (requires merge & reconversion)."
         }
       },
       {
