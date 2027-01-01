@@ -296,6 +296,43 @@ test('modelCenter — grades, speed levels, and picks match benchmark rubric', (
 
   assert.equal(recommendQuantForHardware(cohere2.quants, 'cpu', cohere2.defaultQuant), 'Q4_K_M');
   assert.equal(recommendQuantForHardware(cohere2.quants, 'gpu-high', cohere2.defaultQuant), 'Q8_0');
+  assert.equal(
+    recommendQuantForHardware(
+      [
+        { quant: 'Q8_0', filename: 'm-q8.gguf', sizeBytes: 2.2 * 1024 ** 3 },
+        { quant: 'BF16', filename: 'm-bf16.gguf', sizeBytes: 4.0 * 1024 ** 3 },
+        { quant: 'F16', filename: 'm-f16.gguf', sizeBytes: 4.0 * 1024 ** 3 },
+      ],
+      'gpu-high',
+      'Q8_0',
+      { vramGb: 24, preferFullPrecision: true }
+    ),
+    'BF16'
+  );
+  assert.equal(
+    recommendQuantForHardware(
+      [
+        { quant: 'Q8_0', filename: 'm-q8.gguf', sizeBytes: 6.0 * 1024 ** 3 },
+        { quant: 'BF16', filename: 'm-bf16.gguf', sizeBytes: 12.0 * 1024 ** 3 },
+      ],
+      'gpu-high',
+      'Q8_0',
+      { vramGb: 24, preferFullPrecision: true }
+    ),
+    'Q8_0'
+  );
+  assert.equal(
+    recommendQuantForHardware(
+      [
+        { quant: 'Q8_0', filename: 'm-q8.gguf', sizeBytes: 2.2 * 1024 ** 3 },
+        { quant: 'F16', filename: 'm-f16.gguf', sizeBytes: 4.0 * 1024 ** 3 },
+      ],
+      'gpu-high',
+      'Q8_0',
+      { vramGb: 24, preferFullPrecision: false }
+    ),
+    'Q8_0'
+  );
   assert.ok((estimateVramGbFromSize(cohere2.quants[0].sizeBytes) ?? 0) > 0);
 
   const cpuPicks = computeCatalogPicks(items, ['en', 'pl'], 'cpu');

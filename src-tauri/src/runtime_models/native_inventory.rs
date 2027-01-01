@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use super::{
-    ModelInventoryRequest, ModelQuantOption, PythonBackendRuntimeStatus, PythonLoadedModelInfo,
-    PythonModelBackendInfo, PythonModelCacheEntry, PythonModelCacheSummary, PythonModelCatalogItem,
-    PythonModelInventoryItem, PythonModelOperationResult,
+    ModelInventoryRequest, ModelQuantOption, PythonBackendRuntimeStatus, PythonCudaMemoryStatus,
+    PythonLoadedModelInfo, PythonModelBackendInfo, PythonModelCacheEntry, PythonModelCacheSummary,
+    PythonModelCatalogItem, PythonModelInventoryItem, PythonModelOperationResult,
 };
 use crate::audiocpp::process::inspect_drama3_gguf_models_in_dirs;
 
@@ -1494,6 +1494,7 @@ pub fn native_runtime_status(
     transcribe_loaded_model: Option<(String, bool, i32)>,
     transcribe_pid: Option<u32>,
     cuda_available: bool,
+    cuda_memory: Option<PythonCudaMemoryStatus>,
 ) -> PythonBackendRuntimeStatus {
     let adapters = native_backend_list(audiocpp_installed, transcribe_installed, cuda_available);
     let mut loaded_model_details = Vec::new();
@@ -1525,7 +1526,7 @@ pub fn native_runtime_status(
         restart_count: 0,
         last_error: None,
         last_started_at: None,
-        cuda_memory: None,
+        cuda_memory,
         loaded_model_details,
     }
 }

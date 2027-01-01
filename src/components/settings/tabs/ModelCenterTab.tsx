@@ -77,6 +77,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
 
   const [filter, setFilter] = useState<ModelCapabilityFilter>('all');
   const [commercialSafeOnly, setCommercialSafeOnly] = useState(false);
+  const [preferFullPrecisionPref, setPreferFullPrecisionPref] = useState<boolean | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeDownloads, setActiveDownloads] = useState<Record<string, ActiveDownloadState>>({});
   const [dramaProgress, setDramaProgress] = useState<AudioCppDownloadProgress | null>(null);
@@ -275,7 +276,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     let active = true;
     const applyPrefs = (s: {
       speech?: { preferred_languages?: string[]; language?: string; local_asr_device?: string };
-      ui?: { commercial_safe_mode?: boolean };
+      ui?: { commercial_safe_mode?: boolean; prefer_full_precision_quants?: boolean | null };
     }) => {
       const prefs = s.speech?.preferred_languages;
       if (Array.isArray(prefs) && prefs.length > 0) {
@@ -285,6 +286,11 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
       }
       setForcedCpuMode((s.speech?.local_asr_device || '').toLowerCase() === 'cpu');
       setCommercialSafeOnly(Boolean(s.ui?.commercial_safe_mode));
+      setPreferFullPrecisionPref(
+        typeof s.ui?.prefer_full_precision_quants === 'boolean'
+          ? s.ui.prefer_full_precision_quants
+          : null
+      );
     };
     api
       .getSettings()
@@ -384,6 +390,34 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
       }),
     [inventory, filter, searchQuery, commercialSafeOnly, catalogByRef]
   );
+
+  const effectivePreferFullPrecision =
+    preferFullPrecisionPref ??
+    (hardwareTier === 'gpu-high' && detectedGpuVramGb != null && detectedGpuVramGb >= 15.5);
+
+  const quantOptions = useMemo(
+    () => ({
+      vramGb: detectedGpuVramGb,
+      preferFullPrecision: effectivePreferFullPrecision,
+    }),
+    [detectedGpuVramGb, effectivePreferFullPrecision]
+  );
+
+  const handleTogglePreferFullPrecision = useCallback(() => {
+    const next = !effectivePreferFullPrecision;
+    setPreferFullPrecisionPref(next);
+    void api
+      .getSettings()
+      .then((current) =>
+        api.saveSettings({
+          ...current,
+          ui: { ...current.ui, prefer_full_precision_quants: next },
+        })
+      )
+      .catch((err) =>
+        logger.warn('ModelCenter', 'Failed persisting prefer_full_precision_quants', err)
+      );
+  }, [effectivePreferFullPrecision]);
 
   const handleToggleCommercialSafe = useCallback(() => {
     setCommercialSafeOnly((prev) => {
@@ -699,7 +733,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
       const quants = item.availableQuants?.length ? item.availableQuants : (catalogMeta?.quants ?? []);
       const q =
         selectedQuants[itemKey] ||
-        recommendQuantForHardware(quants, hardwareTier, catalogMeta?.defaultQuant) ||
+        recommendQuantForHardware(quants, hardwareTier, catalogMeta?.defaultQuant, quantOptions) ||
         undefined;
       await handleStartModelDownload(item, q);
     }
@@ -830,6 +864,9 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
         t={t}
         hardwareTier={hardwareTier}
         detectedGpuVramGb={detectedGpuVramGb}
+        preferFullPrecision={effectivePreferFullPrecision}
+        onTogglePreferFullPrecision={handleTogglePreferFullPrecision}
+        quantOptions={quantOptions}
         preferredLanguages={preferredLanguages}
         pickSummaryLabels={pickSummaryLabels}
         filter={filter}

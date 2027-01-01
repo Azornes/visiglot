@@ -14,6 +14,7 @@ import type {
   HardwareTier,
   ModelCapabilityFilter,
   ModelInventoryGroup,
+  QuantRecommendationOptions,
 } from '../../../../utils/modelCenter';
 import type {
   AudioCppDownloadProgress,
@@ -27,6 +28,9 @@ export interface ModelCenterInventorySectionProps {
   t: TFunction;
   hardwareTier: HardwareTier;
   detectedGpuVramGb: number | null;
+  preferFullPrecision: boolean;
+  onTogglePreferFullPrecision: () => void;
+  quantOptions: QuantRecommendationOptions;
   preferredLanguages: string[];
   pickSummaryLabels: Array<{
     key: string;
@@ -70,6 +74,9 @@ export const ModelCenterInventorySection: React.FC<ModelCenterInventorySectionPr
   t,
   hardwareTier,
   detectedGpuVramGb,
+  preferFullPrecision,
+  onTogglePreferFullPrecision,
+  quantOptions,
   preferredLanguages,
   pickSummaryLabels,
   filter,
@@ -134,6 +141,23 @@ export const ModelCenterInventorySection: React.FC<ModelCenterInventorySectionPr
             <span className="text-[11px] text-[var(--fg-dim)]">
               ({preferredLanguages.join(', ')})
             </span>
+            {hardwareTier === 'gpu-high' && detectedGpuVramGb != null && (
+              <button
+                type="button"
+                aria-pressed={preferFullPrecision}
+                onClick={onTogglePreferFullPrecision}
+                title={t('modelCenter.quantModeTooltip')}
+                className={`text-[10.5px] px-2 py-0.5 rounded-full border font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  preferFullPrecision
+                    ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+                    : 'border-[var(--border)] bg-[var(--bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {preferFullPrecision
+                  ? t('modelCenter.quantModeFull')
+                  : t('modelCenter.quantModeBalanced')}
+              </button>
+            )}
           </div>
           {pickSummaryLabels.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
@@ -267,6 +291,7 @@ export const ModelCenterInventorySection: React.FC<ModelCenterInventorySectionPr
                   catalogByRef={catalogByRef}
                   activeDownloads={activeDownloads}
                   hardwareTier={hardwareTier}
+                  quantOptions={quantOptions}
                   preferredLanguages={preferredLanguages}
                   catalogPicks={catalogPicks}
                   selectedQuants={selectedQuants}

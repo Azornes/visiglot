@@ -96,6 +96,8 @@ pub struct UiSettings {
     pub last_seen_version: String,
     #[serde(default = "default_false")]
     pub commercial_safe_mode: bool,
+    #[serde(default)]
+    pub prefer_full_precision_quants: Option<bool>,
     #[serde(default = "default_false")]
     pub offline_mode: bool,
     #[serde(default = "default_true")]
@@ -230,6 +232,7 @@ impl Default for UiSettings {
             onboarding_completed: true,
             last_seen_version: String::new(),
             commercial_safe_mode: false,
+            prefer_full_precision_quants: None,
             offline_mode: false,
             auto_check_updates: true,
             auto_download_updates: true,

@@ -765,6 +765,7 @@ export interface UiSettings {
   onboarding_completed?: boolean;
   last_seen_version?: string;
   commercial_safe_mode?: boolean;
+  prefer_full_precision_quants?: boolean | null;
   offline_mode?: boolean;
   auto_check_updates?: boolean;
   auto_download_updates?: boolean;

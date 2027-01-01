@@ -10,6 +10,7 @@ import {
   type ModelRuntimeRequirement,
   type ModelSortDir,
   type ModelSortKey,
+  type QuantRecommendationOptions,
 } from '../../../../utils/modelCenter';
 import type {
   AudioCppDownloadProgress,
@@ -34,6 +35,7 @@ export interface ModelCenterGroupCardProps {
   catalogByRef: Map<string, RuntimeModelCatalogItem>;
   activeDownloads: Record<string, ActiveDownloadState>;
   hardwareTier: HardwareTier;
+  quantOptions?: QuantRecommendationOptions;
   preferredLanguages: string[];
   catalogPicks: Map<string, 'recommended' | 'fastest' | 'accurate'>;
   selectedQuants: Record<string, string>;
@@ -100,6 +102,7 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
   catalogByRef,
   activeDownloads,
   hardwareTier,
+  quantOptions,
   preferredLanguages,
   catalogPicks,
   selectedQuants,
@@ -148,7 +151,8 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
         item,
         meta,
         hardwareTier,
-        selectedQuants[key]
+        selectedQuants[key],
+        quantOptions
       );
       if (!hasSpeed && metrics.displaySpeed !== null) {
         hasSpeed = true;
@@ -159,7 +163,7 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
       if (hasQuality && hasSpeed && hasQuant) break;
     }
     return { showQuality: hasQuality, showSpeed: hasSpeed, showQuant: hasQuant };
-  }, [group.allItems, catalogByRef, preferredLanguages, hardwareTier, selectedQuants]);
+  }, [group.allItems, catalogByRef, preferredLanguages, hardwareTier, selectedQuants, quantOptions]);
 
   const gridTemplate = useMemo(() => {
     const cols = ['minmax(0,1fr)'];
@@ -172,7 +176,13 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
   }, [showQuality, showSpeed, showQuant]);
 
   const visibleItems = useMemo(() => {
-    const sortCtx = { catalogByRef, preferredLanguages, hardwareTier, selectedQuants };
+    const sortCtx = {
+      catalogByRef,
+      preferredLanguages,
+      hardwareTier,
+      selectedQuants,
+      quantOptions,
+    };
     const sortedPrimary = sortInventoryItems(
       group.primaryItems,
       sortState.key,
@@ -196,6 +206,7 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
     preferredLanguages,
     hardwareTier,
     selectedQuants,
+    quantOptions,
   ]);
 
   const normalizedPkg = group.package.trim().toLowerCase();
@@ -372,6 +383,7 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
                   activeJob={activeDownloads[itemKey]}
                   activeHfJob={activeDownloads[`${itemKey}::hf`]}
                   hardwareTier={hardwareTier}
+                  quantOptions={quantOptions}
                   preferredLanguages={preferredLanguages}
                   catalogPicks={catalogPicks}
                   selectedQuant={selectedQuants[itemKey]}

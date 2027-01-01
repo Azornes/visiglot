@@ -16,9 +16,10 @@ use crate::runtime_models::{
     self, MigrationPlanParams, ModelInventoryRequest, ModelLoadRequest, ModelManagementRequest,
     ModelMigrationResult, ModelStorageOverview, NativeHfDownloadState, PythonBackendJobStart,
     PythonBackendJobStatus, PythonBackendRuntimeStatus, PythonBackendStatus,
-    PythonModelCacheSummary, PythonModelCatalogItem, PythonModelInventoryItem,
-    PythonModelOperationResult, PythonSetupStatus, build_storage_overview,
-    delete_duplicate_copy_checked, execute_model_migration, is_path_within_allowed_roots,
+    PythonCudaMemoryStatus, PythonModelCacheSummary, PythonModelCatalogItem,
+    PythonModelInventoryItem, PythonModelOperationResult, PythonSetupStatus,
+    build_storage_overview, delete_duplicate_copy_checked, execute_model_migration,
+    is_path_within_allowed_roots,
 };
 use crate::runtime_utils::{background_command, command_succeeds};
 use crate::speech::{
@@ -237,6 +238,11 @@ pub(crate) async fn runtime_model_backend_status(
 ) -> Result<PythonBackendRuntimeStatus, String> {
     let (audiocpp_installed, audiocpp_running, transcribe_installed, cuda_available) =
         runtime_capabilities(audiocpp_state.inner(), settings_manager.inner());
+    let cuda_memory = if cuda_available {
+        query_cuda_memory_status()
+    } else {
+        None
+    };
     let supervisor = get_transcribe_supervisor();
     Ok(native_runtime_status(
         audiocpp_installed,
@@ -245,6 +251,7 @@ pub(crate) async fn runtime_model_backend_status(
         supervisor.loaded_worker_summary(),
         supervisor.active_worker_pid(),
         cuda_available,
+        cuda_memory,
     ))
 }
 
@@ -1014,6 +1021,61 @@ pub(crate) fn check_ffmpeg() -> bool {
     command_succeeds("ffmpeg", &["-version"]) && command_succeeds("ffprobe", &["-version"])
 }
 
+fn parse_nvidia_smi_memory(stdout: &str) -> Option<PythonCudaMemoryStatus> {
+    let mut best: Option<PythonCudaMemoryStatus> = None;
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let cols: Vec<&str> = trimmed.split(',').map(str::trim).collect();
+        if cols.len() < 4 {
+            continue;
+        }
+        let Ok(index) = cols[0].parse::<usize>() else {
+            continue;
+        };
+        let Ok(total_mib) = cols[1].parse::<u64>() else {
+            continue;
+        };
+        let Ok(free_mib) = cols[2].parse::<u64>() else {
+            continue;
+        };
+        let used_mib = cols[3].parse::<u64>().unwrap_or_else(|_| total_mib.saturating_sub(free_mib));
+        let candidate = PythonCudaMemoryStatus {
+            available: total_mib > 0,
+            device: Some(index),
+            allocated_bytes: used_mib.saturating_mul(1024 * 1024),
+            reserved_bytes: used_mib.saturating_mul(1024 * 1024),
+            free_bytes: Some(free_mib.saturating_mul(1024 * 1024)),
+            total_bytes: Some(total_mib.saturating_mul(1024 * 1024)),
+        };
+        if best
+            .as_ref()
+            .and_then(|b| b.total_bytes)
+            .unwrap_or(0)
+            < candidate.total_bytes.unwrap_or(0)
+        {
+            best = Some(candidate);
+        }
+    }
+    best
+}
+
+fn query_cuda_memory_status() -> Option<PythonCudaMemoryStatus> {
+    let output = background_command("nvidia-smi")
+        .args([
+            "--query-gpu=index,memory.total,memory.free,memory.used",
+            "--format=csv,noheader,nounits",
+        ])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    parse_nvidia_smi_memory(&String::from_utf8_lossy(&output.stdout))
+}
+
 fn query_cuda_gpus() -> Vec<(usize, String)> {
     let output = background_command("nvidia-smi")
         .args(["--query-gpu=index,name", "--format=csv,noheader"])
@@ -1186,5 +1248,16 @@ mod tests {
         let expected_extra = std::fs::canonicalize(&extra_dir).unwrap_or(extra_dir);
         assert!(dirs.contains(&expected_extra));
         assert!(dirs.contains(&local_asr_dir));
+    }
+
+    #[test]
+    fn parse_nvidia_smi_memory_picks_largest_gpu_in_bytes() {
+        let sample = "0, 8192, 7000, 1192\n1, 24564, 23100, 1464\n";
+        let mem = super::parse_nvidia_smi_memory(sample).expect("parsed cuda mem");
+        assert!(mem.available);
+        assert_eq!(mem.device, Some(1));
+        assert_eq!(mem.total_bytes, Some(24564 * 1024 * 1024));
+        assert_eq!(mem.free_bytes, Some(23100 * 1024 * 1024));
+        assert_eq!(mem.allocated_bytes, 1464 * 1024 * 1024);
     }
 }

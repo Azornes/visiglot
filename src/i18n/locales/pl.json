@@ -5392,6 +5392,9 @@
       "cpu": "Tylko CPU"
     },
     "quantSelectLabel": "Kwantyzacja",
+    "quantModeFull": "★ Pełna precyzja (BF16/F16)",
+    "quantModeBalanced": "★ Balans (Q8_0)",
+    "quantModeTooltip": "Po włączeniu gwiazdka wskazuje BF16/F16 dla modeli mieszczących się komfortowo poniżej 65% wykrytego VRAM karty; większe modele spadają do Q8_0 lub mniejszego.",
     "commercialSafeOnly": "Bezpieczne komercyjnie",
     "commercialSafeTooltip": "Pokaż wyłącznie modele na licencjach MIT / Apache-2.0 / BSD / CC-BY-4.0",
     "licenseSafe": "Licencja bezpieczna komercyjnie",

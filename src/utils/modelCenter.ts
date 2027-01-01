@@ -266,10 +266,16 @@ export function estimateVramGbFromSize(
   return Math.round(Math.max(0.8, gb * 1.45 + 0.4) * 10) / 10;
 }
 
+export interface QuantRecommendationOptions {
+  vramGb?: number | null;
+  preferFullPrecision?: boolean;
+}
+
 export function recommendQuantForHardware(
   quants: readonly ModelQuantOption[],
   tier: HardwareTier,
-  defaultQuant?: string | null
+  defaultQuant?: string | null,
+  options?: QuantRecommendationOptions
 ): string | null {
   if (quants.length === 0) return defaultQuant ?? null;
   const byName = new Map(quants.map((q) => [q.quant.toUpperCase(), q]));
@@ -299,6 +305,22 @@ export function recommendQuantForHardware(
       return pickFirst(['Q8_0', 'Q6_K', 'Q5_K_M', 'Q4_K_M']) ?? defaultQuant ?? quants[0].quant;
     }
     return pickFirst(['Q6_K', 'Q5_K_M', 'Q4_K_M', 'Q8_0']) ?? defaultQuant ?? quants[0].quant;
+  }
+  if (
+    options?.preferFullPrecision &&
+    typeof options.vramGb === 'number' &&
+    Number.isFinite(options.vramGb) &&
+    options.vramGb > 0
+  ) {
+    const budgetGb = options.vramGb * 0.65;
+    for (const qName of ['BF16', 'F16']) {
+      const candidate = byName.get(qName);
+      if (!candidate) continue;
+      const neededGb = estimateVramGbFromSize(candidate.sizeBytes);
+      if (neededGb !== null && neededGb <= budgetGb) {
+        return candidate.quant;
+      }
+    }
   }
   return pickFirst(['Q8_0', 'Q6_K', 'F16', 'BF16', 'Q5_K_M', 'Q4_K_M']) ?? defaultQuant ?? quants[0].quant;
 }
@@ -621,13 +643,15 @@ export interface SortInventoryContext {
   preferredLanguages: readonly string[];
   hardwareTier: HardwareTier;
   selectedQuants: Readonly<Record<string, string>>;
+  quantOptions?: QuantRecommendationOptions;
 }
 
 export function getDisplayMetricsForItem(
   item: RuntimeModelInventoryItem,
   catalogMeta: RuntimeModelCatalogItem | undefined,
   hardwareTier: HardwareTier,
-  selectedQuant?: string
+  selectedQuant?: string,
+  quantOptions?: QuantRecommendationOptions
 ): {
   rowQuants: ModelQuantOption[];
   recQuant: string | null;
@@ -640,7 +664,12 @@ export function getDisplayMetricsForItem(
   const rowQuants = item.availableQuants?.length
     ? item.availableQuants
     : (catalogMeta?.quants ?? []);
-  const recQuant = recommendQuantForHardware(rowQuants, hardwareTier, catalogMeta?.defaultQuant);
+  const recQuant = recommendQuantForHardware(
+    rowQuants,
+    hardwareTier,
+    catalogMeta?.defaultQuant,
+    quantOptions
+  );
   const chosenQuant = selectedQuant || item.installedQuant || recQuant || '';
   const chosenQuantObj = rowQuants.find(
     (q) => q.quant.toUpperCase() === chosenQuant.toUpperCase()
@@ -685,7 +714,8 @@ export function sortInventoryItems(
       item,
       meta,
       ctx.hardwareTier,
-      ctx.selectedQuants[key]
+      ctx.selectedQuants[key],
+      ctx.quantOptions
     );
     if (sortKey === 'speed') return metrics.displaySpeed;
     return metrics.displayDiskBytes;

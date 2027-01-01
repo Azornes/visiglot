@@ -25,6 +25,7 @@ import {
   parseModelRowTitle,
   resolveModelLicenseTier,
   type HardwareTier,
+  type QuantRecommendationOptions,
 } from '../../../../utils/modelCenter';
 import type {
   AudioCppDownloadProgress,
@@ -40,6 +41,7 @@ export interface ModelCenterInventoryRowProps {
   activeJob: ActiveDownloadState | undefined;
   activeHfJob: ActiveDownloadState | undefined;
   hardwareTier: HardwareTier;
+  quantOptions?: QuantRecommendationOptions;
   preferredLanguages: string[];
   catalogPicks: Map<string, 'recommended' | 'fastest' | 'accurate'>;
   selectedQuant: string | undefined;
@@ -68,6 +70,7 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
   activeJob,
   activeHfJob,
   hardwareTier,
+  quantOptions,
   preferredLanguages,
   catalogPicks,
   selectedQuant,
@@ -250,7 +253,7 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
     displayDiskBytes,
     displayVramGb,
     displaySpeed,
-  } = getDisplayMetricsForItem(item, catalogMeta, hardwareTier, selectedQuant);
+  } = getDisplayMetricsForItem(item, catalogMeta, hardwareTier, selectedQuant, quantOptions);
 
   const grade = computeModelGrade(catalogMeta, preferredLanguages);
   const speedLevel = computeModelSpeedLevel(displaySpeed);

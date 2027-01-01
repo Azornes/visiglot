@@ -5392,6 +5392,9 @@
       "cpu": "المعالج فقط"
     },
     "quantSelectLabel": "التكميم",
+    "quantModeFull": "★ دقة كاملة (BF16/F16)",
+    "quantModeBalanced": "★ متوازن (Q8_0)",
+    "quantModeTooltip": "عند التفعيل، تُميَّز BF16/F16 للنماذج التي تتسع بسهولة ضمن أقل من 65٪ من ذاكرة VRAM المكتشفة، وإلا يتم الرجوع إلى Q8_0 أو أصغر.",
     "commercialSafeOnly": "آمن تجارياً",
     "commercialSafeTooltip": "إظهار نماذج MIT / Apache-2.0 / BSD / CC-BY-4.0 فقط",
     "licenseSafe": "ترخيص آمن للاستخدام التجاري",
