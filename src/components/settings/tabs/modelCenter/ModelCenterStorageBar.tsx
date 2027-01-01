@@ -351,7 +351,8 @@ export const ModelCenterStorageBar: React.FC<ModelCenterStorageBarProps> = ({
       : 0;
 
   const totalStoredBytes =
-    (overview?.modelsDirSizeBytes ?? 0) + (overview?.hfCacheSizeBytes ?? 0);
+    (overview?.modelsDirSizeBytes ?? 0) + (overview?.hfCacheSizeBytes ?? 0) ||
+    (cacheSummary?.totalBytes ?? 0);
   const reclaimableBytes = cacheSummary?.reclaimableBytes ?? 0;
   const cacheEntryCount = cacheSummary?.entries.length ?? 0;
 

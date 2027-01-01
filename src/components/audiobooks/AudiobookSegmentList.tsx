@@ -197,7 +197,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                   isSelected
                     ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
                     : isZeroSecondary
-                      ? 'border-[var(--border)]/70 bg-[var(--control-bg)]/50 text-[var(--fg-dim)] opacity-60 hover:opacity-100 hover:text-[var(--fg)]'
+                      ? 'border-[var(--border)] bg-[var(--control-bg)]/65 text-[var(--fg-dim)] opacity-90 hover:opacity-100 hover:text-[var(--fg)]'
                       : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
               >
@@ -233,7 +233,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                 type="submit"
                 data-testid="audiobook-range-btn"
                 disabled={!rangeSpec.trim() || isGenerating}
-                className="h-7 px-2 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[10.5px] font-medium disabled:opacity-45 cursor-pointer"
+                className="h-7 px-2 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[10.5px] font-medium disabled:opacity-80 disabled:text-[var(--fg-dim)] cursor-pointer"
               >
                 {t('audiobooks.regenRange', { defaultValue: 'Regen range' })}
               </button>
