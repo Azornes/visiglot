@@ -158,8 +158,17 @@ export function isModelInstalled(
   });
 }
 
-function cleanLabel(raw: string): string {
-  return raw.split('—')[0].trim();
+function cleanLabel(raw: string, modelId?: string): string {
+  const base = raw.split('—')[0].trim();
+  const idLow = (modelId ?? '').toLowerCase();
+  if (idLow === 'dots-studio/dots.tts-mf' || base === 'MF') return 'Dots.TTS MF';
+  if (idLow === 'dots-studio/dots.tts-soar' || base === 'SOAR') return 'Dots.TTS SOAR';
+  if (idLow === 'dots-studio/dots.tts-base' || base === 'Base') return 'Dots.TTS Base';
+  if (idLow === 'fishaudio/s2-pro' || base === 'S2 Pro') return 'Fish Audio S2 Pro';
+  if (idLow === 'zonos3-mini-raw-ref' || /raw-reference encoder/i.test(base)) {
+    return 'ZONOS3-Mini (Raw-Ref)';
+  }
+  return base;
 }
 
 export function buildVoiceArenaModels(
@@ -197,7 +206,7 @@ export function buildVoiceArenaModels(
       catalogModelId: cat?.value ?? null,
       trainingEngineId: eng.id,
       backend: cat?.backend ?? 'training-only',
-      label: cat?.label ? cleanLabel(cat.label) : eng.label.split('(')[0].trim(),
+      label: cat?.label ? cleanLabel(cat.label, cat.value) : cleanLabel(eng.label.split('(')[0].trim(), eng.id),
       category,
       license,
       licenseTier,
@@ -243,7 +252,7 @@ export function buildVoiceArenaModels(
       catalogModelId: catId,
       trainingEngineId: null,
       backend: cat.backend,
-      label: cat.label ? cleanLabel(cat.label) : catId,
+      label: cat.label ? cleanLabel(cat.label, catId) : catId,
       category: 'tts',
       license,
       licenseTier,

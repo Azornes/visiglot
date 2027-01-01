@@ -150,7 +150,7 @@ export const HudStabilityLabsSection: React.FC<HudStabilityLabsSectionProps> = (
               data-testid="run-stability-test-btn"
               disabled={Boolean(testingEngineId) || isBatchRunning}
               onClick={() => onTestOcrStability(stabilityOcrId)}
-              className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Zap size={13} />
               <span>{t('benchmarks.labs.measure3FramesBtn', { defaultValue: 'Measure 3 frames' })}</span>
@@ -238,7 +238,7 @@ export const HudStabilityLabsSection: React.FC<HudStabilityLabsSectionProps> = (
                   data-testid="run-noisy-ocr-e2e-btn"
                   disabled={Boolean(testingEngineId) || isBatchRunning}
                   onClick={() => onTestNoisyOcrE2E(selectedLabTranslatorId, activeNoisy.id)}
-                  className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[11px] font-bold cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Test cleaner.rs + {selectedLabTranslatorId}
                 </button>
@@ -323,7 +323,7 @@ export const HudStabilityLabsSection: React.FC<HudStabilityLabsSectionProps> = (
             data-testid="run-e2e-pipeline-btn"
             disabled={Boolean(testingEngineId) || isBatchRunning}
             onClick={() => onRunTrueE2ePipeline(e2eOcrId, e2eTranslatorId, e2eSceneId)}
-            className="self-end px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+            className="self-end px-3 py-1.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           >
             <Play size={13} />
             <span>{t('benchmarks.labs.runE2eBtn', { defaultValue: 'Run E2E' })}</span>
@@ -370,7 +370,7 @@ export const HudStabilityLabsSection: React.FC<HudStabilityLabsSectionProps> = (
               data-testid="run-hud-churn-btn"
               disabled={Boolean(testingEngineId) || isBatchRunning}
               onClick={() => onRunHudChurnTest(stabilityOcrId)}
-              className="px-3 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+              className="px-3 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               {t('benchmarks.labs.runChurnBtn', {
                 engine: stabilityOcrId,
@@ -409,7 +409,7 @@ export const HudStabilityLabsSection: React.FC<HudStabilityLabsSectionProps> = (
             data-testid="run-hud-batch-btn"
             disabled={Boolean(testingEngineId) || isBatchRunning}
             onClick={() => onRunHudBatchTest(selectedLabTranslatorId, selectedHudBatchPackId)}
-            className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
           >
             {t('benchmarks.labs.testHudBatchBtn', {
               engine: selectedLabTranslatorId,
@@ -478,7 +478,7 @@ export const HudStabilityLabsSection: React.FC<HudStabilityLabsSectionProps> = (
             data-testid="run-degradation-sweep-btn"
             disabled={Boolean(testingEngineId) || isBatchRunning}
             onClick={() => onRunDegradationSweep(stabilityOcrId)}
-            className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
           >
             {t('benchmarks.labs.runDegradationBtn', {
               engine: stabilityOcrId,
@@ -539,7 +539,7 @@ export const HudStabilityLabsSection: React.FC<HudStabilityLabsSectionProps> = (
             data-testid="run-diacritics-rtl-btn"
             disabled={Boolean(testingEngineId) || isBatchRunning}
             onClick={() => onRunDiacriticsRtlTest(stabilityOcrId)}
-            className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
           >
             {t('benchmarks.labs.runDiacriticsBtn', {
               engine: stabilityOcrId,
@@ -599,7 +599,7 @@ export const HudStabilityLabsSection: React.FC<HudStabilityLabsSectionProps> = (
             type="button"
             data-testid="run-fuzzy-cache-btn"
             onClick={onRunFuzzyCacheBenchmark}
-            className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-bold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
           >
             {t('benchmarks.labs.simulateFuzzyCacheBtn', { defaultValue: 'Simulate Fuzzy Cache' })}
           </button>
@@ -656,7 +656,7 @@ export const HudStabilityLabsSection: React.FC<HudStabilityLabsSectionProps> = (
             data-testid="run-hybrid-pipeline-btn"
             disabled={Boolean(testingEngineId) || isBatchRunning}
             onClick={() => onRunHybridVsSingleBenchmark(selectedHybridComboId)}
-            className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
           >
             {t('benchmarks.labs.compareHybridBtn', { defaultValue: 'Compare 2-Stage vs 1-Stage' })}
           </button>
@@ -752,7 +752,7 @@ export const HudStabilityLabsSection: React.FC<HudStabilityLabsSectionProps> = (
             data-testid="run-scraper-preflight-btn"
             disabled={Boolean(testingEngineId) || isBatchRunning}
             onClick={onRunScraperPreflight}
-            className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
           >
             {t('benchmarks.labs.runPreflightBtn', { defaultValue: 'Check Health Before Gaming' })}
           </button>

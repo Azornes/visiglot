@@ -219,7 +219,8 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
             layerMode: layerMode === 'final_overlay' ? 'final_overlay' : 'flat_fill',
             flatFillAlpha,
             cleanReference: cleanFrameSnapshot,
-            computeAudit: Boolean(onPixelQualityComputedRef.current),
+            computeAudit:
+              layerMode === 'final_overlay' && Boolean(onPixelQualityComputedRef.current),
           });
           if (auditSample) {
             pixelQualitySamples.push(auditSample);
@@ -255,47 +256,69 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
             ctx.restore();
           }
 
-          // Badge showing exact bleed-through percentage on block
-          ctx.save();
-          const badgeText = t('benchmarks.inspector.bleedBadge', {
-            pct: ev.ghostingBleedPct,
-            defaultValue: 'Bleed: {{pct}}%',
-          });
-          ctx.font = 'bold 10px monospace';
-          const bw = ctx.measureText(badgeText).width + 10;
-          const bx = ev.detectedTightBounds.x + ev.detectedTightBounds.w - bw;
-          const by = Math.max(4, ev.detectedTightBounds.y - 16);
-          ctx.fillStyle = ev.ghostingBleedPct > 6 ? '#dc2626' : '#d97706';
-          ctx.beginPath();
-          ctx.roundRect(bx, by, bw, 15, 4);
-          ctx.fill();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(badgeText, bx + 5, by + 11);
-          ctx.restore();
+          // Badge anchored cleanly outside/below the block (only for selected block or severe bleed to keep labels legible)
+          const showBleedPill =
+            selectedBlockId === gt.id ||
+            (selectedBlockId === null && ev.ghostingBleedPct > 6);
+          if (showBleedPill) {
+            ctx.save();
+            const badgeText = t('benchmarks.inspector.bleedBadge', {
+              pct: ev.ghostingBleedPct,
+              defaultValue: 'Bleed: {{pct}}%',
+            });
+            ctx.font = 'bold 9.5px monospace';
+            const bw = ctx.measureText(badgeText).width + 8;
+            const bx = Math.max(
+              4,
+              Math.min(w - bw - 4, ev.detectedTightBounds.x + ev.detectedTightBounds.w - bw)
+            );
+            const preferredAbove = ev.detectedTightBounds.y - 18;
+            const by =
+              preferredAbove >= 4
+                ? preferredAbove
+                : Math.min(h - 17, ev.detectedTightBounds.y + ev.detectedTightBounds.h + 3);
+            ctx.fillStyle = ev.ghostingBleedPct > 6 ? '#dc2626' : '#d97706';
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, 14, 3);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(badgeText, bx + 4, by + 10.5);
+            ctx.restore();
+          }
         } else {
-          // 0% Ghosting clean badge
-          ctx.save();
-          const badgeText = t('benchmarks.inspector.cleanBadge', {
-            pct: ev.ghostingBleedPct,
-            defaultValue: 'Clean ({{pct}}%)',
-          });
-          ctx.font = 'bold 10px monospace';
-          const bw = ctx.measureText(badgeText).width + 10;
-          const bx = ev.detectedTightBounds.x + ev.detectedTightBounds.w - bw;
-          const by = Math.max(4, ev.detectedTightBounds.y - 16);
-          ctx.fillStyle = '#059669';
-          ctx.beginPath();
-          ctx.roundRect(bx, by, bw, 15, 4);
-          ctx.fill();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(badgeText, bx + 5, by + 11);
-          ctx.restore();
+          // 0% Ghosting clean badge (only for selected block to avoid visual clutter)
+          if (selectedBlockId === gt.id) {
+            ctx.save();
+            const badgeText = t('benchmarks.inspector.cleanBadge', {
+              pct: ev.ghostingBleedPct,
+              defaultValue: 'Clean ({{pct}}%)',
+            });
+            ctx.font = 'bold 9.5px monospace';
+            const bw = ctx.measureText(badgeText).width + 8;
+            const bx = Math.max(
+              4,
+              Math.min(w - bw - 4, ev.detectedTightBounds.x + ev.detectedTightBounds.w - bw)
+            );
+            const preferredAbove = ev.detectedTightBounds.y - 18;
+            const by =
+              preferredAbove >= 4
+                ? preferredAbove
+                : Math.min(h - 17, ev.detectedTightBounds.y + ev.detectedTightBounds.h + 3);
+            ctx.fillStyle = '#059669';
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, 14, 3);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(badgeText, bx + 4, by + 10.5);
+            ctx.restore();
+          }
         }
         continue;
       }
 
       // Sample inpainted canvas background pixels inside solvedLayout.renderBox for WCAG 2.1 contrast audit
-      if (onWcagContrastComputedRef.current) {
+      // Strictly gate to 'final_overlay' so debug layers never corrupt reported readability metrics
+      if (layerMode === 'final_overlay' && onWcagContrastComputedRef.current) {
         try {
           const rbx = Math.max(0, Math.min(w - 1, Math.round(ev.solvedLayout.renderBox.x)));
           const rby = Math.max(0, Math.min(h - 1, Math.round(ev.solvedLayout.renderBox.y)));
@@ -390,7 +413,8 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
 
     ctx.restore();
 
-    if (onPixelQualityComputedRef.current) {
+    // Only overwrite pixel-audit / WCAG telemetry when viewing the real 'final_overlay' layer
+    if (layerMode === 'final_overlay' && onPixelQualityComputedRef.current) {
       if (pixelQualitySamples.length === 0) {
         onPixelQualityComputedRef.current(null);
       } else {
@@ -410,14 +434,12 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
           ),
           evaluatedPixels: pixelQualitySamples.reduce((s, x) => s + x.evaluatedPixels, 0),
           referenceMode:
-            cleanFrameSnapshot && layerMode === 'final_overlay'
-              ? 'true_clean_bg'
-              : 'perimeter_estimate',
+            cleanFrameSnapshot ? 'true_clean_bg' : 'perimeter_estimate',
         });
       }
     }
 
-    if (onWcagContrastComputedRef.current) {
+    if (layerMode === 'final_overlay' && onWcagContrastComputedRef.current) {
       onWcagContrastComputedRef.current(
         wcagSamples.length > 0 ? aggregateFrameWcagReadability(wcagSamples) : null
       );

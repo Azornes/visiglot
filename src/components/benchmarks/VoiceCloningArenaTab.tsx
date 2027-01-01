@@ -134,7 +134,7 @@ function formatDelta(
 
 function licenseBadgeTone(tier: VoiceArenaModelEntry['licenseTier']): string {
   if (tier === 'commercial-safe') {
-    return 'text-[var(--c-new)]';
+    return 'text-[var(--fg-dim)]';
   }
   if (tier === 'non-commercial') {
     return 'text-[var(--c-errored)]';
@@ -651,8 +651,14 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
     }, [allModels, showcaseByModelKey, results, language, promptText]);
 
     const polishSummary = useMemo(
-      () => summarizePolishReadiness(Array.from(polishAssessmentsByKey.values())),
-      [polishAssessmentsByKey]
+      () =>
+        summarizePolishReadiness(
+          allModels
+            .filter((m) => m.runnableInArena)
+            .map((m) => polishAssessmentsByKey.get(m.key))
+            .filter((x): x is PolishReadinessAssessment => Boolean(x))
+        ),
+      [allModels, polishAssessmentsByKey]
     );
 
     const filteredModels = useMemo(
@@ -1327,8 +1333,20 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
       const r = results[row.key];
       const isRunningRow = running && activeModelKey === row.key;
       const checked = effectiveSelectedKeys.has(row.key);
+      const plAssessForRow = polishAssessmentsByKey.get(row.key);
+      const showPlInlineDot = row.polishNative && plAssessForRow?.tier !== 'strong';
+      const roleHint =
+        row.key === 'zonos3-mini-raw-ref'
+          ? t('benchmarks.voiceArena.roleHintRawRef', { defaultValue: 'Optional raw-audio encoder (+3 GB VRAM)' })
+          : row.key === 'qwen3-tts-0.6b-base'
+            ? t('benchmarks.voiceArena.roleHintQwen06b', { defaultValue: 'Compact base model for cloning' })
+            : row.key === 'qwen3-tts-1.7b-base'
+              ? t('benchmarks.voiceArena.roleHintQwen17b', { defaultValue: 'High-quality base model for cloning' })
+              : row.key === 'qwen3-tts-1.7b-voicedesign'
+                ? t('benchmarks.voiceArena.roleHintQwenDesign', { defaultValue: 'Prompt-designed voices (no ref cloning)' })
+                : null;
       const capabilitySummary = [
-        row.polishNative ? 'PL' : null,
+        showPlInlineDot ? 'PL' : null,
         row.supportsZeroShotClone ? t('benchmarks.voiceArena.capClone', { defaultValue: 'Clone' }) : null,
         row.supportsRuntimeLora
           ? t('benchmarks.voiceArena.capRuntimeLoraShort', { defaultValue: 'LoRA' })
@@ -1358,14 +1376,16 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                 row.runnableInArena && row.installed && !running ? 'cursor-pointer' : 'cursor-default'
               }`}
             >
-              <input
-                type="checkbox"
-                checked={checked && row.installed}
-                disabled={!row.runnableInArena || !row.installed || running}
-                onChange={() => toggleModelSelection(row.key)}
-                className="accent-[var(--accent)] mt-0.5 shrink-0 disabled:opacity-40"
-                aria-label={row.label}
-              />
+              {row.runnableInArena && row.installed && (
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={running}
+                  onChange={() => toggleModelSelection(row.key)}
+                  className="accent-[var(--accent)] mt-0.5 shrink-0 disabled:opacity-40"
+                  aria-label={row.label}
+                />
+              )}
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="text-[12.5px] font-semibold text-[var(--fg-heading)]">
@@ -1423,6 +1443,11 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                     <span>{shortLicense(row.license)}</span>
                   </span>
                 </div>
+                {roleHint && (
+                  <div className="text-[10px] text-[var(--fg-dim)]/85 mt-0.5">
+                    {roleHint}
+                  </div>
+                )}
               </div>
             </label>
 
@@ -1433,6 +1458,17 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   <span>
                     {t('benchmarks.voiceArena.runningLabel', { defaultValue: 'Generating...' })}
                   </span>
+                </span>
+              ) : !row.runnableInArena ? (
+                <span
+                  title={t('benchmarks.voiceArena.unavailableReasonTip', {
+                    defaultValue: 'Requires training or separate runtime; unavailable for live synthesis in this mode.',
+                  })}
+                  className="text-[10px] px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] whitespace-nowrap"
+                >
+                  {t(`benchmarks.voiceArena.compat.${compat.reasonKey}`, {
+                    defaultValue: t('benchmarks.voiceArena.trainingOnlyBadge', { defaultValue: 'Unavailable' }),
+                  })}
                 </span>
               ) : !row.installed ? (
                 onOpenModelCenter ? (
@@ -2337,7 +2373,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
           {/* LEFT COLUMN — Step 1: Voice source & test line */}
           <section
-            className={`lg:col-span-5 rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3.5 space-y-3 transition-opacity ${
+            className={`lg:col-span-5 lg:sticky lg:top-4 lg:self-start rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3.5 space-y-3 transition-opacity ${
               groupedModels.localReady.length === 0 ? 'opacity-60' : ''
             }`}
           >
@@ -3102,10 +3138,15 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                 ) : (
                   <div className="flex flex-wrap items-center justify-between gap-2 py-2 px-2.5 rounded-lg border border-dashed border-[var(--border)] text-[11px] text-[var(--fg-dim)]">
                     <span>
-                      {t('benchmarks.voiceArena.noLocalMatches', {
-                        defaultValue:
-                          'No locally installed models match this mode/filter yet. Expand the catalog below to inspect all models.',
-                      })}
+                      {allModels.some((m) => m.installed)
+                        ? t('benchmarks.voiceArena.noLocalMatches', {
+                            defaultValue:
+                              'No locally installed models match this mode/filter yet. Expand the catalog below to inspect all models.',
+                          })
+                        : t('benchmarks.voiceArena.noModelsInstalledYet', {
+                            defaultValue:
+                              'No TTS models are installed on this PC yet. Download a model from the catalog below or Model Center.',
+                          })}
                     </span>
                     {onOpenModelCenter && (
                       <button
@@ -3205,7 +3246,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                 <button
                   type="button"
                   onClick={handleSelectVisibleReady}
-                  disabled={running}
+                  disabled={running || groupedModels.localReady.length === 0}
                   className="hover:text-[var(--fg)] underline-offset-2 hover:underline cursor-pointer disabled:opacity-45"
                 >
                   {t('benchmarks.voiceArena.selectRunnableBtn', { defaultValue: 'Select ready' })}
@@ -3214,7 +3255,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                 <button
                   type="button"
                   onClick={() => setSelectedKeys(new Set())}
-                  disabled={running}
+                  disabled={running || selectedRunnableCount === 0}
                   className="hover:text-[var(--fg)] underline-offset-2 hover:underline cursor-pointer disabled:opacity-45"
                 >
                   {t('benchmarks.voiceArena.clearSelectionBtn', { defaultValue: 'Clear' })}
@@ -3269,10 +3310,14 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                   >
                     <Play size={12} />
                     <span>
-                      {t('benchmarks.voiceArena.runSelectedBtn', {
-                        count: selectedRunnableCount,
-                        defaultValue: 'Compare selected ({{count}})',
-                      })}
+                      {selectedRunnableCount === 1
+                        ? t('benchmarks.voiceArena.runSingleBtn', {
+                            defaultValue: 'Generate sample (1)',
+                          })
+                        : t('benchmarks.voiceArena.runSelectedBtn', {
+                            count: selectedRunnableCount,
+                            defaultValue: 'Compare selected ({{count}})',
+                          })}
                     </span>
                   </button>
                 )}

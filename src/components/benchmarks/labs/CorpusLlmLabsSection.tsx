@@ -132,7 +132,7 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
               onClick={() => onChangeCorpusDirection(dir.id)}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
                 corpusDirection === dir.id
-                  ? 'bg-sky-500/20 text-sky-300 border-sky-500/45'
+                  ? 'bg-[var(--panel-hover)] text-[var(--fg-heading)] border-[var(--border-strong)]'
                   : 'bg-[var(--panel)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)]'
               }`}
             >
@@ -162,7 +162,7 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
               data-testid="run-contrastive-suite-btn"
               disabled={Boolean(testingEngineId) || isBatchRunning}
               onClick={() => onRunContrastiveSuite(selectedLabTranslatorId)}
-              className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer transition-colors"
+              className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
             >
               {t('benchmarks.labs.runContrastiveBtn', {
                 defaultValue: 'Test contrastive pairs',
@@ -196,7 +196,7 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
                 data-testid="run-extended-corpus-btn"
                 disabled={Boolean(testingEngineId) || isBatchRunning}
                 onClick={() => onRunExtendedCorpusPack(selectedLabTranslatorId, corpusDirection)}
-                className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
               >
                 {corpusDirection === 'dictionary'
                   ? t('benchmarks.labs.testDictionaryBtn', { defaultValue: 'Test Dictionary (5 entries)' })
@@ -364,7 +364,7 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
                     onClick={() => onChangeCorpusDomainFilter(dom.id)}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                        ? 'bg-[var(--panel-hover)] text-[var(--fg-heading)] border-[var(--border-strong)]'
                         : 'bg-[var(--panel)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)]'
                     }`}
                   >
@@ -524,7 +524,7 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
                                 ev.outputText
                               )
                             }
-                            className="px-2 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white disabled:opacity-50 border border-[var(--border)] text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                            className="px-2 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg-heading)] text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
                           >
                             <Scale size={11} />
                             <span>
@@ -574,7 +574,7 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
               data-testid="run-glossary-compliance-btn"
               disabled={Boolean(testingEngineId) || isBatchRunning}
               onClick={() => onRunGlossaryCompliance(selectedLabTranslatorId)}
-              className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               {t('benchmarks.labs.testGlossaryBtn', {
                 defaultValue: 'Test Glossary (5 lines)',

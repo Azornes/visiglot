@@ -594,6 +594,46 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             )}
           </div>
 
+          {layerMode === 'bounds_geometry' && (
+            <div
+              data-testid="inspector-geometry-legend"
+              className="flex flex-wrap items-center gap-x-4 gap-y-1 px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)]/50 border border-[var(--border)]/70 text-[10.5px] text-[var(--fg-dim)]"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-0 border-t-2 border-dashed border-emerald-400" aria-hidden="true" />
+                <span>{t('benchmarks.inspector.legendSafeBounds', { defaultValue: 'Safe area' })}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-0 border-t-2 border-cyan-400" aria-hidden="true" />
+                <span>{t('benchmarks.inspector.legendOcrBounds', { defaultValue: 'OCR tight box' })}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-0 border-t-2 border-amber-400" aria-hidden="true" />
+                <span>{t('benchmarks.inspector.legendRenderBox', { defaultValue: 'Solved render box' })}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-0 border-t-2 border-dotted border-red-400" aria-hidden="true" />
+                <span>{t('benchmarks.inspector.legendOverMerge', { defaultValue: 'Over-merge warning' })}</span>
+              </span>
+            </div>
+          )}
+
+          {layerMode === 'ghosting_heatmap' && (
+            <div
+              data-testid="inspector-ghosting-legend"
+              className="flex flex-wrap items-center gap-x-4 gap-y-1 px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)]/50 border border-[var(--border)]/70 text-[10.5px] text-[var(--fg-dim)]"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-red-500/50 border border-red-500" aria-hidden="true" />
+                <span>{t('benchmarks.inspector.legendBleedZone', { defaultValue: 'Original text bleed (>6% highlighted; click block for exact value)' })}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-600" aria-hidden="true" />
+                <span>{t('benchmarks.inspector.legendCleanZone', { defaultValue: 'Clean inpainting (≤1%)' })}</span>
+              </span>
+            </div>
+          )}
+
           <OverlayInspectorCanvas
             scene={selectedScene}
             evaluation={inspectorEvaluation}
@@ -826,7 +866,8 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                     activeBlockEval.ghostingBleedPct <= 2.5 ? 'text-emerald-400' : 'text-red-400'
                   }`}
                 >
-                  Ghosting {activeBlockEval.ghostingBleedPct}%
+                  {t('benchmarks.inspector.ghostColShort', { defaultValue: 'Bleed' })}{' '}
+                  {activeBlockEval.ghostingBleedPct}%
                 </span>
               </div>
 
@@ -902,7 +943,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 <span>{t('benchmarks.inspectorClickImageHint', { defaultValue: 'Click a block on the image' })}</span>
                 <span className="flex items-center gap-2.5">
                   <span>WCAG</span>
-                  <span>Ghost</span>
+                  <span>{t('benchmarks.inspector.ghostColShort', { defaultValue: 'Bleed' })}</span>
                 </span>
               </div>
             )}
@@ -972,6 +1013,14 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             </h3>
             <span
               data-testid="ab-winner-badge"
+              title={
+                abReport.recommendedWinner === 'tie' &&
+                (abReport.deltaGhostingPct < 0 || abReport.deltaPsnrDb > 0)
+                  ? t('benchmarks.inspector.abMinorGainHint', {
+                      defaultValue: 'Minor improvement below the 0.8 pt weighted winner threshold',
+                    })
+                  : undefined
+              }
               className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${
                 abReport.recommendedWinner === 'B'
                   ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35'
@@ -984,7 +1033,9 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 ? t('benchmarks.inspector.abWinnerB', { defaultValue: 'Variant B wins' })
                 : abReport.recommendedWinner === 'A'
                   ? t('benchmarks.inspector.abWinnerA', { defaultValue: 'Variant A wins' })
-                  : t('benchmarks.inspector.abTie', { defaultValue: 'Tie (≈0 pts)' })}
+                  : abReport.deltaGhostingPct < 0 || abReport.deltaPsnrDb > 0
+                    ? t('benchmarks.inspector.abSlightEdgeB', { defaultValue: 'Tie (slight edge B)' })
+                    : t('benchmarks.inspector.abTie', { defaultValue: 'Tie (≈0 pts)' })}
             </span>
           </div>
 
@@ -1053,9 +1104,21 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           </div>
         </div>
 
+        <p
+          data-testid="ab-reference-scope-note"
+          className="text-[10.5px] text-[var(--fg-dim)] -mt-1"
+        >
+          {t('benchmarks.inspector.abReferenceScopeNote', {
+            defaultValue:
+              'Simulated on ideal ground-truth boxes to compare Visiglot layout presets independently of the selected OCR engine errors shown above.',
+          })}
+        </p>
+
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 font-mono text-[11px] tabular-nums">
           <div className="p-2.5 rounded-lg bg-[var(--control-bg)]/60 border border-[var(--border)]">
-            <span className="text-[9.5px] uppercase text-[var(--fg-dim)] block">Ghosting (A → B)</span>
+            <span className="text-[9.5px] uppercase text-[var(--fg-dim)] block">
+              {t('benchmarks.inspector.abBleedLabel', { defaultValue: 'Bleed (A → B)' })}
+            </span>
             <div className="flex items-baseline justify-between gap-2 mt-0.5">
               <span className="font-bold text-[var(--fg-heading)]">
                 {abReport.metricsA.avgGhostingPct}% → {abReport.metricsB.avgGhostingPct}%
@@ -1102,7 +1165,9 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           </div>
 
           <div className="p-2.5 rounded-lg bg-[var(--control-bg)]/60 border border-[var(--border)]">
-            <span className="text-[9.5px] uppercase text-[var(--fg-dim)] block">Overflow (A → B)</span>
+            <span className="text-[9.5px] uppercase text-[var(--fg-dim)] block">
+              {t('benchmarks.inspector.abOverflowLabel', { defaultValue: 'Overflow (A → B)' })}
+            </span>
             <div className="flex items-baseline justify-between gap-2 mt-0.5">
               <span className="font-bold text-[var(--fg-heading)]">
                 {abReport.metricsA.avgOverflowPct}% → {abReport.metricsB.avgOverflowPct}%

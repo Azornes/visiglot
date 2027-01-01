@@ -129,7 +129,7 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
             data-testid="run-subtitle-chunk-btn"
             disabled={Boolean(testingEngineId) || isBatchRunning}
             onClick={() => onTestSubtitleChunkPack(selectedLabTranslatorId, selectedChunkPackId)}
-            className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-[11px] font-bold cursor-pointer"
+            className="px-3 py-1.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
           >
             {t('benchmarks.labs.testPackBtn', { defaultValue: 'Test Pack' })}
           </button>
@@ -183,7 +183,7 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
               data-testid="run-contextual-dialogue-btn"
               disabled={Boolean(testingEngineId) || isBatchRunning}
               onClick={() => onRunContextualDialoguePack(selectedLabTranslatorId, selectedDialoguePackId)}
-              className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[11px] font-bold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               {t('benchmarks.labs.testEngineBtn', {
                 engine: selectedLabTranslatorId,
@@ -231,7 +231,7 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
               data-testid="run-ass-deep-audit-btn"
               disabled={Boolean(testingEngineId) || isBatchRunning}
               onClick={() => onRunAssDeepAudit(selectedLabTranslatorId)}
-              className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[11px] font-bold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               Audit ASS + CPS ({selectedLabTranslatorId})
             </button>
@@ -273,7 +273,7 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
           data-testid="burst-stress-lab"
           className="bg-[var(--control-bg)]/35 border border-[var(--border)] rounded-xl p-4 flex flex-col gap-2.5"
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 text-[13px] font-bold text-[var(--fg-heading)]">
               <Activity size={15} className="text-[var(--accent)]" />
               Burst 5× (Rate-Limit HTTP 429)
@@ -296,7 +296,7 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
                 data-testid="run-burst-stress-btn"
                 disabled={Boolean(testingEngineId) || isBatchRunning}
                 onClick={() => onRunBurstStressTest(burstTranslatorId)}
-                className="px-2.5 py-1 rounded-lg bg-[var(--accent)] text-white text-[11px] font-bold cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
               >
                 Burst 5×
               </button>
@@ -338,7 +338,7 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
           data-testid="adversarial-lab"
           className="bg-[var(--control-bg)]/35 border border-[var(--border)] rounded-xl p-4 flex flex-col gap-2.5"
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 text-[13px] font-bold text-[var(--fg-heading)]">
               <ShieldAlert size={15} className="text-[var(--accent)]" />
               Adversarial BiDi RTL &amp; Injection ({ADVERSARIAL_EDGE_CASES.length})
@@ -348,7 +348,7 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
               data-testid="run-adversarial-btn"
               disabled={Boolean(testingEngineId) || isBatchRunning}
               onClick={() => onRunAdversarialSuite(selectedLabTranslatorId)}
-              className="px-2.5 py-1 rounded-lg bg-[var(--accent)] text-white text-[11px] font-bold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               {t('benchmarks.labs.runEngineBtn', {
                 engine: selectedLabTranslatorId,
@@ -418,7 +418,7 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
               data-testid="run-stt-benchmark-btn"
               disabled={Boolean(testingEngineId) || isBatchRunning}
               onClick={() => onRunSttBenchmark(sttEngineId)}
-              className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               {t('benchmarks.labs.testSttBtn', { defaultValue: 'Test STT (WAV → Text)' })}
             </button>
@@ -477,7 +477,7 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
               data-testid="run-tts-benchmark-btn"
               disabled={Boolean(testingEngineId) || isBatchRunning}
               onClick={() => onRunTtsBenchmark(ttsEngineId)}
-              className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 text-[11px] font-bold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               {t('benchmarks.labs.testTtsBtn', { defaultValue: 'Test TTS (Voice Synthesis)' })}
             </button>
@@ -524,7 +524,7 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
                   data-testid="run-dubbing-benchmark-btn"
                   disabled={Boolean(testingEngineId) || isBatchRunning}
                   onClick={() => onRunDubbingBenchmark(ttsEngineId, sttEngineId)}
-                  className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {t('benchmarks.labs.testDubbingLoopBtn', { defaultValue: 'Benchmark Dubbing Loop' })}
                 </button>

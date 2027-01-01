@@ -29,20 +29,20 @@ export interface PendingStatusBadgeProps {
 }
 
 export const PendingStatusBadge: React.FC<PendingStatusBadgeProps> = ({ engine }) => {
-  const { t } = useTranslation();
   const classification = classifyBenchmarkError(engine.pendingReason, engine.failedOnUserPc);
   if (!engine.failedOnUserPc && classification.category === 'pending') {
+    const rawReason = (engine.pendingReason || '').trim();
+    const isRedundant = /^oczekuje na przetestowanie/i.test(rawReason);
     return (
       <div
-        className="flex items-center gap-2 text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1"
-        title={engine.pendingReason || ''}
+        className="flex items-center gap-2 text-[11px] text-amber-300 bg-amber-500/8 border border-amber-500/20 rounded-lg px-2.5 py-1 max-w-full"
+        title={rawReason || classification.description}
       >
-        <Clock size={13} className="shrink-0 text-amber-400" />
-        <span className="font-semibold shrink-0">
-          {t('benchmarks.awaitingTestLabel', { defaultValue: 'Awaiting test:' })}
-        </span>
-        <span className="text-[var(--fg-dim)] truncate">
-          {engine.pendingReason || classification.description}
+        <Clock size={12} className="shrink-0 text-amber-400" />
+        <span className="font-medium truncate">
+          {!rawReason || isRedundant
+            ? classification.shortHint
+            : rawReason}
         </span>
       </div>
     );
@@ -50,22 +50,21 @@ export const PendingStatusBadge: React.FC<PendingStatusBadgeProps> = ({ engine }
 
   return (
     <div
-      className={`flex items-center gap-2 text-[11px] rounded-lg px-2.5 py-1 ${classification.bgClass} border ${classification.borderClass} ${classification.colorClass}`}
-      title={engine.pendingReason || ''}
+      className={`flex items-center gap-1.5 text-[11px] rounded-lg px-2.5 py-1 max-w-full ${
+        classification.category === 'missing_config'
+          ? 'bg-[var(--control-bg)]/55 border border-[var(--border)] text-[var(--fg-dim)]'
+          : `${classification.bgClass} border ${classification.borderClass} ${classification.colorClass}`
+      }`}
+      title={engine.pendingReason || classification.description}
     >
-      {classification.iconName === 'key' && <KeyRound size={13} className="shrink-0" />}
-      {classification.iconName === 'shield' && <ShieldAlert size={13} className="shrink-0" />}
-      {classification.iconName === 'hourglass' && <Hourglass size={13} className="shrink-0" />}
-      {classification.iconName === 'bug' && <Bug size={13} className="shrink-0" />}
-      {classification.iconName === 'alert' && <AlertCircle size={13} className="shrink-0" />}
-      {classification.iconName === 'clock' && <Clock size={13} className="shrink-0" />}
+      {classification.iconName === 'key' && <KeyRound size={12} className="shrink-0 text-amber-300/80" />}
+      {classification.iconName === 'shield' && <ShieldAlert size={12} className="shrink-0" />}
+      {classification.iconName === 'hourglass' && <Hourglass size={12} className="shrink-0" />}
+      {classification.iconName === 'bug' && <Bug size={12} className="shrink-0" />}
+      {classification.iconName === 'alert' && <AlertCircle size={12} className="shrink-0" />}
+      {classification.iconName === 'clock' && <Clock size={12} className="shrink-0" />}
       <span className="font-semibold shrink-0">{classification.badgeLabel}:</span>
-      <span className="text-[var(--fg)] truncate font-medium">{classification.shortHint}</span>
-      {engine.pendingReason && (
-        <span className="text-[var(--fg-dim)] font-mono text-[10px] truncate max-w-[280px]">
-          ({engine.pendingReason})
-        </span>
-      )}
+      <span className="text-[var(--fg)] truncate font-normal">{classification.shortHint}</span>
     </div>
   );
 };

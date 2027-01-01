@@ -2929,22 +2929,54 @@
     "pixelRefCleanBgTooltip": "Referenzvergleich des Inpainting-Patches gegen den sauberen Hintergrund (HUD ON/OFF GT).",
     "pixelRefPerimeterTooltip": "Aus den umgebenden Randpixeln geschätzt.",
     "engineBenefits": {
-      "pp_ocrv6_tiny": { "b0": "Schneller Start und niedrige CPU-Latenz (~12 ms/Frame)" },
-      "pp_ocrv6": { "b0": "Ausgewogenes Tempo und gute Genauigkeit für die meisten Spiele" },
-      "pp_ocrv6_medium": { "b0": "Hohe Präzision bei kleinen oder stilisierten Schriften" },
-      "windows_ocr": { "b0": "Integrierte Windows-10/11-WinRT-Engine (0 MB Zusatzdaten)" },
-      "rapid_ocr": { "b0": "Schnelle lokale ONNX-Engine (natives C-ABI-Plugin)" },
-      "pp_doclayout": { "b0": "Mehrspaltige Layouts, Tabellen und Sprechblasen (23 Klassen)" },
-      "mirage_ocr": { "b0": "Kompaktes VLM-Modell für stilisierte Schriften" },
-      "google_vision_ocr": { "b0": "Cloud-OCR Google Cloud Vision (API-Key erforderlich)" },
-      "baidu_ocr": { "b0": "Cloud-OCR speziell für Chinesisch (Hanzi)" },
-      "tesseract": { "b0": "Klassisches Open-Source-OCR für Schwarz-Weiß-Dokumente" },
-      "capture2text": { "b0": "Externes Windows-CLI-Werkzeug" },
-      "googlefree": { "b0": "Live getestet (24/24): stabil in 9 Ausgangssprachen" },
-      "deepl": { "b0": "Literarische Texte, RPG-Dialoge und europäische Sprachen (API-Key)" },
-      "customllm": { "b0": "Eigenes Glossar und kontextbewusste Prompts über LLM" },
-      "opus_mt": { "b0": "100 % private Offline-Übersetzung ohne Internet" },
-      "grok": { "b0": "Slang, RPG-Dialoge und Humor (x.ai API-Key)" }
+      "pp_ocrv6_tiny": {
+        "b0": "Schneller Start und niedrige CPU-Latenz (~12 ms/Frame)"
+      },
+      "pp_ocrv6": {
+        "b0": "Ausgewogenes Tempo und gute Genauigkeit für die meisten Spiele"
+      },
+      "pp_ocrv6_medium": {
+        "b0": "Hohe Präzision bei kleinen oder stilisierten Schriften"
+      },
+      "windows_ocr": {
+        "b0": "Integrierte Windows-10/11-WinRT-Engine (0 MB Zusatzdaten)"
+      },
+      "rapid_ocr": {
+        "b0": "Schnelle lokale ONNX-Engine (natives C-ABI-Plugin)"
+      },
+      "pp_doclayout": {
+        "b0": "Mehrspaltige Layouts, Tabellen und Sprechblasen (23 Klassen)"
+      },
+      "mirage_ocr": {
+        "b0": "Kompaktes VLM-Modell für stilisierte Schriften"
+      },
+      "google_vision_ocr": {
+        "b0": "Cloud-OCR Google Cloud Vision (API-Key erforderlich)"
+      },
+      "baidu_ocr": {
+        "b0": "Cloud-OCR speziell für Chinesisch (Hanzi)"
+      },
+      "tesseract": {
+        "b0": "Klassisches Open-Source-OCR für Schwarz-Weiß-Dokumente"
+      },
+      "capture2text": {
+        "b0": "Externes Windows-CLI-Werkzeug"
+      },
+      "googlefree": {
+        "b0": "Live getestet (24/24): stabil in 9 Ausgangssprachen"
+      },
+      "deepl": {
+        "b0": "Literarische Texte, RPG-Dialoge und europäische Sprachen (API-Key)"
+      },
+      "customllm": {
+        "b0": "Eigenes Glossar und kontextbewusste Prompts über LLM"
+      },
+      "opus_mt": {
+        "b0": "100 % private Offline-Übersetzung ohne Internet"
+      },
+      "grok": {
+        "b0": "Slang, RPG-Dialoge und Humor (x.ai API-Key)"
+      }
     },
     "heatmapToggleBtn": "Sprachen- & Domänenkarte",
     "colEngine": "Engine",
@@ -3211,7 +3243,9 @@
       "ocrOverallHelpTip": "OCR-Wertung: 55 % Canvas-Szenen + 45 % reale PNGs, abzüglich Fehlalarmen auf leeren Frames.",
       "cerHelpTip": "100 - Zeichenfehlerrate (CER)",
       "iouHelpTip": "Überlappung der Textrahmen (IoU)",
-      "translatorOverallHelpTip": "Gesamtwertung aus Übersetzungsqualität (chrF++, Terminologie, HUD), Tempo und Testabdeckung"
+      "translatorOverallHelpTip": "Gesamtwertung aus Übersetzungsqualität (chrF++, Terminologie, HUD), Tempo und Testabdeckung",
+      "heatmapLayoutDetectorNote": "Ohne {{count}} Layout-Detektor (nur Rahmen)",
+      "heatmapUnitHint": "Gesamt: Pkt. · Spalten: % Trefferquote"
     },
     "cloneBadge": "Klon {{engine}} ({{pct}}%)",
     "cloneTooltip": "{{pct}}% identische Ausgaben im Vergleich zu {{engine}} (möglicher Alias oder gemeinsames Backend).",
@@ -3284,7 +3318,19 @@
       "ghostingHelpTip": "Wie viel Originaltext durch das Übersetzungsfeld durchscheint (0 % = volle Abdeckung).",
       "bboxHelpTip": "IoU misst die Überlappung der OCR-Rahmen mit der Referenz; CER ist die Zeichenfehlerrate.",
       "layoutHelpTip": "Bewertet die automatische Schriftgröße und den Abstand zwischen Textblöcken.",
-      "wcagHelpTip": "WCAG-2.1-Kontrastverhältnis von Text zu Hintergrund (AA: 4,5:1 normal, 3,0:1 großes HUD)."
+      "wcagHelpTip": "WCAG-2.1-Kontrastverhältnis von Text zu Hintergrund (AA: 4,5:1 normal, 3,0:1 großes HUD).",
+      "legendSafeBounds": "Sicherheitsbereich",
+      "legendOcrBounds": "Enger OCR-Rahmen",
+      "legendRenderBox": "Berechneter Textrahmen",
+      "legendOverMerge": "Warnung: verschmolzene Blöcke",
+      "legendBleedZone": "Original-Durchscheinen (Markierung für gewählten Block oder >6% ohne Auswahl)",
+      "legendCleanZone": "Sauberes Inpainting (≤1%)",
+      "ghostColShort": "Durchsch.",
+      "abMinorGainHint": "Geringe Verbesserung unter der 0,8-Pkt.-Gewinnschwelle",
+      "abSlightEdgeB": "Unentschieden (leichter Vorteil B)",
+      "abBleedLabel": "Durchscheinen (A → B)",
+      "abOverflowLabel": "Überlauf (A → B)",
+      "abReferenceScopeNote": "Simulation auf idealen Referenzrahmen zum Vergleich der Visiglot-Layout-Presets unabhängig von den obigen OCR-Rahmenfehlern."
     },
     "labs": {
       "accuracyWerLabel": "Genauigkeit (100-WER)",
@@ -3378,7 +3424,7 @@
       "glossaryEngineAria": "Engine für RPG-Glossar-Test",
       "glossaryError": "Glossar-Testfehler ({{engine}}): {{error}}",
       "glossaryStart": "RPG-Glossar-Test ({{engine}})...",
-      "groupAll": "Alle Labore (20)",
+      "groupAll": "Alle Labore",
       "groupCorpus": "Korpus, Glossar & LLM",
       "groupHud": "HUD, 2-Stufen-Hybrid & Pre-Flight",
       "groupRegression": "JSON-Regression, RAM/CPU & A/B-Arena",
@@ -3977,8 +4023,17 @@
       "showcaseUnsupportedCloneTip": "Dieses Modell unterstützt kein Zero-Shot-Stimmklonen.",
       "showcaseUnsupportedLoraTip": "Dieses Modell unterstützt kein LoRA-Finetuning.",
       "showcaseNotGeneratedShort": "Kein Clip",
-      "showcaseNotGeneratedTip": "Von diesem Modell unterstützt, aber für diese Stufe wurde noch kein Clip erzeugt."
-    }
+      "showcaseNotGeneratedTip": "Von diesem Modell unterstützt, aber für diese Stufe wurde noch kein Clip erzeugt.",
+      "roleHintRawRef": "Optionaler Rohaudio-Encoder (+3 GB VRAM)",
+      "roleHintQwen06b": "Kompaktes Basismodell zum Klonen",
+      "roleHintQwen17b": "Hochwertiges Basismodell zum Klonen",
+      "roleHintQwenDesign": "Per Prompt entworfene Stimmen (ohne Klonen)",
+      "unavailableReasonTip": "Erfordert Training oder separate Laufzeit; in diesem Modus nicht verfügbar.",
+      "trainingOnlyBadge": "Nicht verfügbar",
+      "noModelsInstalledYet": "Auf diesem PC sind noch keine TTS-Modelle installiert. Laden Sie ein Modell aus dem Katalog oder dem Modellzentrum herunter.",
+      "runSingleBtn": "Probe erzeugen (1)"
+    },
+    "notApplicableShort": "k. A."
   },
   "common": {
     "copied": "Kopiert",

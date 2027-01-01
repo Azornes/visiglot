@@ -89,7 +89,7 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
                 data-testid="run-hybrid-pipeline-btn"
                 disabled={Boolean(testingEngineId) || isBatchRunning}
                 onClick={() => onRunHybridPipeline(hybridCombo.recognizerId)}
-                className="px-2.5 py-1 rounded-lg bg-[var(--accent)]/15 hover:bg-[var(--accent)] hover:text-[var(--accent-fg,white)] disabled:opacity-50 border border-[var(--accent)]/40 text-[var(--accent)] font-semibold cursor-pointer transition-colors whitespace-nowrap"
+                className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] font-semibold cursor-pointer transition-colors whitespace-nowrap"
               >
                 {t('benchmarks.advisor.testHybridBtn', { defaultValue: 'Test 2-Stage Hybrid' })}
               </button>
@@ -113,17 +113,14 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
           </div>
 
           {isHybridExpanded && (
-            <div className="pt-2 border-t border-purple-500/20 flex flex-col gap-1.5">
-              <p className="text-[11px] text-[var(--fg)] leading-relaxed">
-                {hybridCombo.rationale}
-              </p>
+            <div className="pt-2 border-t border-[var(--border)]/60 flex flex-col gap-1.5">
               {layoutDetectors.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
                   {layoutDetectors.map((det) => (
                     <span
                       key={det.id}
                       data-testid={`layout-detector-chip-${det.id}`}
-                      className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--control-bg)] border border-purple-500/30 text-[var(--fg-dim)]"
+                      className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]"
                     >
                       {t('benchmarks.advisor.layoutDetectorChip', {
                         name: det.name,
@@ -137,6 +134,11 @@ export const AdvisorHybridAndDictionaryCards: React.FC<AdvisorHybridAndDictionar
                     </span>
                   ))}
                 </div>
+              )}
+              {layoutDetectors.length === 0 && (
+                <p className="text-[11px] text-[var(--fg-dim)] leading-relaxed">
+                  {hybridCombo.rationale}
+                </p>
               )}
             </div>
           )}

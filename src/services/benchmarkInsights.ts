@@ -470,21 +470,29 @@ export function classifyPendingActionBucket(params: {
   category?: string;
   pendingReason?: string | null;
   errorCategory?: string;
+  failedOnUserPc?: boolean;
 }): PendingActionBucketId {
   if (isWebSessionError(params.pendingReason, params.id)) {
     return 'needs_web_session';
   }
 
   const reason = (params.pendingReason || '').toLowerCase();
-  const classified = classifyBenchmarkError(params.pendingReason, true);
+  const classified = classifyBenchmarkError(
+    params.pendingReason,
+    Boolean(params.failedOnUserPc)
+  );
 
-  // Upstream provider blocks, WAF/CAPTCHA, discontinued free endpoints
+  // Upstream provider blocks, WAF/CAPTCHA, script bugs, runtime errors, or discontinued endpoints
   if (
     params.errorCategory === 'waf_blocked' ||
     params.errorCategory === 'cloudflare_captcha' ||
     params.errorCategory === 'rate_limit' ||
+    params.errorCategory === 'script_bug' ||
+    params.errorCategory === 'runtime_error' ||
     classified.category === 'cloudflare_captcha' ||
     classified.category === 'rate_limit' ||
+    classified.category === 'script_bug' ||
+    classified.category === 'runtime_error' ||
     /zablokowa[łl]|wyłączy[łl]|wygas[łl]o|timeout|błąd wykonania skryptu.*(?:nie znalaz[łl]o|nie udało się pobrać|zwróci[łl]o|błędem)/i.test(
       reason
     )
@@ -513,6 +521,7 @@ export function groupPendingEnginesByAction<
     category?: string;
     pendingReason?: string | null;
     errorCategory?: string;
+    failedOnUserPc?: boolean;
   },
 >(engines: readonly T[]): Record<PendingActionBucketId, T[]> {
   const buckets: Record<PendingActionBucketId, T[]> = {

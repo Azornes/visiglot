@@ -2929,22 +2929,54 @@
     "pixelRefCleanBgTooltip": "Porównanie łaty inpaintingu z czystym tłem (HUD ON/OFF GT) — różni się od surowego przebijania OCR w górnym KPI.",
     "pixelRefPerimeterTooltip": "Oszacowanie na podstawie pikseli obramowania.",
     "engineBenefits": {
-      "pp_ocrv6_tiny": { "b0": "Szybki start i niskie opóźnienie na CPU (~12 ms/ramkę)" },
-      "pp_ocrv6": { "b0": "Kompromis szybkości i precyzji w większości gier i aplikacji" },
-      "pp_ocrv6_medium": { "b0": "Wysoka precyzja rozpoznawania drobnych i zniekształconych czcionek" },
-      "windows_ocr": { "b0": "Wbudowany silnik Windows 10/11 WinRT (0 MB dodatkowych plików)" },
-      "rapid_ocr": { "b0": "Szybki lokalny silnik ONNX (natywna wtyczka C-ABI)" },
-      "pp_doclayout": { "b0": "Układy wielokolumnowe, tabele i dymki komiksowe (23 klasy)" },
-      "mirage_ocr": { "b0": "Kompaktowy model VLM do stylizowanych czcionek" },
-      "google_vision_ocr": { "b0": "Chmurowy OCR Google Cloud Vision (wymaga klucza API)" },
-      "baidu_ocr": { "b0": "Chmurowy silnik OCR dla pisma chińskiego (Hanzi)" },
-      "tesseract": { "b0": "Klasyczny open-source do prostych czarno-białych skanów" },
-      "capture2text": { "b0": "Zewnętrzne narzędzie CLI dla systemu Windows" },
-      "googlefree": { "b0": "Przetestowany na żywo (24/24): stabilny w 9 językach źródłowych" },
-      "deepl": { "b0": "Tłumaczenia literackie, dialogi RPG i języki europejskie (klucz API)" },
-      "customllm": { "b0": "Tłumaczenie z własnym glosariuszem i promptami kontekstowymi" },
-      "opus_mt": { "b0": "100% prywatne tłumaczenie offline bez dostępu do sieci" },
-      "grok": { "b0": "Slang, dialogi RPG i humor (klucz API x.ai)" }
+      "pp_ocrv6_tiny": {
+        "b0": "Szybki start i niskie opóźnienie na CPU (~12 ms/ramkę)"
+      },
+      "pp_ocrv6": {
+        "b0": "Kompromis szybkości i precyzji w większości gier i aplikacji"
+      },
+      "pp_ocrv6_medium": {
+        "b0": "Wysoka precyzja rozpoznawania drobnych i zniekształconych czcionek"
+      },
+      "windows_ocr": {
+        "b0": "Wbudowany silnik Windows 10/11 WinRT (0 MB dodatkowych plików)"
+      },
+      "rapid_ocr": {
+        "b0": "Szybki lokalny silnik ONNX (natywna wtyczka C-ABI)"
+      },
+      "pp_doclayout": {
+        "b0": "Układy wielokolumnowe, tabele i dymki komiksowe (23 klasy)"
+      },
+      "mirage_ocr": {
+        "b0": "Kompaktowy model VLM do stylizowanych czcionek"
+      },
+      "google_vision_ocr": {
+        "b0": "Chmurowy OCR Google Cloud Vision (wymaga klucza API)"
+      },
+      "baidu_ocr": {
+        "b0": "Chmurowy silnik OCR dla pisma chińskiego (Hanzi)"
+      },
+      "tesseract": {
+        "b0": "Klasyczny open-source do prostych czarno-białych skanów"
+      },
+      "capture2text": {
+        "b0": "Zewnętrzne narzędzie CLI dla systemu Windows"
+      },
+      "googlefree": {
+        "b0": "Przetestowany na żywo (24/24): stabilny w 9 językach źródłowych"
+      },
+      "deepl": {
+        "b0": "Tłumaczenia literackie, dialogi RPG i języki europejskie (klucz API)"
+      },
+      "customllm": {
+        "b0": "Tłumaczenie z własnym glosariuszem i promptami kontekstowymi"
+      },
+      "opus_mt": {
+        "b0": "100% prywatne tłumaczenie offline bez dostępu do sieci"
+      },
+      "grok": {
+        "b0": "Slang, dialogi RPG i humor (klucz API x.ai)"
+      }
     },
     "heatmapToggleBtn": "Mapa języków i domen",
     "colEngine": "Silnik",
@@ -3211,7 +3243,9 @@
       "ocrOverallHelpTip": "Wynik OCR: 55% sceny Canvas + 45% realne PNG, minus fałszywe trafienia na pustych klatkach.",
       "cerHelpTip": "100 - wskaźnik błędów znaków (CER)",
       "iouHelpTip": "Nakładanie ramek tekstu (IoU)",
-      "translatorOverallHelpTip": "Wynik łączny z jakości tłumaczenia (chrF++, terminologia, HUD), szybkości i pokrycia testów"
+      "translatorOverallHelpTip": "Wynik łączny z jakości tłumaczenia (chrF++, terminologia, HUD), szybkości i pokrycia testów",
+      "heatmapLayoutDetectorNote": "Bez {{count}} detektora układu (tylko ramki)",
+      "heatmapUnitHint": "Ogółem: pkt · Kolumny: % trafności"
     },
     "cloneBadge": "Klon {{engine}} ({{pct}}%)",
     "cloneTooltip": "{{pct}}% identycznych wyników względem {{engine}} (możliwy alias lub wspólny backend).",
@@ -3284,7 +3318,19 @@
       "ghostingHelpTip": "Ile oryginalnego tekstu przebija spod nałożonego tłumaczenia (0% = pełne zakrycie).",
       "bboxHelpTip": "IoU mierzy dopasowanie ramek OCR do wzorca; CER to wskaźnik błędów znaków.",
       "layoutHelpTip": "Ocenia automatyczny dobór rozmiaru czcionki i odstępy między blokami tekstu.",
-      "wcagHelpTip": "Kontrast luminancji WCAG 2.1 między tekstem a tłem (minimum AA: 4,5:1 zwykły tekst, 3,0:1 duży HUD)."
+      "wcagHelpTip": "Kontrast luminancji WCAG 2.1 między tekstem a tłem (minimum AA: 4,5:1 zwykły tekst, 3,0:1 duży HUD).",
+      "legendSafeBounds": "Obszar bezpieczny",
+      "legendOcrBounds": "Ciasna ramka OCR",
+      "legendRenderBox": "Docelowa ramka tekstu",
+      "legendOverMerge": "Ostrzeżenie: scalone bloki",
+      "legendBleedZone": "Przebicie oryginału (etykieta dla zaznaczonego bloku lub >6% bez zaznaczenia)",
+      "legendCleanZone": "Czysty inpainting (≤1%)",
+      "ghostColShort": "Przebicie",
+      "abMinorGainHint": "Drobna poprawa poniżej progu 0,8 pkt wymaganego do wskazania zwycięzcy",
+      "abSlightEdgeB": "Remis (lekka przewaga B)",
+      "abBleedLabel": "Przebicie (A → B)",
+      "abOverflowLabel": "Przepełnienie (A → B)",
+      "abReferenceScopeNote": "Symulacja presetów układu Visiglot na idealnych ramkach referencyjnych (niezależnie od błędów ramek wybranego silnika OCR powyżej)."
     },
     "labs": {
       "accuracyWerLabel": "Dokładność (100-WER)",
@@ -3378,11 +3424,11 @@
       "glossaryEngineAria": "Silnik do testu Glosariusza RPG",
       "glossaryError": "Błąd testu glosariusza ({{engine}}): {{error}}",
       "glossaryStart": "Test Glosariusza RPG ({{engine}})...",
-      "groupAll": "Wszystkie laboratoria (20)",
+      "groupAll": "Wszystkie laboratoria",
       "groupCorpus": "Korpus, Glosariusz i LLM",
-      "groupHud": "HUD, Hybryda 2-Stage i Pre-Flight",
+      "groupHud": "HUD, Hybryda 2-etapowa i testy połączeń",
       "groupRegression": "Regresja JSON, RAM/CPU i Arena A/B",
-      "groupSubtitles": "Napisy ASS, Mowa STT/TTS i Adversarial",
+      "groupSubtitles": "Napisy ASS, mowa STT/TTS i przypadki brzegowe",
       "hudBatchDone": "Batch HUD ({{engine}}): {{score}}/100 • Integralność {{integrity}}%",
       "hudBatchError": "Błąd Batch HUD ({{engine}}): {{error}}",
       "hudBatchPackAria": "Zestaw bloków HUD do testu batchingu",
@@ -3437,7 +3483,7 @@
       "preflightDone": "Pre-Flight Check: {{alive}}/{{total}} silników dostępnych ({{pct}}%)",
       "preflightFallback": "Zalecany tłumacz: {{engine}}",
       "preflightStart": "Pre-Flight Scraper Check: sprawdzanie {{count}} darmowych silników równolegle...",
-      "preflightTitle": "Pre-Flight Scraper Check ({{count}} silników)",
+      "preflightTitle": "Szybki test połączeń ({{count}} silników)",
       "processTelemetryDesc": "Mierzy natywny narzut pamięci RAM (Working Set / VmRSS) oraz czas procesora przed i po uruchomieniu silnika OCR/tłumacza.",
       "processTelemetryTitle": "Telemetria procesu: RAM (RSS / Szczyt) i czas CPU",
       "ratingLabel": "Ocena",
@@ -3977,8 +4023,17 @@
       "showcaseUnsupportedCloneTip": "Ten model nie obsługuje klonowania głosu zero-shot.",
       "showcaseUnsupportedLoraTip": "Ten model nie obsługuje dotrenowania LoRA.",
       "showcaseNotGeneratedShort": "Brak próbki",
-      "showcaseNotGeneratedTip": "Model wspiera ten etap, ale próbka nie została jeszcze wygenerowana."
-    }
+      "showcaseNotGeneratedTip": "Model wspiera ten etap, ale próbka nie została jeszcze wygenerowana.",
+      "roleHintRawRef": "Opcjonalny enkoder referencyjny (+3 GB VRAM)",
+      "roleHintQwen06b": "Kompaktowy model bazowy do klonowania",
+      "roleHintQwen17b": "Model bazowy wysokiej jakości do klonowania",
+      "roleHintQwenDesign": "Projektowanie głosu z opisu (bez klonowania)",
+      "unavailableReasonTip": "Wymaga treningu lub osobnego środowiska; niedostępny do syntezy na żywo w tym trybie.",
+      "trainingOnlyBadge": "Niedostępny",
+      "noModelsInstalledYet": "Brak zainstalowanych modeli TTS na tym PC. Pobierz model z katalogu poniżej lub Centrum Modeli.",
+      "runSingleBtn": "Generuj próbkę (1)"
+    },
+    "notApplicableShort": "nd."
   },
   "common": {
     "copied": "Skopiowano",

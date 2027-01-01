@@ -751,7 +751,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     data-testid="quick-test-active-pair-btn"
                     disabled={isQuickTestingActivePair || Boolean(testingEngineId) || isBatchRunning}
                     onClick={onQuickTestActivePair}
-                    className="px-2.5 py-1 rounded-md bg-transparent hover:bg-[var(--control-bg)] border border-[var(--border)]/70 disabled:opacity-50 text-[var(--fg)] hover:text-[var(--fg-heading)] font-medium text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                    className="px-2.5 py-1.5 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-[var(--border)] disabled:opacity-50 text-[var(--fg)] hover:text-[var(--fg-heading)] font-medium text-[11px] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Zap size={12} />
                     <span>
@@ -924,7 +924,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                         heroTranslatorItem.engine.id
                       )
                     }
-                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-transparent hover:bg-[var(--panel)] disabled:opacity-50 text-[var(--fg-dim)] hover:text-[var(--fg-heading)] font-medium text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-[var(--border)] disabled:opacity-50 text-[var(--fg)] hover:text-[var(--fg-heading)] font-medium text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <FlaskConical size={13} />
                     <span>
@@ -947,7 +947,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       })
                     )
                   }
-                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-transparent hover:bg-[var(--panel)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] font-medium text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] hover:text-[var(--fg-heading)] font-medium text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   title={t('benchmarks.saveAsProfileTooltip', {
                     defaultValue: 'Save this OCR + Translator pair as a Game Profile',
                   })}
@@ -1055,14 +1055,16 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
       <div
         data-testid="tested-podium-grid"
         className={`grid grid-cols-1 lg:grid-cols-2 gap-4 ${
-          podiumLayout.shouldStretchColumns ? 'items-stretch' : 'items-start'
+          podiumLayout.shouldStretchColumns && showAllOcr === showAllTranslators
+            ? 'items-stretch'
+            : 'items-start'
         }`}
       >
         {/* OCR Column */}
         <div
           data-testid="tested-ocr-column"
           className={`bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3 ${
-            podiumLayout.shouldStretchColumns ? 'h-full' : ''
+            podiumLayout.shouldStretchColumns && showAllOcr === showAllTranslators ? 'h-full' : ''
           }`}
         >
           <div className="flex items-center justify-between border-b border-[var(--border)] pb-2.5">
@@ -1429,7 +1431,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
         <div
           data-testid="tested-translator-column"
           className={`bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3 ${
-            podiumLayout.shouldStretchColumns ? 'h-full' : ''
+            podiumLayout.shouldStretchColumns && showAllOcr === showAllTranslators ? 'h-full' : ''
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">

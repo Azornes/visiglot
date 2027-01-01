@@ -147,8 +147,8 @@ export function computeScatterLayout(
       Math.max(1, maxScore - minScore)) *
       plotH;
 
-  // Build collision-free X ticks using sqrt scale
-  const minTickGapPx = 54;
+  // Build collision-free X ticks using nonlinear power scale
+  const minTickGapPx = 68;
   const chosenLatValues: number[] = [0, maxLat];
   if (160 < maxLat) {
     const x160 = getX(160);

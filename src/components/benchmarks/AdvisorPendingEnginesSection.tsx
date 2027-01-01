@@ -270,14 +270,16 @@ export const AdvisorPendingEnginesSection: React.FC<AdvisorPendingEnginesSection
         >
           {(
             ['needs_user_config', 'needs_web_session', 'upstream_blocked'] as PendingActionBucketId[]
-          ).map((bucketId) => {
+          )
+            .filter((bucketId) => pendingActionBuckets[bucketId].length > 0)
+            .map((bucketId) => {
             const items = pendingActionBuckets[bucketId];
             const meta = PENDING_ACTION_BUCKET_META[bucketId];
             return (
               <div
                 key={bucketId}
                 data-testid={`pending-bucket-${bucketId}`}
-                className="rounded-xl border border-[var(--border)] bg-[var(--control-bg)]/25 p-3 flex flex-col gap-2.5"
+                className="flex flex-col gap-2.5 pt-2 first:pt-0 border-t border-[var(--border)]/50 first:border-t-0"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-col gap-0.5">
@@ -285,10 +287,10 @@ export const AdvisorPendingEnginesSection: React.FC<AdvisorPendingEnginesSection
                       <span
                         className={`text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded border ${
                           bucketId === 'needs_user_config'
-                            ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                            ? 'bg-amber-500/12 text-amber-300 border-amber-500/30'
                             : bucketId === 'needs_web_session'
-                              ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
-                              : 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+                              ? 'bg-[var(--control-bg)] text-[var(--fg-dim)] border-[var(--border)]'
+                              : 'bg-rose-500/12 text-rose-300 border-rose-500/30'
                         }`}
                       >
                         {t('benchmarks.advisor.enginesCountBadge', {
@@ -307,7 +309,7 @@ export const AdvisorPendingEnginesSection: React.FC<AdvisorPendingEnginesSection
                       type="button"
                       data-testid="bucket-open-settings-btn"
                       onClick={onNavigateSettings}
-                      className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-amber-500/40 text-amber-300 text-[10.5px] font-bold cursor-pointer transition-colors"
+                      className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[10.5px] font-semibold cursor-pointer transition-colors"
                     >
                       {t('benchmarks.advisor.openSettingsKeysModels', {
                         defaultValue: 'Open Settings (keys / models)',
@@ -316,51 +318,43 @@ export const AdvisorPendingEnginesSection: React.FC<AdvisorPendingEnginesSection
                   )}
                 </div>
 
-                {items.length === 0 ? (
-                  <span className="text-[11px] text-[var(--fg-dim)] italic">
-                    {t('benchmarks.advisor.noEnginesInGroup', {
-                      defaultValue: 'No engines in this group.',
-                    })}
-                  </span>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                    {items.map(({ kind, engine }) => {
-                      const classification = engine.errorClassification || {
-                        category: 'pending' as const,
-                        label: meta.actionHint,
-                        badgeLabel:
-                          kind === 'ocr'
-                            ? 'OCR'
-                            : t('benchmarks.translatorLabel', { defaultValue: 'Translator' }),
-                        shortHint: meta.actionHint,
-                        description: engine.pendingReason || meta.subtitle,
-                        actionHint: meta.actionHint,
-                        colorClass: 'text-[var(--fg-dim)]',
-                        borderClass: 'border-[var(--border)]',
-                        bgClass: 'bg-[var(--control-bg)]/40',
-                        badgeClass: 'bg-[var(--panel)] text-[var(--fg-dim)]',
-                        iconName: 'clock' as const,
-                      };
-                      return (
-                        <React.Fragment key={`${kind}-${engine.id}`}>
-                          {renderPendingEngineCard(
-                            engine,
-                            classification,
-                            () =>
-                              kind === 'ocr'
-                                ? onTestSingleOcr(engine.id)
-                                : onTestSingleTranslator(engine.id),
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                  {items.map(({ kind, engine }) => {
+                    const classification = engine.errorClassification || {
+                      category: 'pending' as const,
+                      label: meta.actionHint,
+                      badgeLabel:
+                        kind === 'ocr'
+                          ? 'OCR'
+                          : t('benchmarks.translatorLabel', { defaultValue: 'Translator' }),
+                      shortHint: meta.actionHint,
+                      description: engine.pendingReason || meta.subtitle,
+                      actionHint: meta.actionHint,
+                      colorClass: 'text-[var(--fg-dim)]',
+                      borderClass: 'border-[var(--border)]',
+                      bgClass: 'bg-[var(--control-bg)]/40',
+                      badgeClass: 'bg-[var(--panel)] text-[var(--fg-dim)]',
+                      iconName: 'clock' as const,
+                    };
+                    return (
+                      <React.Fragment key={`${kind}-${engine.id}`}>
+                        {renderPendingEngineCard(
+                          engine,
+                          classification,
+                          () =>
                             kind === 'ocr'
-                              ? t('benchmarks.advisor.testOcrBtn', { defaultValue: 'Test OCR' })
-                              : t('benchmarks.advisor.testTranslatorBtn', {
-                                  defaultValue: 'Test Translator',
-                                })
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
-                  </div>
-                )}
+                              ? onTestSingleOcr(engine.id)
+                              : onTestSingleTranslator(engine.id),
+                          kind === 'ocr'
+                            ? t('benchmarks.advisor.testOcrBtn', { defaultValue: 'Test OCR' })
+                            : t('benchmarks.advisor.testTranslatorBtn', {
+                                defaultValue: 'Test Translator',
+                              })
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
               </div>
             );
           })}

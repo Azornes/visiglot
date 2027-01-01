@@ -281,7 +281,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
   } = props;
   const { t } = useTranslation();
   const [showAdvancedLabs, setShowAdvancedLabs] = useState<boolean>(false);
-  const [activeLabGroup, setActiveLabGroup] = useState<LabGroup>('all');
+  const [activeLabGroup, setActiveLabGroup] = useState<LabGroup>('corpus');
   const [includePendingInMissing, setIncludePendingInMissing] = useState<boolean>(false);
 
   const showGroup = (group: Exclude<LabGroup, 'all'>) =>
@@ -1028,7 +1028,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  { id: 'all', label: t('benchmarks.labs.groupAll', { defaultValue: 'All labs (20)' }) },
+                  { id: 'all', label: t('benchmarks.labs.groupAll', { defaultValue: 'All labs' }) },
                   { id: 'corpus', label: t('benchmarks.labs.groupCorpus', { defaultValue: 'Corpus, Glossary & LLM' }) },
                   { id: 'hud', label: t('benchmarks.labs.groupHud', { defaultValue: 'HUD, 2-Stage Hybrid & Pre-Flight' }) },
                   { id: 'subtitles', label: t('benchmarks.labs.groupSubtitles', { defaultValue: 'ASS Subtitles, STT/TTS Speech & Adversarial' }) },

@@ -657,7 +657,9 @@ async function main() {
       for (const locale of opts.locales) {
         for (const theme of opts.themes) {
           const runDir = path.join(outRoot, `${moduleName}_${locale}_${theme}`);
-          fs.rmSync(runDir, { recursive: true, force: true });
+          if (!opts.only) {
+            fs.rmSync(runDir, { recursive: true, force: true });
+          }
           fs.mkdirSync(runDir, { recursive: true });
 
           const session = `visiglot-audit-${moduleName}-${locale}-${theme}-${process.pid}`;

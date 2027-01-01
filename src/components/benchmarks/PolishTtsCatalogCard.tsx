@@ -389,7 +389,7 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
               data-testid="polish-tts-run-benchmark-btn"
               disabled={running}
               onClick={() => void handleRunLocalBenchmark()}
-              className="px-2.5 py-1 rounded-lg bg-[var(--accent)]/15 hover:bg-[var(--accent)] hover:text-[var(--accent-fg,white)] disabled:opacity-45 border border-[var(--accent)]/40 text-[var(--accent)] font-semibold text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 disabled:opacity-45 cursor-pointer whitespace-nowrap"
             >
               {running ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
               <span>
@@ -425,16 +425,21 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
                   <td className="py-2 ps-3 pe-3 font-semibold text-[var(--fg-heading)] whitespace-nowrap">{row.label}</td>
                   <td className="py-2 px-3 whitespace-nowrap">
                     <span
+                      title={row.license}
                       className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium ${
                         row.tier === 'commercial-safe'
-                          ? 'border-[var(--c-new)]/45 bg-[var(--c-new)]/10 text-[var(--c-new)]'
+                          ? 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)]'
                           : row.tier === 'non-commercial'
                             ? 'border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 text-[var(--c-errored)]'
                             : 'border-[var(--c-awaiting_permission)]/50 bg-[var(--c-awaiting_permission)]/10 text-[var(--c-awaiting_permission)]'
                       }`}
                     >
                       {row.tier === 'commercial-safe' ? <ShieldCheck size={10} /> : <ShieldAlert size={10} />}
-                      <span>{row.license}</span>
+                      <span>
+                        {row.license.length > 28 && /community/i.test(row.license)
+                          ? 'Community (<$500k/yr)'
+                          : row.license}
+                      </span>
                     </span>
                   </td>
                   <td className="py-2 px-3 text-end font-mono tabular-nums text-[var(--fg)] whitespace-nowrap">

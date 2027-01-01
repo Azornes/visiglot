@@ -67,7 +67,7 @@ export const RegressionArenaLabsSection: React.FC<RegressionArenaLabsSectionProp
               type="button"
               data-testid="capture-baseline-snapshot-btn"
               onClick={onCaptureBaselineSnapshot}
-              className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <GitCompare size={13} />
               <span>
@@ -142,7 +142,7 @@ export const RegressionArenaLabsSection: React.FC<RegressionArenaLabsSectionProp
             <button
               type="button"
               onClick={onSampleResourceMetrics}
-              className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-bold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               {t('benchmarks.labs.refreshTelemetryBtn', { defaultValue: 'Refresh Telemetry' })}
             </button>
@@ -230,7 +230,7 @@ export const RegressionArenaLabsSection: React.FC<RegressionArenaLabsSectionProp
                   type="button"
                   data-testid="blind-vote-a"
                   onClick={() => onVoteBlindAb('a')}
-                  className="px-2 py-1 rounded bg-[var(--accent)] text-white text-[11px] font-bold cursor-pointer"
+                  className="px-2 py-1 rounded bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {t('benchmarks.labs.chooseABtn', { defaultValue: 'Choose A' })}
                 </button>
@@ -244,7 +244,7 @@ export const RegressionArenaLabsSection: React.FC<RegressionArenaLabsSectionProp
                   type="button"
                   data-testid="blind-vote-b"
                   onClick={() => onVoteBlindAb('b')}
-                  className="px-2 py-1 rounded bg-[var(--accent)] text-white text-[11px] font-bold cursor-pointer"
+                  className="px-2 py-1 rounded bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {t('benchmarks.labs.chooseBBtn', { defaultValue: 'Choose B' })}
                 </button>
@@ -273,7 +273,7 @@ export const RegressionArenaLabsSection: React.FC<RegressionArenaLabsSectionProp
                     data-testid="run-pairwise-swap-judge-btn"
                     disabled={isRunningPairwiseJudge || Boolean(evaluatingJudgeKey) || isBatchRunning}
                     onClick={onRunPairwiseLlmJudge}
-                    className="px-2.5 py-1 rounded bg-purple-500/20 hover:bg-purple-500/35 disabled:opacity-50 border border-purple-500/40 text-purple-200 font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                    className="px-2.5 py-1 rounded bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] font-semibold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
                   >
                     <Scale size={11} />
                     <span>
