@@ -2881,7 +2881,7 @@
     "freshnessToday": "قيس اليوم",
     "freshnessDaysAgo": "منذ {{days}} يوم",
     "freshnessStaleHint": "أقدم من 30 يوماً (يُنصح بالتحديث)",
-    "globalFreshnessBanner": "القياسات المعروضة عمرها {{minDays}}–{{maxDays}} يوماً (>30 يوماً) — يُنصح بالتحديث.",
+    "globalFreshnessBanner": "القياسات المعروضة عمرها ⁦{{minDays}}–{{maxDays}}⁩ يوماً (⁦>30⁩ يوماً) — يُنصح بالتحديث.",
     "recommendedDeltaLabel": "الموصى به:",
     "mockToggleActiveHint": "تم تفعيل محاكاة المتصفح (Mock)",
     "refreshDeviceTooltip": "تم القياس على {{recorded}}، لكن الإعداد النشط هو {{active}}. انقر لإعادة القياس.",
@@ -3847,7 +3847,7 @@
       "blindRevealed": "تم كشف النماذج — حُفظ التصويت في هذه الجلسة.",
       "blindPickHint": "استمع إلى العينات المخلوطة واختر الصوت الأكثر طبيعية.",
       "pickWinnerBtn": "اختيار",
-      "openArenaBtn": "ساحة الأصوات وLoRA",
+      "openArenaBtn": "ساحة الأصوات / LoRA",
       "notes": {
         "voxcpm2": "نموذج VoxCPM 2 Q8_0 GGUF الرسمي من audio-cpp/audio.cpp-gguf مع تصميم أصوات متعدد اللغات واستنساخ مرجعي وإخراج 48 kHz.",
         "zonos3Mini": "نموذج Zyphra ZONOS3-Mini بترخيص Apache-2.0 للاستخدام التجاري (800M MoE، 100M نشط، 44.1 kHz) مع استنساخ فوري حتى 60 ث عبر audio.cpp v0.9.9. التحكم بالعاطفة وLACI وLoRA غير متاحة بعد.",
@@ -3865,7 +3865,7 @@
       "subtitle": "يقيّم النموذج اللغوي المهيأ على حوارات بولندية وإنجليزية متعددة المتحدثين مع أسماء مستعارة وتبادل ضمني للأدوار.",
       "aliasShort": "أسماء مستعارة"
     },
-    "tabVoices": "الأصوات وLoRA",
+    "tabVoices": "الأصوات / LoRA",
     "voiceArena": {
       "title": "ساحة الأصوات والاستنساخ وLoRA",
       "tooltip": "تشغل توليدًا محليًا حقيقيًا عبر النماذج المحددة باستخدام نفس مصدر الصوت والنص. لا توجد درجات مصطنعة — فقط زمن الاستجابة وRTF وDSP وWER من Whisper وتشابه المتحدث.",

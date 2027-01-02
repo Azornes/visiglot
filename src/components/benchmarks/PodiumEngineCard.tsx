@@ -275,7 +275,11 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
                   t('benchmarks.tiedScoreShort', { defaultValue: '= pts' })
                 ) : (
                   <>
-                    <span dir="ltr" className="inline-block">
+                    <span
+                      dir="ltr"
+                      style={{ direction: 'ltr', unicodeBidi: 'bidi-override' }}
+                      className="inline-block"
+                    >
                       {rankComparison.scoreDelta > 0 ? '+' : ''}
                       {formatDeltaPoints(rankComparison.scoreDelta, i18n.language)}
                     </span>{' '}

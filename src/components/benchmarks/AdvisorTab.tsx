@@ -796,7 +796,10 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     }
                     className="text-[10.5px] text-[var(--fg-dim)] tabular-nums"
                   >
-                    <bdi dir="ltr">{t('benchmarks.pipelineE2eShort', { defaultValue: 'Pipeline E2E' })}: ~{e2eCombo.estimatedWarmLatencyMs} ms</bdi>
+                    <span>{t('benchmarks.pipelineE2eShort', { defaultValue: 'Pipeline E2E' })}:</span>{' '}
+                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }} className="inline-block">
+                      {`~${e2eCombo.estimatedWarmLatencyMs} ms`}
+                    </span>
                     {e2eCombo.source === 'measured_e2e'
                       ? ` (${t('benchmarks.measuredE2eLabel', { defaultValue: 'Measured E2E' })})`
                       : ` (${t('benchmarks.estimatedShort', { defaultValue: 'Est.' })})`}
