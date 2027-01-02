@@ -3348,6 +3348,7 @@
       "bboxHelpTip": "IoU mierzy dopasowanie ramek OCR do wzorca; CER to wskaźnik błędów znaków.",
       "layoutHelpTip": "Ocenia automatyczny dobór rozmiaru czcionki i odstępy między blokami tekstu.",
       "visualHelpTip": "Łączna ocena wizualna uwzględniająca przebicie tła, trafność ramek OCR i układ tekstu.",
+      "blockColHeader": "Blok",
       "wcagHelpTip": "Kontrast luminancji WCAG 2.1 między tekstem a tłem (minimum AA: 4,5:1 zwykły tekst, 3,0:1 duży HUD).",
       "legendSafeBounds": "Obszar bezpieczny",
       "legendOcrBounds": "Ciasna ramka OCR",

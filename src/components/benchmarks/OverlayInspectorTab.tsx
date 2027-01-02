@@ -308,7 +308,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
       </div>
 
       {/* Unified Flat 5-KPI Strip + Real OCR Status Action */}
-      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 divide-y md:divide-y-0 md:divide-x divide-[var(--border)]/50 items-stretch overflow-hidden">
+      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 divide-y md:divide-y-0 md:divide-x divide-[var(--border)] items-stretch overflow-hidden">
         <div className="px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
             <span>{t('benchmarks.inspectorBgCleanKpi', { defaultValue: 'Background' })}</span>
@@ -321,8 +321,8 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 inspectorEvaluation.avgGhostingBleedPct <= 3
                   ? 'text-emerald-400'
                   : inspectorEvaluation.avgGhostingBleedPct <= 9
-                    ? 'text-amber-400'
-                    : 'text-red-400'
+                    ? 'text-amber-300'
+                    : 'text-red-300'
               }`}
             >
               {inspectorEvaluation.avgGhostingBleedPct}%
@@ -871,7 +871,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                   }`}
                 >
                   {t('benchmarks.inspector.ghostColShort', { defaultValue: 'Bleed' })}:{' '}
-                  <bdi dir="ltr">{activeBlockEval.ghostingBleedPct}%</bdi>
+                  <bdi dir="ltr">{activeBlockEval.ghostingBleedPct.toFixed(1)}%</bdi>
                 </span>
               </div>
 
@@ -944,7 +944,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           <div className="flex flex-col gap-1.5 max-h-[300px] overflow-y-auto pe-1">
             {inspectorEvaluation.blocks.length > 0 && (
               <div className="flex items-center justify-between px-2.5 text-[9.5px] font-semibold uppercase tracking-wider text-[var(--fg-dim)]">
-                <span>{t('benchmarks.inspectorClickImageHint', { defaultValue: 'Click a block on the image' })}</span>
+                <span>{t('benchmarks.inspector.blockColHeader', { defaultValue: 'Block' })}</span>
                 <span className="flex items-center gap-1.5 shrink-0">
                   <span className="min-w-[54px] text-center">WCAG</span>
                   <span className="min-w-[40px] text-end">
@@ -986,15 +986,15 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                               : 'border-red-500/35 text-red-400 bg-red-500/10'
                         }`}
                       >
-                        {blkWcag.effectiveContrastRatio}:1
+                        {blkWcag.effectiveContrastRatio.toFixed(2)}:1
                       </span>
                     )}
                     <span
                       className={`min-w-[40px] text-end font-bold ${
-                        blk.ghostingBleedPct <= 2.5 ? 'text-emerald-400' : 'text-red-400'
+                        blk.ghostingBleedPct <= 2.5 ? 'text-emerald-300' : 'text-red-300'
                       }`}
                     >
-                      {blk.ghostingBleedPct}%
+                      {blk.ghostingBleedPct.toFixed(1)}%
                     </span>
                   </div>
                 </button>
