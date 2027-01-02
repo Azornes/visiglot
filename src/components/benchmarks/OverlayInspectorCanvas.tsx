@@ -262,7 +262,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
           if (showBleedPill) {
             ctx.save();
             const badgeText = t('benchmarks.inspector.bleedBadge', {
-              pct: ev.ghostingBleedPct,
+              pct: ev.ghostingBleedPct.toFixed(1),
               defaultValue: 'Bleed: {{pct}}%',
             });
             ctx.font = 'bold 9.5px monospace';

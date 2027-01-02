@@ -892,9 +892,10 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     })}
                   >
                     <span>{t('benchmarks.coldShort', { defaultValue: 'Cold' })}:</span>
-                    <bdi dir="ltr" className="font-mono text-[var(--fg)]">
-                      {formatLocaleDecimal(hudBudget.coldStartMs / 1000, i18n.language, 1)} {t('benchmarks.secondsShort', { defaultValue: 's' })}
-                    </bdi>
+                    <span className="font-mono text-[var(--fg)]">
+                      <bdi dir="ltr">{formatLocaleDecimal(hudBudget.coldStartMs / 1000, i18n.language, 1)}</bdi>{' '}
+                      {t('benchmarks.secondsShort', { defaultValue: 's' })}
+                    </span>
                   </span>
                 )}
               </div>

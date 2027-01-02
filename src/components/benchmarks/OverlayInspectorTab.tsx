@@ -428,10 +428,10 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
               data-testid="metric-wcag-ratio"
               className={`text-[15.5px] font-mono font-bold tabular-nums ${
                 !wcagSummary || wcagSummary.overallGrade === 'AAA' || wcagSummary.overallGrade === 'AA'
-                  ? 'text-emerald-400'
+                  ? 'text-emerald-300'
                   : wcagSummary.overallGrade === 'AA Large'
-                    ? 'text-amber-400'
-                    : 'text-red-400'
+                    ? 'text-amber-300'
+                    : 'text-red-300'
               }`}
             >
               {wcagSummary && wcagSummary.totalBlocks > 0
@@ -441,10 +441,10 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             <span
               className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold whitespace-nowrap ${
                 !wcagSummary || wcagSummary.overallGrade === 'AAA' || wcagSummary.overallGrade === 'AA'
-                  ? 'bg-emerald-500/15 text-emerald-400'
+                  ? 'bg-emerald-500/15 text-emerald-300'
                   : wcagSummary.overallGrade === 'AA Large'
-                    ? 'bg-amber-500/15 text-amber-400'
-                    : 'bg-red-500/15 text-red-400'
+                    ? 'bg-amber-500/15 text-amber-300'
+                    : 'bg-red-500/15 text-red-300'
               }`}
             >
               {wcagSummary && wcagSummary.totalBlocks > 0
@@ -893,7 +893,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                         className={`px-1.5 py-0.5 rounded border font-mono text-[9.5px] font-bold ${
                           activeBlockEval.isTranslationFallback
                             ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                            : 'bg-[var(--control-bg)] text-[var(--fg)] border-[var(--border)]'
+                            : 'bg-[var(--control-bg)] text-[var(--fg)] border-[var(--border-strong)]'
                         }`}
                       >
                         {(() => {
@@ -980,10 +980,10 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                         })}
                         className={`min-w-[54px] text-center px-1 py-0.5 rounded border ${
                           blkWcag.grade === 'AAA' || blkWcag.grade === 'AA'
-                            ? 'border-emerald-500/35 text-emerald-400 bg-emerald-500/10'
+                            ? 'border-emerald-500/40 text-emerald-300 bg-emerald-500/15'
                             : blkWcag.grade === 'AA Large'
-                              ? 'border-amber-500/35 text-amber-400 bg-amber-500/10'
-                              : 'border-red-500/35 text-red-400 bg-red-500/10'
+                              ? 'border-amber-500/40 text-amber-300 bg-amber-500/15'
+                              : 'border-red-500/40 text-red-300 bg-red-500/15'
                         }`}
                       >
                         {blkWcag.effectiveContrastRatio.toFixed(2)}:1

@@ -2836,7 +2836,7 @@
     },
     "methodologyBody": "Wszystkie wyniki liczbowe pochodzą wyłącznie z rzeczywistych uruchomień silników. Silniki nieprzetestowane mają status Oczekuje, silniki bez klucza API wymagają konfiguracji w Ustawieniach, a część darmowych scraperów może być blokowana przez zewnętrzne bramki WAF/Cloudflare.",
     "headerTestedBadge": "{{ocr}} OCR • {{tr}} tłumacze",
-    "headerNeedsKeyBadge": "Klucz API: {{count}}",
+    "headerNeedsKeyBadge": "Klucze API: {{count}}",
     "headerNeedsKeyTooltip": "Silniki wymagające skonfigurowania klucza API w Ustawieniach przed pomiarem",
     "headerBlockedBadge": "Zablokowane: {{count}}",
     "headerBlockedTooltip": "Darmowe scrapery chwilowo blokowane przez dostawcę (WAF/limity/region)",
