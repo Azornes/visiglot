@@ -311,15 +311,17 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
               </span>
             )}
           </div>
-          {!isCurrent && (
+          {!isCurrent ? (
             <button
               type="button"
               data-testid={`use-${kind}-${engineId}`}
               onClick={onUse}
-              className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[11px] font-bold text-[var(--fg-heading)] transition-colors cursor-pointer whitespace-nowrap"
+              className="px-2.5 py-1 min-w-[56px] rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[11px] font-bold text-[var(--fg-heading)] transition-colors cursor-pointer whitespace-nowrap text-center shrink-0"
             >
               {t('benchmarks.useBtn', { defaultValue: 'Use' })}
             </button>
+          ) : (
+            <span aria-hidden="true" className="min-w-[56px] shrink-0" />
           )}
         </div>
       </div>

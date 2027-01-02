@@ -335,7 +335,7 @@ const SubtitleTableRow = memo(
             />
           ) : (
             <span
-              dir="auto"
+              dir={displayText.isEmpty ? undefined : 'auto'}
               className={`block truncate w-full text-start ${
                 entry.is_translated
                   ? 'text-[var(--fg-heading)]'
