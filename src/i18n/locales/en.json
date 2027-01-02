@@ -3919,7 +3919,7 @@
       "pickWinnerBtn": "Pick",
       "catTts": "TTS",
       "catAll": "All incl. Music/ASR",
-      "searchPlaceholder": "Filter...",
+      "searchPlaceholder": "Search models...",
       "filterCommercial": "Commercial-safe",
       "filterPolish": "Polish native",
       "filterRuntimeLora": "Runtime LoRA",

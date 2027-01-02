@@ -1282,7 +1282,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
       const parts = [language.toUpperCase()];
       if (parsedSeed !== null) parts.push(`Seed ${parsedSeed}`);
       if (verifyWithWhisper) parts.push('WER');
-      if (measureSpeakerSimilarity) parts.push('SPK_SIM');
+      if (measureSpeakerSimilarity) parts.push('SIM');
       return parts.join(' · ');
     }, [language, parsedSeed, verifyWithWhisper, measureSpeakerSimilarity]);
 
@@ -3149,7 +3149,11 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
             <div className="p-3.5 pb-4 space-y-3 max-h-[26rem] overflow-y-auto">
               {/* Group 1: Local & ready */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-[var(--c-new)]">
+                <div
+                  className={`flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide ${
+                    groupedModels.localReady.length > 0 ? 'text-[var(--c-new)]' : 'text-[var(--fg-dim)]'
+                  }`}
+                >
                   <span>
                     {t('benchmarks.voiceArena.groupReadyTitle', {
                       count: groupedModels.localReady.length,
