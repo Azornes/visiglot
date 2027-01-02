@@ -825,7 +825,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                 e.deviceBucket === 'gpu'
                                   ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
                                   : e.deviceBucket === 'cloud'
-                                    ? 'bg-purple-500/15 text-purple-300 border-purple-500/35'
+                                    ? 'bg-purple-500/20 text-purple-200 border-purple-400/45'
                                     : 'bg-sky-500/15 text-sky-300 border-sky-500/35'
                               }`}
                             >
@@ -895,7 +895,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             {consistency.warningKind === 'device_mismatch' && (
                               <span
                                 title={consistency.message || undefined}
-                                className="text-[9.5px] font-mono text-amber-400 font-semibold"
+                                className="text-[9.5px] font-mono text-amber-300 font-semibold"
                               >
                                 ({(consistency.recordedDevice || 'cpu').toUpperCase()}≠{activeProf.device.toUpperCase()})
                               </span>
@@ -921,11 +921,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             )}
                             {tableViewMode === 'expert' && e.tested && e.syntheticScore !== undefined && (
                               <span className="font-mono text-[9.5px] text-[var(--fg-dim)]">
-                                • Syn {e.syntheticScore}
-                                {e.realWorldScore !== null && e.realWorldScore !== undefined
-                                  ? ` • PNG ${e.realWorldScore}`
-                                  : ''}
-                                {` • Audit ${e.pixelAuditScenesCount ?? 0}/12`}
+                                {`• Audit ${e.pixelAuditScenesCount ?? 0}/12`}
                               </span>
                             )}
                           </span>
@@ -993,12 +989,15 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             <div className="flex flex-col gap-0.5">
                               <OverallScoreBadge score={e.overallScore} className="w-fit" />
                               {e.syntheticScore !== undefined && (
-                                <span className="text-[9px] font-mono text-[var(--fg-dim)] tabular-nums">
-                                  Syn {e.syntheticScore} / RW{' '}
-                                  {e.realWorldScore !== null && e.realWorldScore !== undefined
-                                    ? `${e.realWorldScore}`
-                                    : '—'}
-                                </span>
+                                <div className="flex flex-col leading-tight text-[9px] font-mono text-[var(--fg-dim)] tabular-nums">
+                                  <span className="whitespace-nowrap">Syn {e.syntheticScore}</span>
+                                  <span className="whitespace-nowrap">
+                                    RW{' '}
+                                    {e.realWorldScore !== null && e.realWorldScore !== undefined
+                                      ? `${e.realWorldScore}`
+                                      : '—'}
+                                  </span>
+                                </div>
                               )}
                             </div>
                           </td>
@@ -1009,7 +1008,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             ) : (
                               <span
                                 data-testid={`matrix-ocr-na-bounds-${e.id}`}
-                                className="text-[10px] font-mono text-amber-400 font-semibold whitespace-nowrap"
+                                className="text-[10px] font-mono text-amber-300 font-semibold whitespace-nowrap"
                               >
                                   {t('benchmarks.naNoBoxes')}
                               </span>
@@ -1033,9 +1032,9 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                               <span
                                 className={`whitespace-nowrap font-bold ${
                                   (e.emptyFrameCleanScore ?? 0) >= 75
-                                    ? 'text-emerald-400'
+                                    ? 'text-emerald-300'
                                     : (e.emptyFrameCleanScore ?? 0) >= 55
-                                      ? 'text-amber-400'
+                                      ? 'text-amber-300'
                                       : 'text-rose-200'
                                 }`}
                               >
@@ -1427,8 +1426,8 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                 <span
                                   className={
                                     e.contrastiveScore >= 80
-                                      ? 'text-emerald-400 font-bold'
-                                      : 'text-amber-400 font-bold'
+                                      ? 'text-emerald-300 font-bold'
+                                      : 'text-amber-300 font-bold'
                                   }
                                 >
                                   {e.contrastiveScore}%
@@ -1533,10 +1532,10 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono tabular-nums text-[var(--fg-dim)]">
-              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-500/40">≥88</span>
-              <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-500/40">75–87</span>
-              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-500/40">55–74</span>
-              <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40">&lt;55</span>
+              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-500/40"><bdi dir="ltr">≥88</bdi></span>
+              <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-500/40"><bdi dir="ltr">75–87</bdi></span>
+              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-500/40"><bdi dir="ltr">55–74</bdi></span>
+              <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40"><bdi dir="ltr">&lt;55</bdi></span>
               <span className="font-sans">({t('benchmarks.charts.heatmapUnitHint', { defaultValue: 'Overall: pts · Columns: % accuracy' })})</span>
             </div>
           </div>

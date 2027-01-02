@@ -864,11 +864,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
 
   const getScoreCellColor = (score: number): string => {
     if (score >= 88)
-      return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/35';
-    if (score >= 75) return 'bg-sky-500/20 text-sky-400 border-sky-500/35';
+      return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35';
+    if (score >= 75) return 'bg-sky-500/20 text-sky-300 border-sky-500/35';
     if (score >= 55)
-      return 'bg-amber-500/20 text-amber-400 border-amber-500/35';
-    return 'bg-red-500/20 text-red-400 border-red-500/35';
+      return 'bg-amber-500/20 text-amber-300 border-amber-500/35';
+    return 'bg-red-500/20 text-red-300 border-red-500/35';
   };
 
   // Filtered & sorted OCR or Translator list for Heatmap Matrix

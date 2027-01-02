@@ -2924,6 +2924,7 @@
     "scatterLabelsClean": "Etykiety: Czyste",
     "scatterLabelsAll": "Etykiety: Wszystkie",
     "scatterColdSeparated": "Oddzielono skoki Cold Start",
+    "scatterLiveHudLabel": "LIVE HUD",
     "scatterClickHint": "Kliknij punkt, aby porównać (pierścień = aktywny)",
     "catOffline": "Offline",
     "catWebFree": "Web Free",

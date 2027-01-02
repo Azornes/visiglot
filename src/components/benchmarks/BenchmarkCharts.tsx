@@ -55,8 +55,8 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
     <div className="flex flex-col items-center justify-between gap-1.5 w-full flex-1 min-h-0">
       <div dir="ltr" className="w-full flex-1 flex items-center justify-center min-h-[190px]">
         <svg
-          viewBox={`-104 -18 ${size + 208} ${size + 36}`}
-          className="w-full max-w-[680px] max-h-[240px] h-auto select-none overflow-visible"
+          viewBox={`-104 -34 ${size + 208} ${size + 58}`}
+          className="w-full max-w-[680px] max-h-[250px] h-auto select-none overflow-visible"
           role="img"
           aria-label={t('benchmarks.radarAriaLabel', {
             defaultValue: 'Radar chart comparing engine profiles',
@@ -492,7 +492,7 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
             className="text-[8.5px] font-bold tracking-wide"
           >
             <tspan x={layout.liveHudZone.labelX} dy="0">
-              LIVE HUD
+              {t('benchmarks.scatterLiveHudLabel', { defaultValue: 'LIVE HUD' })}
             </tspan>
             <tspan x={layout.liveHudZone.labelX} dy="9.5" className="font-mono text-[var(--accent)]">
               &lt;160ms

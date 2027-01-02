@@ -2924,6 +2924,7 @@
     "scatterLabelsClean": "Labels: Clean",
     "scatterLabelsAll": "Labels: All",
     "scatterColdSeparated": "Cold-start spikes isolated",
+    "scatterLiveHudLabel": "LIVE HUD",
     "scatterClickHint": "Click a point to compare (ring = active)",
     "catOffline": "Offline",
     "catWebFree": "Web Free",

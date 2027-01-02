@@ -350,14 +350,27 @@ test('getScoreBarColorClass and getScoreTextClass map score thresholds consisten
   assert.equal(getScoreBarColorClass(55), 'bg-amber-500');
   assert.equal(getScoreBarColorClass(54), 'bg-red-500');
 
-  assert.equal(getScoreTextClass(90), 'text-emerald-400');
-  assert.equal(getScoreTextClass(80), 'text-sky-400');
-  assert.equal(getScoreTextClass(60), 'text-amber-400');
-  assert.equal(getScoreTextClass(40), 'text-red-400');
+  assert.equal(getScoreTextClass(90), 'text-emerald-300');
+  assert.equal(getScoreTextClass(80), 'text-sky-300');
+  assert.equal(getScoreTextClass(60), 'text-amber-300');
+  assert.equal(getScoreTextClass(40), 'text-red-300');
 
-  assert.equal(getScoreBadgeClass(88), 'bg-emerald-500/15 text-emerald-400');
-  assert.equal(getScoreBadgeClass(75), 'bg-sky-500/15 text-sky-400');
-  assert.equal(getScoreBadgeClass(74), 'bg-amber-500/15 text-amber-400');
+  assert.equal(
+    getScoreBadgeClass(88),
+    'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
+  );
+  assert.equal(
+    getScoreBadgeClass(75),
+    'bg-sky-500/15 text-sky-300 border border-sky-500/35'
+  );
+  assert.equal(
+    getScoreBadgeClass(74),
+    'bg-amber-500/15 text-amber-300 border border-amber-500/35'
+  );
+  assert.equal(
+    getScoreBadgeClass(54),
+    'bg-rose-500/20 text-rose-200 border border-rose-500/40'
+  );
 });
 
 test('buildPendingEnginesViewModel categorizes, counts, falls back empty filters, and filters by search query', () => {

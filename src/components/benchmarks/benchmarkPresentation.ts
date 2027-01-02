@@ -431,16 +431,17 @@ export function getScoreBarColorClass(score: number): string {
 }
 
 export function getScoreTextClass(score: number): string {
-  if (score >= 88) return 'text-emerald-400';
-  if (score >= 75) return 'text-sky-400';
-  if (score >= 55) return 'text-amber-400';
-  return 'text-red-400';
+  if (score >= 88) return 'text-emerald-300';
+  if (score >= 75) return 'text-sky-300';
+  if (score >= 55) return 'text-amber-300';
+  return 'text-red-300';
 }
 
 export function getScoreBadgeClass(score: number): string {
-  if (score >= 88) return 'bg-emerald-500/15 text-emerald-400';
-  if (score >= 75) return 'bg-sky-500/15 text-sky-400';
-  return 'bg-amber-500/15 text-amber-400';
+  if (score >= 88) return 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35';
+  if (score >= 75) return 'bg-sky-500/15 text-sky-300 border border-sky-500/35';
+  if (score >= 55) return 'bg-amber-500/15 text-amber-300 border border-amber-500/35';
+  return 'bg-rose-500/20 text-rose-200 border border-rose-500/40';
 }
 
 export interface MeasuredSceneStatusMap {

@@ -2834,7 +2834,7 @@
       "capturedBaselineToast": "تم حفظ المرجع \"{{label}}\" لمقارنة التراجع."
     },
     "methodologyBody": "جميع النتائج الرقمية مأخوذة حصرياً من تشغيل فعلي للمحركات. المحركات غير المختبرة تظهر كمعلقة، والمحركات التي تتطلب مفتاح API تحتاج للإعداد في الإعدادات.",
-    "headerTestedBadge": "مترجم: {{tr}} • OCR: {{ocr}}",
+    "headerTestedBadge": "⁦OCR: {{ocr}}⁩ • مترجمات: ⁦{{tr}}⁩",
     "headerNeedsKeyBadge": "مفتاح ⁦API⁩: ⁦{{count}}⁩",
     "headerNeedsKeyTooltip": "محركات تتطلب إعداد مفتاح API في الإعدادات قبل القياس",
     "headerBlockedBadge": "محظور: {{count}}",
@@ -2924,6 +2924,7 @@
     "scatterLabelsClean": "التسميات: مبسطة",
     "scatterLabelsAll": "التسميات: الكل",
     "scatterColdSeparated": "تم فصل قفزات البدء البارد",
+    "scatterLiveHudLabel": "HUD حي",
     "scatterClickHint": "انقر على نقطة للمقارنة (الحلقة = نشط)",
     "catOffline": "دون نت",
     "catWebFree": "ويب مجاني",
