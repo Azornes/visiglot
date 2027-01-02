@@ -86,7 +86,7 @@ export const OcrSessionControlsBar: React.FC<OcrSessionControlsBarProps> = React
         data-testid="ocr-session-controls-bar"
         className="relative inline-flex flex-wrap items-center gap-1.5 text-[10px]"
       >
-        <div className="w-px h-3.5 bg-[var(--border)] hidden sm:block" />
+        <div className="w-px h-3.5 bg-[var(--border)] hidden 2xl:block" />
 
         {/* Rolling Dialogue Context Toggle */}
         <button

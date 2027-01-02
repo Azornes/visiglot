@@ -227,7 +227,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                 title={t('audiobooks.rangeRegenHint', {
                   defaultValue: 'Regenerate specific 1-based segment ranges (e.g. 3-5, 9, 12-15)',
                 })}
-                className="h-7 px-2 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] text-[11px] w-[108px] font-mono text-center focus:outline-none focus:border-[var(--accent)]"
+                className="h-7 px-2 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] text-[11px] w-[148px] font-mono text-center focus:outline-none focus:border-[var(--accent)]"
               />
               <button
                 type="submit"
@@ -615,16 +615,15 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                       <Scissors size={11} />
                     </button>
 
-                    {fullIndex > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => onSplitChapterHere(seg.id)}
-                        className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center justify-center cursor-pointer"
-                        title={t('audiobooks.splitChapterHere', { defaultValue: 'Start a new chapter from this segment' })}
-                      >
-                        <BookOpenCheck size={11} />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={fullIndex <= 0}
+                      onClick={() => onSplitChapterHere(seg.id)}
+                      className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                      title={t('audiobooks.splitChapterHere', { defaultValue: 'Start a new chapter from this segment' })}
+                    >
+                      <BookOpenCheck size={11} />
+                    </button>
 
                     <button
                       type="button"
@@ -774,24 +773,27 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                       <span>{t('audiobooks.msShort', { defaultValue: 'ms' })}</span>
                     </label>
 
-                    <select
-                      value={seg.voiceProfileId || ''}
-                      onChange={(e) =>
-                        onUpdateSegment(seg.id, {
-                          voiceProfileId: e.target.value || null,
-                        })
-                      }
-                      className="h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[10.5px] max-w-[160px]"
-                    >
+                    <label className="flex items-center gap-1">
+                      <span>{t('audiobooks.voiceLabelShort', { defaultValue: 'Voice:' })}</span>
+                      <select
+                        value={seg.voiceProfileId || ''}
+                        onChange={(e) =>
+                          onUpdateSegment(seg.id, {
+                            voiceProfileId: e.target.value || null,
+                          })
+                        }
+                        className="h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[10.5px] max-w-[160px]"
+                      >
                       <option value="">
                         {t('audiobooks.inheritVoice', { defaultValue: 'Inherit voice' })}
                       </option>
-                      {voiceProfiles.map((vp) => (
-                        <option key={vp.id} value={vp.id}>
-                          {vp.name}
-                        </option>
-                      ))}
-                    </select>
+                        {voiceProfiles.map((vp) => (
+                          <option key={vp.id} value={vp.id}>
+                            {vp.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
 
                   {/* A/B Takes comparison strip */}

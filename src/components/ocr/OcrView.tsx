@@ -1950,9 +1950,9 @@ export const OcrView = memo(({
             )}
           </div>
 
-          <div className="dense-card-footer !h-auto min-h-[40px] py-1 flex-wrap lg:flex-nowrap gap-x-1.5 gap-y-1">
-            <div className="flex flex-wrap lg:flex-nowrap items-center gap-1 text-[10.5px] text-[var(--fg-dim)] min-w-0">
-              <span className="whitespace-nowrap truncate max-w-[140px]">
+          <div className="dense-card-footer !h-auto min-h-[40px] py-1.5 flex-wrap 2xl:flex-nowrap gap-x-2 gap-y-1.5">
+            <div className="flex flex-wrap 2xl:flex-nowrap items-center gap-1.5 text-[10.5px] text-[var(--fg-dim)] min-w-0">
+              <span className="whitespace-nowrap truncate max-w-[200px]">
                 {isMultiEngine ? (
                   <>
                     <span className="hidden 2xl:inline">{t('ocr.footerActiveEnginesLabel')} </span>
