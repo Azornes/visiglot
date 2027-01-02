@@ -227,7 +227,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                 title={t('audiobooks.rangeRegenHint', {
                   defaultValue: 'Regenerate specific 1-based segment ranges (e.g. 3-5, 9, 12-15)',
                 })}
-                className="h-7 px-2 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] text-[11px] w-[156px] font-mono text-center focus:outline-none focus:border-[var(--accent)]"
+                className="h-7 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] text-[11px] w-[156px] font-mono text-start focus:outline-none focus:border-[var(--accent)]"
               />
               <button
                 type="submit"

@@ -5530,7 +5530,7 @@
     "selectTake": "Generierte Aufnahme wechseln",
     "previewTake": "Aufnahme anhören",
     "rangeRegenHint": "Bestimmte Segmentbereiche (ab 1) neu erzeugen (z. B. 3-5, 9, 12-15)",
-    "regenRange": "Bereich neu gen.",
+    "regenRange": "Bereich neu generieren",
     "invalidRangeSpec": "Keine gültigen Segmente im Bereich gefunden (Beispiel: 3-5, 9, 12-15).",
     "pronunciationTitle": "Aussprachewörterbuch (Projektlexikon)",
     "pronunciationTermPlaceholder": "Begriff oder Regex (z. B. C++)",
