@@ -3780,7 +3780,7 @@
       "provUntestedBadge": "غير مختبر",
       "provSimLabel": "محاكاة المتصفح / تقدير تجريبي",
       "provSimBadge": "محاكاة",
-      "provUserPcLabel": "قياس مباشر على هذا الجهاز (Tauri أصلي)",
+      "provUserPcLabel": "قياس محلي",
       "provUserPcBadge": "جهازك",
       "provBaselineCanvasLabel": "خط الأساس المرجعي (مجموعة Canvas البصرية)",
       "provBaselineCanvasBadge": "مرجع Canvas",

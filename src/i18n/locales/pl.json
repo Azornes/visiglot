@@ -2231,7 +2231,7 @@
     "audiocppPresetWhisper": "Szept",
     "hotkeyDictationLlmLabel": "Dyktowanie + post-processing LLM",
     "hotkeyDictationLlmDesc": "Nagraj mowę i wymuś oczyszczenie/formatowanie przez LLM nawet wtedy, gdy post-processing LLM jest wyłączony dla zwykłego dyktowania.",
-    "hotkeyHandyCaptureLlmBtn": "Przechwyć skrót dyktowania LLM",
+    "hotkeyHandyCaptureLlmBtn": "Nagraj skrót dyktowania LLM",
     "ttsVoiceConsentSection": "Zgoda głosowa i proweniencja",
     "ttsVoiceIsAiGenerated": "Głos syntetyczny / AI",
     "ttsVoiceConsentHolder": "Właściciel głosu / podmiot praw",

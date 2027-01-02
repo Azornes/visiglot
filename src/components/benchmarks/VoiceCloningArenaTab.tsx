@@ -2945,7 +2945,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                     </span>
                   )}
                 </span>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-[240px]">
                   {stats.tts !== stats.total && (
                     <div className="flex p-0.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]">
                       <button
@@ -3002,7 +3002,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                       {activeExtraFilterCount > 0 ? ` (${activeExtraFilterCount})` : ''}
                     </span>
                   </button>
-                  <div className="relative">
+                  <div className="relative flex-1 min-w-[150px]">
                     <Search
                       size={12}
                       className="text-[var(--fg-dim)] absolute start-2 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -3015,7 +3015,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                       placeholder={t('benchmarks.voiceArena.searchPlaceholder', {
                         defaultValue: 'Filter...',
                       })}
-                      className="ps-6 pe-2 py-1 rounded-md border border-[var(--border-strong)] bg-[var(--control-bg)] text-[11px] text-[var(--fg)] w-48"
+                      className="ps-6 pe-2 py-1 rounded-md border border-[var(--border-strong)] bg-[var(--control-bg)] text-[11px] text-[var(--fg)] w-full"
                     />
                   </div>
                 </div>
@@ -3185,7 +3185,7 @@ export const VoiceCloningArenaTab: React.FC<VoiceCloningArenaTabProps> = React.m
                         onClick={onOpenModelCenter}
                         className="px-2.5 py-1 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] font-semibold text-[10.5px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                       >
-                        <Download size={11} />
+                        <FolderOpen size={11} />
                         <span>
                           {t('benchmarks.voiceArena.openModelCenterBtn', {
                             defaultValue: 'Open Model Center',

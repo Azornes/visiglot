@@ -3780,7 +3780,7 @@
       "provUntestedBadge": "Untested",
       "provSimLabel": "Browser Simulation / Mock Estimate",
       "provSimBadge": "Simulated",
-      "provUserPcLabel": "Live measurement on this PC (Tauri native)",
+      "provUserPcLabel": "Local run",
       "provUserPcBadge": "Your PC",
       "provBaselineCanvasLabel": "Reference baseline (Canvas visual suite)",
       "provBaselineCanvasBadge": "Ref Canvas",

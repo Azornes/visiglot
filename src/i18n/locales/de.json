@@ -3780,7 +3780,7 @@
       "provUntestedBadge": "Ungetestet",
       "provSimLabel": "Browser-Simulation / Schätzung",
       "provSimBadge": "Simuliert",
-      "provUserPcLabel": "Live-Messung auf diesem PC (Tauri nativ)",
+      "provUserPcLabel": "Lokale Messung",
       "provUserPcBadge": "Dein PC",
       "provBaselineCanvasLabel": "Referenz-Baseline (Canvas-Visual-Suite)",
       "provBaselineCanvasBadge": "Ref Canvas",
@@ -4145,7 +4145,7 @@
     },
     "ocrName": {
       "rapid_ocr": "RapidOCR (Natives ONNX)",
-      "pp_doclayout": "PP-DocLayout-S (Layout & Blasen)"
+      "pp_doclayout": "PP-DocLayout-S (Layout & Sprechblasen)"
     },
     "coldShort": "Kaltstart",
     "translatorSpec": {
