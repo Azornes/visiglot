@@ -419,13 +419,13 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
               </span>
               <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)]">
                 {t('benchmarks.runnerMissingTrSamples', { defaultValue: 'Translator samples:' })}{' '}
-                <strong className="text-sky-400">{missingSummary.totalMissingTranslatorSamples}</strong>{' '}
+                <strong className="text-sky-300">{missingSummary.totalMissingTranslatorSamples}</strong>{' '}
                 ({missingSummary.testedTranslatorsWithMissingSamples.length}{' '}
                 {t('benchmarks.runnerEnginesShort', { defaultValue: 'eng.' })})
               </span>
               <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)]">
                 {t('benchmarks.runnerMissingStability', { defaultValue: 'Stability test:' })}{' '}
-                <strong className="text-amber-400">{missingSummary.testedOcrWithoutStabilityIds.length}</strong> OCR
+                <strong className="text-amber-300">{missingSummary.testedOcrWithoutStabilityIds.length}</strong> OCR
               </span>
               {missingSummary.totalPendingEngines > 0 && (
                 <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]">
@@ -509,10 +509,12 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
           </span>
           {hardwareInfo.jsHeapUsedMb !== null && (
             <span>
+              <span className="me-1.5 opacity-60" aria-hidden="true">•</span>
               Heap {formatLocaleDecimal(hardwareInfo.jsHeapUsedMb, i18n.language)}/{hardwareInfo.jsHeapLimitMb ?? '?'} MB
             </span>
           )}
           <span>
+            <span className="me-1.5 opacity-60" aria-hidden="true">•</span>
             PP-OCRv6: {(settings.ocr.pp_ocrv6_device || 'cpu').toUpperCase()} (
             {t('benchmarks.runnerConfiguredDeviceSuffix', { defaultValue: 'cfg' })})
           </span>
