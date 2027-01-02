@@ -1067,7 +1067,7 @@ export function App() {
                 {t('commandPalette.triggerLabel', { defaultValue: 'Jump' })}
               </span>
               <kbd className="hidden lg:inline px-1 py-0.5 rounded bg-[var(--panel)] border border-[var(--border)] font-mono text-[9.5px] leading-none text-[var(--fg-dim)]">
-                Ctrl+Shift+P
+                {i18n.language.startsWith('de') ? 'Strg+Umschalt+P' : 'Ctrl+Shift+P'}
               </kbd>
             </button>
           }

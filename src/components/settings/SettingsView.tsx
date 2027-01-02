@@ -787,6 +787,7 @@ export const SettingsView = memo(({
           contentHeaderSlot={
             <div className="mb-3 -mx-3">
               <SettingsQuickSearch
+                shortcutLabel={i18n.language.startsWith('de') ? 'Strg+K' : 'Ctrl+K'}
                 onSelectTab={(tabId, subTab) => {
                   if (subTab) {
                     setTabSubTabs((prev) => ({ ...prev, [tabId]: subTab }));

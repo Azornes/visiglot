@@ -11,9 +11,13 @@ import {
 
 export interface SettingsQuickSearchProps {
   onSelectTab: (tab: SearchableSettingsTabId, subTab?: string) => void;
+  shortcutLabel?: string;
 }
 
-export const SettingsQuickSearch: React.FC<SettingsQuickSearchProps> = ({ onSelectTab }) => {
+export const SettingsQuickSearch: React.FC<SettingsQuickSearchProps> = ({
+  onSelectTab,
+  shortcutLabel,
+}) => {
   const { t } = useTranslation();
 
   const subTabById = useMemo(
@@ -40,6 +44,7 @@ export const SettingsQuickSearch: React.FC<SettingsQuickSearchProps> = ({ onSele
       placeholder={t('settings.quickSearchPlaceholder')}
       ariaLabel={t('settings.quickSearchAria')}
       noResultsLabel={t('settings.quickSearchNoResults')}
+      shortcutLabel={shortcutLabel}
     />
   );
 };

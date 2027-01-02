@@ -496,20 +496,33 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           label={t('settings.speechSampleTestLabel')}
           description={t('settings.speechSampleTestDesc')}
           control={
-            <button
-              type="button"
-              onClick={onToggleSttTest}
-              className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
-                isTestingStt ? 'border-red-400 text-red-400 animate-pulse' : ''
-              }`}
-            >
-              {isTestingStt ? <Square size={13} /> : <Play size={13} />}
-              <span>
-                {isTestingStt
-                  ? t('settings.speechRecordingStop', { seconds: sttTestSeconds })
-                  : t('settings.speechRecordAndTest')}
-              </span>
-            </button>
+            (() => {
+              const cleanSpeech = (formData.speech.active_provider || '')
+                .replace(/^(plugin|native):/i, '')
+                .toLowerCase();
+              const isActiveSpeechUnconfigured =
+                (cleanSpeech === 'openai_whisper' &&
+                  !(formData.speech.openai_api_key || formData.llm?.api_key)) ||
+                (cleanSpeech === 'groq_whisper' && !formData.speech.groq_api_key) ||
+                (cleanSpeech === 'custom_whisper' && !formData.speech.custom_endpoint);
+              return (
+                <button
+                  type="button"
+                  disabled={!isTestingStt && isActiveSpeechUnconfigured}
+                  onClick={onToggleSttTest}
+                  className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed ${
+                    isTestingStt ? 'border-red-400 text-red-400 animate-pulse' : ''
+                  }`}
+                >
+                  {isTestingStt ? <Square size={13} /> : <Play size={13} />}
+                  <span>
+                    {isTestingStt
+                      ? t('settings.speechRecordingStop', { seconds: sttTestSeconds })
+                      : t('settings.speechRecordAndTest')}
+                  </span>
+                </button>
+              );
+            })()
           }
         />
 

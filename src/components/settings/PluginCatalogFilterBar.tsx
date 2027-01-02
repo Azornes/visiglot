@@ -232,7 +232,7 @@ export function PluginCatalogFilterBar<TCategory extends string>({
   isAnyFilterActive,
   onClearFilters,
 }: PluginCatalogFilterBarProps<TCategory>) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [openDropdownKey, setOpenDropdownKey] = useState<string | null>(null);
   const dropdownsContainerRef = useRef<HTMLDivElement>(null);
 
@@ -457,7 +457,10 @@ export function PluginCatalogFilterBar<TCategory extends string>({
             {filteredCount === totalInCategoryCount ? (
               <span>
                 {filteredCount}{' '}
-                {filteredCount === 1
+                {filteredCount === 1 ||
+                (i18n.language.startsWith('ar') &&
+                  filteredCount % 100 >= 11 &&
+                  filteredCount % 100 <= 99)
                   ? t('plugin.singlePlugin', { defaultValue: 'plugin' })
                   : t('plugin.manyPlugins', { defaultValue: 'plugins' })}
               </span>
