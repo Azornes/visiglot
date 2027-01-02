@@ -184,6 +184,21 @@ test('getPluginExecutionMethod covers translator, speech, TTS, and tools default
   assert.equal(whistle.type, 'local');
   assert.equal(whistle.aiType, 'neural');
 
+  const webSpeechStt = getPluginExecutionMethod('WebSpeech', 'speech');
+  assert.equal(webSpeechStt.type, 'local');
+  assert.equal(webSpeechStt.isLocal, true);
+  assert.equal(webSpeechStt.isCloudApi, false);
+  assert.equal(webSpeechStt.isAi, false);
+  assert.ok(!webSpeechStt.badges.some((b) => b.text === 'AI Whisper'));
+
+  const edgeStt = getPluginExecutionMethod('Edge', 'speech');
+  assert.equal(edgeStt.type, 'local');
+  assert.equal(edgeStt.isLocal, true);
+  assert.equal(edgeStt.isCloudApi, false);
+  assert.equal(edgeStt.isAi, true);
+  assert.equal(edgeStt.aiType, 'neural');
+  assert.ok(!edgeStt.badges.some((b) => b.text === 'AI Whisper'));
+
   const offlineStt = getPluginExecutionMethod('offline_asr', 'speech');
   assert.equal(offlineStt.type, 'local');
 

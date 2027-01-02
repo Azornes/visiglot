@@ -467,8 +467,64 @@ export function getPluginExecutionMethod(
   // 5. Speech STT category
   if (category === 'speech') {
     if (
+      cleanId === 'webspeech' ||
+      cleanId === 'web_speech' ||
+      cleanId.includes('webspeech') ||
+      cleanId.includes('web_speech') ||
+      cleanId.includes('browser')
+    ) {
+      return {
+        type: 'local',
+        label: t('engineMeta.exec.localBuiltinLabel'),
+        tooltip: t('engineMeta.exec.localBuiltinTooltip'),
+        badgeClass: 'plugin-badge-local',
+        isLocal: true,
+        isAi: false,
+        isCloudApi: false,
+        isScraper: false,
+        badges: [
+          {
+            text: t('engineMeta.badges.local'),
+            type: 'local',
+            tooltip: t('engineMeta.exec.offlineOnDevice'),
+          },
+          {
+            text: t('engineMeta.badges.system'),
+            type: 'default',
+            tooltip: t('engineMeta.exec.systemWindowsBadge'),
+          },
+        ],
+      };
+    }
+
+    if (cleanId.includes('edge')) {
+      return {
+        type: 'local',
+        label: t('engineMeta.exec.localNeuralLabel'),
+        tooltip: t('engineMeta.exec.localWhisperTooltip'),
+        badgeClass: 'plugin-badge-local',
+        isLocal: true,
+        isAi: true,
+        isCloudApi: false,
+        isScraper: false,
+        aiType: 'neural',
+        badges: [
+          {
+            text: t('engineMeta.badges.local'),
+            type: 'local',
+            tooltip: t('engineMeta.exec.offlineOnDevice'),
+          },
+          {
+            text: t('engineMeta.badges.neural'),
+            type: 'neural',
+            tooltip: t('engineMeta.exec.localWhisperTooltip'),
+          },
+        ],
+      };
+    }
+
+    if (
       cleanId.includes('whistle') ||
-      cleanId.includes('edge') ||
       cleanId.includes('local') ||
       cleanId.includes('offline') ||
       cleanId.includes('device')

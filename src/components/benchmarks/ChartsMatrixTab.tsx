@@ -677,10 +677,10 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                   {t('benchmarks.ocrLabel', { defaultValue: 'OCR Engine' })}
                 </th>
                 <th
-                  className={sortThClass('overallScore')}
+                  className={`${sortThClass('overallScore')} whitespace-nowrap`}
                   onClick={() => onSort('overallScore')}
                 >
-                  <span className="inline-flex items-center gap-1">
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
                     {t('benchmarks.colOverall', { defaultValue: 'Overall' })} <ArrowUpDown size={11} />
                     <HelpTip
                       text={t('benchmarks.charts.ocrOverallHelpTip')}
@@ -1121,10 +1121,10 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                   {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}
                 </th>
                 <th
-                  className={sortThClass('overallScore')}
+                  className={`${sortThClass('overallScore')} whitespace-nowrap`}
                   onClick={() => onSort('overallScore')}
                 >
-                  <span className="inline-flex items-center gap-1">
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
                     {t('benchmarks.colOverall', { defaultValue: 'Overall' })} <ArrowUpDown size={11} />
                     <HelpTip
                       text={t('benchmarks.charts.translatorOverallHelpTip')}
@@ -1544,7 +1544,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
             <thead>
               <tr className="border-b border-[var(--border)] text-[10px] uppercase text-[var(--fg-dim)] font-bold">
                 <th className="py-1.5 px-2">{t('benchmarks.colEngine', { defaultValue: 'Engine' })}</th>
-                <th className="py-1.5 px-2 text-center">{t('benchmarks.colOverall', { defaultValue: 'Overall' })}</th>
+                <th className="py-1.5 px-2 text-center whitespace-nowrap">{t('benchmarks.colOverall', { defaultValue: 'Overall' })}</th>
                 {heatmapMatrix.columns.map((col) => (
                   <th key={col.key} className="py-1.5 px-2 text-center whitespace-nowrap">
                     {t(`benchmarks.heatmapCol.${col.key}`, { defaultValue: col.label })}

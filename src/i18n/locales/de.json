@@ -4127,7 +4127,7 @@
       "cjk_zhko": "ZH/KO CJK",
       "dark_ui": "Dunkles UI",
       "shadow_3d": "3D-Schatten",
-      "rw_png": "Echte PNG",
+      "rw_png": "Echte PNGs",
       "empty_fp": "Sauberer Hintergrund"
     },
     "ocrBadge": {
@@ -4335,7 +4335,7 @@
     "empty": "Keine passenden Befehle gefunden.",
     "hint": "↑↓ Navigieren · Enter Ausführen · Esc Schließen",
     "triggerLabel": "Gehe zu",
-    "triggerTooltip": "Befehlspalette (Ctrl+Shift+P)",
+    "triggerTooltip": "Befehlspalette (Strg+Umschalt+P)",
     "presetAppliedToast": "Sprach-Preset aktiviert: {{label}}",
     "categories": {
       "navigation": "Ansicht",

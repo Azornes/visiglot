@@ -508,7 +508,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 })}
                 disabled={Boolean(testingEngineId) || isBatchRunning}
                 onClick={() => onFillMissingScenesForOcr(inspectorOcrId)}
-                className="px-2 py-0.5 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg-heading)] font-bold text-[10.5px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap tabular-nums"
+                className="px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 border border-amber-500/45 text-amber-300 font-bold text-[10.5px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap tabular-nums transition-colors"
               >
                 <span>
                   {t('benchmarks.fillMissingScenesBtn', {
@@ -587,11 +587,11 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 onClick={() => setSplitCompare((v) => !v)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors ${
                   splitCompare
-                    ? 'bg-[var(--panel)] border-[var(--border-strong)] text-[var(--fg-heading)] shadow-xs'
+                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)] shadow-xs'
                     : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
               >
-                <Columns2 size={13} className={splitCompare ? 'text-[var(--accent)]' : ''} />
+                <Columns2 size={13} />
                 <span>{t('benchmarks.splitCompare', { defaultValue: 'Before / After Split' })}</span>
               </button>
             )}
@@ -882,34 +882,32 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                     &ldquo;{activeBlockEval.recognizedText || '—'}&rdquo;
                   </span>
                 </div>
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-0.5 flex-wrap">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[10px] uppercase font-bold text-[var(--fg-dim)]">
-                        {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}
-                      </span>
-                      <span
-                        data-testid="block-translation-provenance-badge"
-                        className={`px-1.5 py-0.5 rounded border font-mono text-[9.5px] font-bold ${
-                          activeBlockEval.isTranslationFallback
-                            ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                            : 'bg-[var(--control-bg)] text-[var(--fg)] border-[var(--border-strong)]'
-                        }`}
-                      >
-                        {(() => {
-                          const srcId =
-                            activeBlockEval.translationSourceEngineId ||
-                            (activeBlockEval.isTranslationFallback ? 'GoogleFree' : inspectorTranslatorId);
-                          const friendly =
-                            TRANSLATOR_ENGINE_BENCHMARKS.find((tr) => tr.id === srcId)?.name || srcId;
-                          return activeBlockEval.isTranslationFallback
-                            ? `${t('benchmarks.inspectorRefPrefix', { defaultValue: 'Ref' })}: ${friendly} (${t('benchmarks.inspectorFallbackShort', { defaultValue: 'fallback' })})`
-                            : `${t('benchmarks.inspectorLivePrefix', { defaultValue: 'Live' })}: ${friendly}`;
-                        })()}
-                      </span>
-                    </div>
+                <div className="pt-0.5">
+                  <div className="flex flex-col items-start gap-1 mb-1">
+                    <span className="text-[10px] uppercase font-bold text-[var(--fg-dim)]">
+                      {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}
+                    </span>
+                    <span
+                      data-testid="block-translation-provenance-badge"
+                      className={`px-1.5 py-0.5 rounded border font-mono text-[9.5px] font-bold leading-tight ${
+                        activeBlockEval.isTranslationFallback
+                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                          : 'bg-[var(--control-bg)] text-[var(--fg)] border-[var(--border-strong)]'
+                      }`}
+                    >
+                      {(() => {
+                        const srcId =
+                          activeBlockEval.translationSourceEngineId ||
+                          (activeBlockEval.isTranslationFallback ? 'GoogleFree' : inspectorTranslatorId);
+                        const friendly =
+                          TRANSLATOR_ENGINE_BENCHMARKS.find((tr) => tr.id === srcId)?.name || srcId;
+                        return activeBlockEval.isTranslationFallback
+                          ? `${t('benchmarks.inspectorRefPrefix', { defaultValue: 'Ref' })}: ${friendly} (${t('benchmarks.inspectorFallbackShort', { defaultValue: 'fallback' })})`
+                          : `${t('benchmarks.inspectorLivePrefix', { defaultValue: 'Live' })}: ${friendly}`;
+                      })()}
+                    </span>
                   </div>
-                  <span className="font-bold text-[var(--fg-heading)] select-text">
+                  <span className="font-bold text-[var(--fg-heading)] select-text block">
                     &ldquo;{activeBlockEval.translatedText}&rdquo;
                   </span>
                 </div>

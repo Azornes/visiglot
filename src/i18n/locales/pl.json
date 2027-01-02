@@ -3036,7 +3036,7 @@
     "runnerMissingStability": "Test stabilności:",
     "runnerMissingPendingEngines": "Oczekujące silniki:",
     "runnerEnginesShort": "siln.",
-    "runnerTestedTranslatorsCard": "PRZETESTOWANE TŁUMACZE",
+    "runnerTestedTranslatorsCard": "SILNIKI TŁUMACZENIA",
     "runnerTestedOcrCard": "PRZETESTOWANE SILNIKI OCR",
     "runnerCorpusCard": "KORPUS PRZEKŁADÓW",
     "runnerCorpusEvaluationsCard": "OCENY W KORPUSIE",

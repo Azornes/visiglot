@@ -775,7 +775,7 @@ export function SettingsTabRenderer({
           onLoadDiagnostics={() => api.getSystemDiagnostics()}
           onResetToDefaults={handleReset}
           logsTooltipText={t('tooltips.logsDiagnostics')}
-          appName="Visiglot Desktop"
+          appName="Visiglot"
           appVersion={VISIGLOT_APP_VERSION}
           environmentLabel={`Visiglot v${VISIGLOT_APP_VERSION} (Tauri 2 + Rust)`}
         />
