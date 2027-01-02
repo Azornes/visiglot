@@ -315,16 +315,16 @@ export function computeScatterLayout(
     }
 
     // 2. Stepped leader-line positions across radial rings
-    const vertDistances = [-18, 22, -28, 32, -40, 44, -54, 56, -66, 68];
+    const vertDistances = [-20, 24, -32, 36, -44, 48, -58, 60, -72, 74];
     for (const dy of vertDistances) {
       candidates.push(
-        { dx: baseR + 3, dy, anchor: 'start', needsLeader: true },
-        { dx: -(baseR + 3), dy, anchor: 'end', needsLeader: true },
+        { dx: baseR + 6, dy, anchor: 'start', needsLeader: true },
+        { dx: -(baseR + 6), dy, anchor: 'end', needsLeader: true },
         { dx: 0, dy: dy > 0 ? dy + 4 : dy - 2, anchor: 'middle', needsLeader: true },
-        { dx: baseR + 20, dy, anchor: 'start', needsLeader: true },
-        { dx: -(baseR + 20), dy, anchor: 'end', needsLeader: true },
-        { dx: baseR + 36, dy, anchor: 'start', needsLeader: true },
-        { dx: -(baseR + 36), dy, anchor: 'end', needsLeader: true }
+        { dx: baseR + 24, dy, anchor: 'start', needsLeader: true },
+        { dx: -(baseR + 24), dy, anchor: 'end', needsLeader: true },
+        { dx: baseR + 40, dy, anchor: 'start', needsLeader: true },
+        { dx: -(baseR + 40), dy, anchor: 'end', needsLeader: true }
       );
     }
 
@@ -345,7 +345,7 @@ export function computeScatterLayout(
       const y1 = ly - estHeight + 2;
       const y2 = ly + 3;
       const box: RectBox = { x1, y1, x2, y2 };
-      const breathingBox: RectBox = { x1: x1 - 7, y1: y1 - 5, x2: x2 + 7, y2: y2 + 5 };
+      const breathingBox: RectBox = { x1: x1 - 10, y1: y1 - 7, x2: x2 + 10, y2: y2 + 7 };
 
       let cost = Math.hypot(cand.dx, cand.dy) * 0.4 + (cand.needsLeader ? 6 : 0);
 
@@ -372,7 +372,7 @@ export function computeScatterLayout(
         if (rectsOverlap(box, lObs)) {
           cost += 2500 + rectOverlapArea(box, lObs) * 80;
         } else if (rectsOverlap(breathingBox, lObs)) {
-          cost += 90 + rectOverlapArea(breathingBox, lObs) * 2;
+          cost += 160 + rectOverlapArea(breathingBox, lObs) * 3;
         }
       }
 

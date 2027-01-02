@@ -3426,6 +3426,7 @@
       "dictionaryRoleSuffix": "(Dictionary)",
       "dirContrastive": "Contrastive ({{count}})",
       "dirDictionary": "Dictionaries ({{count}})",
+      "dirCrossLang": "Cross-Lang → EN/DE ({{count}})",
       "domainAll": "All ({{count}})",
       "domainDarkUi": "Dark UI / EN+DE (3)",
       "domainHud": "Game HUD & Keybinds (3)",
@@ -3842,7 +3843,16 @@
       "blindRevealed": "Identities revealed — vote recorded in session.",
       "blindPickHint": "Listen to each shuffled sample and pick the most natural voice.",
       "pickWinnerBtn": "Pick",
-      "openArenaBtn": "Voices & LoRA Arena"
+      "openArenaBtn": "Voices & LoRA Arena",
+      "notes": {
+        "voxcpm2": "Official VoxCPM 2 Q8_0 GGUF from audio-cpp/audio.cpp-gguf with multilingual voice design, reference cloning and 48 kHz output.",
+        "zonos3Mini": "Commercial-safe Apache-2.0 Zyphra ZONOS3-Mini (800M MoE, 100M active, 44.1 kHz) with zero-shot speaker-embedding cloning up to 60 s via audio.cpp v0.9.9. Note: emotion steering, LACI, and edit LoRA are not yet exposed.",
+        "kugelaudio0Open": "KugelAudio 0 Open (7B VibeVoice-based) preset-only multilingual TTS GGUF (4 built-in voices, no reference cloning in public release).",
+        "mossTtsLocalV15": "Commercial-safe Apache-2.0 multilingual TTS GGUF for long-form narration and dialogue via audio.cpp.",
+        "chatterbox": "Expressive Chatterbox GGUF checkpoint with reference-voice cloning.",
+        "omnivoice": "Compact OmniVoice GGUF supporting voice cloning across hundreds of languages (code Apache-2.0, weights CC-BY-NC-4.0 non-commercial).",
+        "drama3": "Fish Audio Drama 3 native MoE speech generation with 256 experts (8 active per token) and voice cloning via audio.cpp."
+      }
     },
     "dialogueAttr": {
       "title": "LLM Dialogue Attribution Benchmark (Audiobook Casting)",

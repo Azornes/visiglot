@@ -165,24 +165,32 @@ const WarmLatencyCell: React.FC<{
   warmMs: number;
   detail: string;
   compact?: boolean;
-}> = ({ warmMs, detail, compact = false }) => (
-  <td
-    className={
-      compact
-        ? 'py-2 px-2 font-mono text-[11px] text-[var(--fg)] tabular-nums min-w-[132px] whitespace-nowrap'
-        : 'py-2.5 px-2 tabular-nums min-w-[104px] whitespace-nowrap'
-    }
-  >
-    <div className="flex flex-col leading-tight">
-      <span className={compact ? 'font-bold' : 'font-mono font-bold text-[var(--fg-heading)]'}>
-        <bdi dir="ltr">{warmMs} ms</bdi>
-      </span>
-      <span className={`${compact ? 'text-[9.5px]' : 'text-[10px]'} text-[var(--fg-dim)] whitespace-nowrap`}>
-        {detail}
-      </span>
-    </div>
-  </td>
-);
+}> = ({ warmMs, detail, compact = false }) => {
+  const detailParts = compact ? detail.split(' • ') : [detail];
+  return (
+    <td
+      className={
+        compact
+          ? 'py-2 px-1.5 font-mono text-[10.5px] text-[var(--fg)] tabular-nums min-w-[82px]'
+          : 'py-2.5 px-2 tabular-nums min-w-[104px] whitespace-nowrap'
+      }
+    >
+      <div className="flex flex-col leading-tight gap-0.5">
+        <span className={compact ? 'font-bold whitespace-nowrap' : 'font-mono font-bold text-[var(--fg-heading)]'}>
+          <bdi dir="ltr">{warmMs} ms</bdi>
+        </span>
+        {detailParts.map((part, idx) => (
+          <span
+            key={idx}
+            className={`${compact ? 'text-[9.5px]' : 'text-[10px]'} text-[var(--fg-dim)] whitespace-nowrap`}
+          >
+            <bdi dir="ltr">{part}</bdi>
+          </span>
+        ))}
+      </div>
+    </td>
+  );
+};
 
 const InspectEngineButton: React.FC<{
   testId: string;
@@ -753,14 +761,14 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       {t('benchmarks.colEmptyFp', { defaultValue: 'Bg clean' })}
                     </th>
                     <th
-                      className={sortThClass('warmP50Ms')}
+                      className={`${sortThClass('warmP50Ms')} min-w-[86px]`}
                       onClick={() => onSort('warmP50Ms')}
                     >
                       Warm P50 / P99
                     </th>
                   </>
                 )}
-                <th className="py-2 px-2 text-end min-w-[155px] whitespace-nowrap sticky end-0 z-10 bg-[var(--panel)] border-s border-[var(--border)]/45">
+                <th className="py-2 px-2 text-end min-w-[118px] whitespace-nowrap sticky end-0 z-10 bg-[var(--panel)] border-s border-[var(--border)]/45">
                   {t('benchmarks.colAction', { defaultValue: 'Action' })}
                 </th>
               </tr>
@@ -1055,7 +1063,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     )}
 
                     <td
-                      className={`py-2 px-2 text-end min-w-[155px] whitespace-nowrap sticky end-0 z-10 border-s border-[var(--border)]/45 ${
+                      className={`py-2 px-2 text-end min-w-[118px] whitespace-nowrap sticky end-0 z-10 border-s border-[var(--border)]/45 ${
                         isCompared
                           ? 'bg-[color-mix(in_srgb,var(--accent)_10%,var(--panel))]'
                           : 'bg-[var(--panel)]'
@@ -1201,14 +1209,14 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       </th>
                     )}
                     <th
-                      className={sortThClass('warmP50Ms')}
+                      className={`${sortThClass('warmP50Ms')} min-w-[86px]`}
                       onClick={() => onSort('warmP50Ms')}
                     >
                       Warm P50 / P99
                     </th>
                   </>
                 )}
-                <th className="py-2 px-2 text-end min-w-[155px] whitespace-nowrap sticky end-0 z-10 bg-[var(--panel)] border-s border-[var(--border)]/45">
+                <th className="py-2 px-2 text-end min-w-[118px] whitespace-nowrap sticky end-0 z-10 bg-[var(--panel)] border-s border-[var(--border)]/45">
                   {t('benchmarks.colAction', { defaultValue: 'Action' })}
                 </th>
               </tr>
@@ -1447,7 +1455,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     )}
 
                     <td
-                      className={`py-2 px-2 text-end min-w-[155px] whitespace-nowrap sticky end-0 z-10 border-s border-[var(--border)]/45 ${
+                      className={`py-2 px-2 text-end min-w-[118px] whitespace-nowrap sticky end-0 z-10 border-s border-[var(--border)]/45 ${
                         isCompared
                           ? 'bg-[color-mix(in_srgb,var(--accent)_10%,var(--panel))]'
                           : 'bg-[var(--panel)]'

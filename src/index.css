@@ -320,7 +320,19 @@
 }
 
 :root[data-theme="light"] .text-\[var\(--accent\)\] {
-  color: #9a3f22;
+  color: #7c2d12;
+}
+
+:root[data-theme="light"] .chrome-tab-badge {
+  color: #3f3b34;
+  background: #eeece4;
+  border-color: #c6bfb1;
+}
+
+:root[data-theme="light"] .chrome-tab.active .chrome-tab-badge {
+  color: #7c2d12;
+  background: #ffedd5;
+  border-color: rgba(124, 45, 18, 0.35);
 }
 
 :root[data-theme="light"] .border-\[var\(--border\)\],

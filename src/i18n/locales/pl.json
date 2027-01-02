@@ -1493,7 +1493,7 @@
     "backupSecretsWarning": "Eksportowany plik JSON będzie zawierał jawne klucze API. Nie udostępniaj go publicznie.",
     "backupSectionTitle": "Kopia zapasowa i przywracanie profilu",
     "backupTransferDesc": "Przenieś presety językowe, skróty klawiszowe, reguły czyszczenia tekstu (RegEx), prompty napisów i konfigurację silników między komputerami.",
-    "backupTransferLabel": "Eksportuj / Importuj konfigurację (JSON)",
+    "backupTransferLabel": "Eksportuj / importuj konfigurację (JSON)",
     "badgeConfigured": "Skonfigurowany",
     "badgeDllPlugin": "Wtyczka .DLL",
     "badgeInstalled": "Zainstalowany",
@@ -3426,6 +3426,7 @@
       "dictionaryRoleSuffix": "(Słownik)",
       "dirContrastive": "Kontrastywne ({{count}})",
       "dirDictionary": "Słowniki ({{count}})",
+      "dirCrossLang": "Międzyjęzykowy → EN/DE ({{count}})",
       "domainAll": "Wszystkie ({{count}})",
       "domainDarkUi": "Ciemne UI / EN+DE (3)",
       "domainHud": "Gry HUD i skróty (3)",
@@ -3842,7 +3843,16 @@
       "blindRevealed": "Nazwy ujawnione — głos zapisany w tej sesji.",
       "blindPickHint": "Odsłuchaj przetasowane próbki i wybierz najbardziej naturalny głos.",
       "pickWinnerBtn": "Wybierz",
-      "openArenaBtn": "Arena głosów i LoRA"
+      "openArenaBtn": "Arena głosów i LoRA",
+      "notes": {
+        "voxcpm2": "Oficjalny VoxCPM 2 Q8_0 GGUF z audio-cpp/audio.cpp-gguf: wielojęzyczne projektowanie głosów, klonowanie z próbki i wyjście 48 kHz.",
+        "zonos3Mini": "Komercyjny Apache-2.0 Zyphra ZONOS3-Mini (800M MoE, 100M aktywnych, 44,1 kHz) z klonowaniem zero-shot do 60 s w audio.cpp v0.9.9. Port nie udostępnia jeszcze sterowania emocjami, LACI ani edycji LoRA.",
+        "kugelaudio0Open": "KugelAudio 0 Open (7B na bazie VibeVoice) — wielojęzyczny TTS GGUF z 4 wbudowanymi głosami (bez klonowania referencyjnego).",
+        "mossTtsLocalV15": "Komercyjny Apache-2.0 wielojęzyczny TTS GGUF do długich narracji i dialogów w audio.cpp.",
+        "chatterbox": "Ekspresyjny model Chatterbox GGUF z klonowaniem głosu z próbki.",
+        "omnivoice": "Kompaktowy OmniVoice GGUF z klonowaniem głosu w setkach języków (kod Apache-2.0, wagi CC-BY-NC-4.0 niekomercyjne).",
+        "drama3": "Fish Audio Drama 3 — natywny MoE (256 ekspertów, 8 aktywnych na token) z klonowaniem głosu w audio.cpp."
+      }
     },
     "dialogueAttr": {
       "title": "Benchmark atrybucji dialogów LLM (Obsada audiobooka)",

@@ -174,7 +174,13 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
           {(
             [
               { id: 'main', label: `→ PL (${TRANSLATION_BENCHMARK_CORPUS.length})` },
-              { id: 'cross_lang', label: `Cross-Lang → EN/DE (${CROSS_LANG_TRANSLATION_SAMPLES.length})` },
+              {
+                id: 'cross_lang',
+                label: t('benchmarks.labs.dirCrossLang', {
+                  count: CROSS_LANG_TRANSLATION_SAMPLES.length,
+                  defaultValue: 'Cross-Lang → EN/DE ({{count}})',
+                }),
+              },
               {
                 id: 'dictionary',
                 label: t('benchmarks.labs.dirDictionary', {

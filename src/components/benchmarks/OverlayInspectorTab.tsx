@@ -291,7 +291,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                   : 'text-[var(--fg-dim)] cursor-default'
               }`}
             >
-              {fontSizeOffset >= 0 ? `+${fontSizeOffset}px` : `${fontSizeOffset}px`}
+              <bdi dir="ltr">{fontSizeOffset >= 0 ? `+${fontSizeOffset}px` : `${fontSizeOffset}px`}</bdi>
             </button>
           </label>
           <input
@@ -402,9 +402,11 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
               {inspectorEvaluation.overallVisualScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
             </span>
             <span className="text-[10px] text-[var(--fg-dim)] font-mono tabular-nums">
-              {inspectorEvaluation.estimatedWarmTotalLatencyMs > 0
-                ? `~${inspectorEvaluation.estimatedWarmTotalLatencyMs} ms`
-                : '—'}
+              {inspectorEvaluation.estimatedWarmTotalLatencyMs > 0 ? (
+                <bdi dir="ltr">{`~${inspectorEvaluation.estimatedWarmTotalLatencyMs} ms`}</bdi>
+              ) : (
+                '—'
+              )}
             </span>
           </div>
         </div>
@@ -864,17 +866,17 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 </span>
                 <span
                   className={`font-mono font-bold tabular-nums ${
-                    activeBlockEval.ghostingBleedPct <= 2.5 ? 'text-emerald-400' : 'text-red-400'
+                    activeBlockEval.ghostingBleedPct <= 2.5 ? 'text-emerald-400' : 'text-red-300'
                   }`}
                 >
                   {t('benchmarks.inspector.ghostColShort', { defaultValue: 'Bleed' })}:{' '}
-                  {activeBlockEval.ghostingBleedPct}%
+                  <bdi dir="ltr">{activeBlockEval.ghostingBleedPct}%</bdi>
                 </span>
               </div>
 
               <div className="flex flex-col gap-1 text-[11.5px]">
                 <div className="text-[var(--fg-dim)]">
-                  <span className="text-[10px] uppercase font-bold block">OCR:</span>
+                  <span className="text-[10px] uppercase font-bold block"><bdi dir="ltr">OCR:</bdi></span>
                   <span className="select-text text-[var(--fg)]">
                     &ldquo;{activeBlockEval.recognizedText || '—'}&rdquo;
                   </span>

@@ -770,7 +770,7 @@ export const HistoryView = React.memo(({
                 onClick={() => setViewMode('cards')}
                 className={`h-full px-1.5 rounded-md transition-colors flex items-center justify-center disabled:cursor-not-allowed ${
                   viewMode === 'cards'
-                    ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white shadow-xs'
+                    ? 'bg-[color-mix(in_srgb,var(--accent)_65%,#1f0701)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 } ${history.length === 0 ? '' : 'cursor-pointer'}`}
                 title={t('history.viewCards')}
@@ -783,7 +783,7 @@ export const HistoryView = React.memo(({
                 onClick={() => setViewMode('compact')}
                 className={`h-full px-1.5 rounded-md transition-colors flex items-center justify-center disabled:cursor-not-allowed ${
                   viewMode === 'compact'
-                    ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white shadow-xs'
+                    ? 'bg-[color-mix(in_srgb,var(--accent)_65%,#1f0701)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 } ${history.length === 0 ? '' : 'cursor-pointer'}`}
                 title={t('history.viewCompact')}
@@ -834,8 +834,8 @@ export const HistoryView = React.memo(({
               }}
               className={`h-7 px-2 rounded-lg border text-xs transition-colors inline-flex items-center gap-1.5 disabled:opacity-75 disabled:cursor-not-allowed ${
                 isSelectionMode
-                  ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white border-[color-mix(in_srgb,var(--accent)_80%,#260a02)] shadow-xs font-medium'
-                  : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  ? 'bg-[color-mix(in_srgb,var(--accent)_65%,#1f0701)] text-white border-[color-mix(in_srgb,var(--accent)_72%,#1f0701)] shadow-xs font-medium'
+                  : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] hover:text-[var(--fg-heading)]'
               } ${history.length === 0 ? '' : 'cursor-pointer'}`}
               title={t('history.selectMode')}
             >

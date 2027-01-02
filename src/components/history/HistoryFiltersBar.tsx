@@ -59,8 +59,8 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
         onClick={onResetAll}
         className={`px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer ${
           selectedProvider === 'all' && !onlyFavorites && !onlyToday
-            ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white font-medium shadow-xs'
-            : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
+            ? 'bg-[color-mix(in_srgb,var(--accent)_65%,#1f0701)] text-white font-medium shadow-xs'
+            : 'bg-[var(--control-bg)] text-[var(--fg)] hover:text-[var(--fg-heading)] border border-[var(--border)]'
         }`}
       >
         {t('common.all')} ({history.length})
@@ -115,8 +115,8 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
             onClick={() => onSelectProvider(isSelected ? 'all' : p)}
             className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer max-w-[200px] tabular-nums ${
               isSelected
-                ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white font-medium shadow-xs'
-                : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
+                ? 'bg-[color-mix(in_srgb,var(--accent)_65%,#1f0701)] text-white font-medium shadow-xs'
+                : 'bg-[var(--control-bg)] text-[var(--fg)] hover:text-[var(--fg-heading)] border border-[var(--border)]'
             }`}
           >
             <EngineIcon id={p} size={11} />
@@ -137,8 +137,8 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
             onClick={() => onSelectTag(isTagSelected ? 'all' : tag)}
             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer ${
               isTagSelected
-                ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white font-medium shadow-xs'
-                : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
+                ? 'bg-[color-mix(in_srgb,var(--accent)_65%,#1f0701)] text-white font-medium shadow-xs'
+                : 'bg-[var(--control-bg)] text-[var(--fg)] hover:text-[var(--fg-heading)] border border-[var(--border)]'
             }`}
           >
             <Tag size={10} />

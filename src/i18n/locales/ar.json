@@ -319,7 +319,7 @@
     "filterAll": "الكل",
     "filterReady": "جاهز",
     "footerActiveEnginesLabel": "المحركات النشطة:",
-    "footerOcrEngineLabel": "محرك OCR:",
+    "footerOcrEngineLabel": "محرك التعرّف الضوئي:",
     "footerOcrEnginesLabel": "محركات OCR:",
     "footerProviderLabel": "المزود:",
     "hiddenOcrEnginesTooltip": "تم إخفاء {{count}} من محركات OCR غير المهيأة. إظهار الكل.",
@@ -364,7 +364,7 @@
     "multiTranslatorModeTooltip": "وضع متعدد المحركات (ترجمة متوازية بعدة محركات)",
     "openLogsErrorTooltip": "فتح سجل الأحداث ونسخ تفاصيل الخطأ",
     "outputClipboard": "الحافظة",
-    "outputGameHud": "Game HUD",
+    "outputGameHud": "طبقة الألعاب (HUD)",
     "outputOptionsLabel": "خيارات الإخراج:",
     "presetsLabel": "الإعدادات المسبقة:",
     "providerAndLanguagesTitle": "المزود واللغات",
@@ -1510,7 +1510,7 @@
     "engineReadyNoExtraConfig": "جاهز (لا يتطلب إعداداً إضافياً)",
     "engineReadyNoKeysOrFiles": "جاهز (لا يحتاج مفاتيح API أو ملفات خارجية)",
     "engineReadyNoKeysOrModels": "جاهز (لا يحتاج مفاتيح API أو تنزيل نماذج)",
-    "hotkeyDictationDesc": "يشغّل الميكروفون ويلصق النص المنسوخ تلقائيًا عند موضع المؤشر",
+    "hotkeyDictationDesc": "يشغّل الميكروفون ويلصق النص المفرّغ تلقائيًا عند موضع المؤشر",
     "hotkeyDictationLabel": "الإملاء الصوتي (إملاء ولصق)",
     "hotkeyRepasteLabel": "إعادة لصق آخر نص مفرّغ",
     "hotkeyRepasteDesc": "ينسخ آخر نتيجة إملاء ويلصقها في النافذة النشطة (اختياري، فارغ افتراضياً)",
@@ -1520,7 +1520,7 @@
     "hotkeyReplaceLabel": "ترجمة واستبدال التحديد",
     "hotkeySelectionDesc": "يعرض نافذة HUD عائمة بترجمة النص المحدد",
     "hotkeySelectionLabel": "ترجمة التحديد المنبثقة",
-    "hotkeysSectionTitle": "اختصارات Windows Hook العامة",
+    "hotkeysSectionTitle": "اختصارات لوحة المفاتيح العامة",
     "hotkeysSubtitle": "اختصارات Windows العامة التي تعمل في أي تطبيق أو متصفح أو لعبة بملء الشاشة.",
     "llmApiKeyDesc": "اختياري للخوادم المحلية (Ollama وLM Studio). مطلوب لمزودي السحابة.",
     "llmApiKeyLabel": "مفتاح API",
@@ -3426,6 +3426,7 @@
       "dictionaryRoleSuffix": "(قاموس)",
       "dirContrastive": "تباينية ({{count}})",
       "dirDictionary": "القواميس ({{count}})",
+      "dirCrossLang": "عبر اللغات → EN/DE ({{count}})",
       "domainAll": "الكل ({{count}})",
       "domainDarkUi": "واجهة داكنة / EN+DE (3)",
       "domainHud": "واجهة الألعاب والاختصارات (3)",
@@ -3517,7 +3518,7 @@
       "processTelemetryDesc": "يقيس استهلاك ذاكرة RAM الأصلية (Working Set / VmRSS) ووقت المعالج قبل وبعد تشغيل محرك OCR أو الترجمة.",
       "processTelemetryTitle": "قياسات العملية: RAM (RSS / الذروة) ووقت المعالج",
       "ratingLabel": "التقييم",
-      "referenceGroundTruth": "المرجع (Ground Truth)",
+      "referenceGroundTruth": "المرجع القياسي",
       "refreshTelemetryBtn": "تحديث القياسات",
       "regressionsLabel": "التراجعات",
       "rejectedLabel": "مرفوض",
@@ -3842,7 +3843,16 @@
       "blindRevealed": "تم كشف النماذج — حُفظ التصويت في هذه الجلسة.",
       "blindPickHint": "استمع إلى العينات المخلوطة واختر الصوت الأكثر طبيعية.",
       "pickWinnerBtn": "اختيار",
-      "openArenaBtn": "ساحة الأصوات وLoRA"
+      "openArenaBtn": "ساحة الأصوات وLoRA",
+      "notes": {
+        "voxcpm2": "نموذج VoxCPM 2 Q8_0 GGUF الرسمي من audio-cpp/audio.cpp-gguf مع تصميم أصوات متعدد اللغات واستنساخ مرجعي وإخراج 48 kHz.",
+        "zonos3Mini": "نموذج Zyphra ZONOS3-Mini بترخيص Apache-2.0 للاستخدام التجاري (800M MoE، 100M نشط، 44.1 kHz) مع استنساخ فوري حتى 60 ث عبر audio.cpp v0.9.9. التحكم بالعاطفة وLACI وLoRA غير متاحة بعد.",
+        "kugelaudio0Open": "نموذج KugelAudio 0 Open (7B مبني على VibeVoice) — TTS متعدد اللغات بـ 4 أصوات مدمجة فقط (دون استنساخ مرجعي).",
+        "mossTtsLocalV15": "نموذج TTS متعدد اللغات GGUF بترخيص Apache-2.0 للاستخدام التجاري للسرد الطويل والحوارات عبر audio.cpp.",
+        "chatterbox": "نموذج Chatterbox GGUF تعبيري يدعم استنساخ الصوت من عينة مرجعية.",
+        "omnivoice": "نموذج OmniVoice GGUF مدمج يدعم استنساخ الصوت بمئات اللغات (الكود Apache-2.0، الأوزان CC-BY-NC-4.0 غير تجارية).",
+        "drama3": "نموذج Fish Audio Drama 3 بنية MoE أصلية (256 خبيرًا، 8 نشطة لكل رمز) مع استنساخ الصوت عبر audio.cpp."
+      }
     },
     "dialogueAttr": {
       "title": "معيار نسب الحوار للنموذج اللغوي (توزيع أصوات الكتاب الصوتي)",
@@ -4638,7 +4648,7 @@
       "w0": "أكثر حرفية قليلاً في بعض تعابير المانغا"
     },
     "mymemory": {
-      "spec": "ذاكرة بشرية",
+      "spec": "ذاكرة ترجمة",
       "b0": "عبارات جاهزة من ذاكرة ترجمة الاتحاد الأوروبي والأمم المتحدة",
       "w0": "حظر HTTP 403 لعناوين الخوادم (اختبره على جهازك)"
     },

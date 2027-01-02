@@ -3426,6 +3426,7 @@
       "dictionaryRoleSuffix": "(Wörterbuch)",
       "dirContrastive": "Kontrastiv ({{count}})",
       "dirDictionary": "Wörterbücher ({{count}})",
+      "dirCrossLang": "Sprachübergreifend → EN/DE ({{count}})",
       "domainAll": "Alle ({{count}})",
       "domainDarkUi": "Dunkles UI / EN+DE (3)",
       "domainHud": "Spiel-HUD & Tasten (3)",
@@ -3842,7 +3843,16 @@
       "blindRevealed": "Modelle aufgedeckt — Stimme in der Sitzung erfasst.",
       "blindPickHint": "Höre die gemischten Proben an und wähle die natürlichste Stimme.",
       "pickWinnerBtn": "Wählen",
-      "openArenaBtn": "Stimmen- & LoRA-Arena"
+      "openArenaBtn": "Stimmen- & LoRA-Arena",
+      "notes": {
+        "voxcpm2": "Offizielles VoxCPM 2 Q8_0 GGUF aus audio-cpp/audio.cpp-gguf mit mehrsprachigem Stimmdesign, Referenzklonen und 48-kHz-Ausgabe.",
+        "zonos3Mini": "Kommerziell nutzbares Apache-2.0 Zyphra ZONOS3-Mini (800M MoE, 100M aktiv, 44,1 kHz) mit Zero-Shot-Stimmklonen bis 60 s über audio.cpp v0.9.9. Emotionssteuerung, LACI und Edit-LoRA werden noch nicht unterstützt.",
+        "kugelaudio0Open": "KugelAudio 0 Open (7B auf VibeVoice-Basis) — mehrsprachiges TTS-GGUF mit 4 festen Stimmen (ohne Referenzklonen).",
+        "mossTtsLocalV15": "Kommerziell nutzbares Apache-2.0 mehrsprachiges TTS-GGUF für lange Texte und Dialoge über audio.cpp.",
+        "chatterbox": "Ausdrucksstarkes Chatterbox-GGUF-Modell mit Referenz-Stimmklonen.",
+        "omnivoice": "Kompaktes OmniVoice-GGUF für Stimmklonen in hunderten Sprachen (Code Apache-2.0, Gewichte CC-BY-NC-4.0 nicht-kommerziell).",
+        "drama3": "Fish Audio Drama 3 — natives MoE-Modell (256 Experten, 8 aktiv pro Token) mit Stimmklonen über audio.cpp."
+      }
     },
     "dialogueAttr": {
       "title": "LLM-Dialogzuordnungs-Benchmark (Hörbuch-Besetzung)",

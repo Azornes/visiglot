@@ -139,7 +139,7 @@ export const OcrSourceCard: React.FC<OcrSourceCardProps> = React.memo(({
                   }
                 }}
                 title={mode.title}
-                className={`group relative flex items-center gap-2 p-1.5 min-h-[44px] rounded-lg border transition-all cursor-pointer select-none text-left ${
+                className={`group relative flex items-center gap-2 p-1.5 min-h-[44px] rounded-lg border transition-all cursor-pointer select-none text-start ${
                   mode.id === 'text' ? 'col-span-2' : ''
                 } ${
                   isVoiceActive

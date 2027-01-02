@@ -867,6 +867,15 @@ export const OcrView = memo(({
     defaultFallbackId: 'mymemory',
   });
 
+  const activeProviderDisplayName = useMemo(() => {
+    const target = settings.translation.active_provider;
+    for (const grp of translationGroups) {
+      const found = grp.options.find((opt) => opt.value === target);
+      if (found?.label) return found.label;
+    }
+    return target;
+  }, [translationGroups, settings.translation.active_provider]);
+
   // Fallback if currently active translation provider is unready / hidden
   useEffect(() => {
     if (!hideUnreadyTranslation) return;
@@ -1916,7 +1925,7 @@ export const OcrView = memo(({
                     <span className="text-[11px] max-w-xs leading-relaxed text-[var(--fg-dim)]">
                       {t('ocr.footerProviderLabel')}{' '}
                       <strong className="text-[var(--fg-heading)]">
-                        {settings.translation.active_provider}
+                        <bdi dir="auto">{activeProviderDisplayName}</bdi>
                       </strong>
                       <br />
                       {t('ocr.directionLabel')}{' '}
@@ -1955,7 +1964,7 @@ export const OcrView = memo(({
                   <>
                     <span className="hidden 2xl:inline">{t('ocr.footerProviderLabel')} </span>
                     <strong className="text-[var(--fg-heading)]">
-                      {settings.translation.active_provider}
+                      <bdi dir="auto">{activeProviderDisplayName}</bdi>
                     </strong>
                   </>
                 )}

@@ -510,7 +510,7 @@ export const ChatView = memo(({
                           count: th.messages.length,
                           defaultValue: '{{count}} msg',
                         })}{' '}
-                        · {th.channelId}
+                        · {channelMetas.find((c) => c.id === th.channelId)?.name || th.channelId}
                       </div>
                     </div>
                     <button

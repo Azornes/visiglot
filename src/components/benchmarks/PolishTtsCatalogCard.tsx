@@ -53,6 +53,16 @@ const TARGET_PL_TTS_IDS = [
   'drama-3',
 ] as const;
 
+const PL_TTS_NOTE_KEYS: Record<string, string> = {
+  'openbmb/VoxCPM2': 'voxcpm2',
+  'zonos3-mini': 'zonos3Mini',
+  'kugelaudio-0-open': 'kugelaudio0Open',
+  'moss-tts-local-v1.5': 'mossTtsLocalV15',
+  chatterbox: 'chatterbox',
+  omnivoice: 'omnivoice',
+  'drama-3': 'drama3',
+};
+
 export interface PolishTtsCatalogCardProps {
   onOpenVoicesArena?: () => void;
 }
@@ -473,9 +483,17 @@ export const PolishTtsCatalogCard: React.FC<PolishTtsCatalogCardProps> = ({
                     </td>
                   )}
                   <td className="py-2 ps-4 pe-3 text-[11px] text-[var(--fg-dim)] max-w-0 w-full">
-                    <span dir="ltr" className="line-clamp-2 leading-snug text-start" title={row.notes}>
-                      {row.notes}
-                    </span>
+                    {(() => {
+                      const noteKey = PL_TTS_NOTE_KEYS[row.id];
+                      const localizedNotes = noteKey
+                        ? t(`benchmarks.polishTts.notes.${noteKey}`, { defaultValue: row.notes })
+                        : row.notes;
+                      return (
+                        <span className="line-clamp-2 leading-snug text-start" title={localizedNotes}>
+                          {localizedNotes}
+                        </span>
+                      );
+                    })()}
                   </td>
                 </tr>
               );

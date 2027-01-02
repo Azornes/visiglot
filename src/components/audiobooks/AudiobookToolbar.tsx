@@ -207,7 +207,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
               data-testid="audiobook-mode-library"
               className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
                 sidebarMode === 'library'
-                  ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white'
+                  ? 'bg-[color-mix(in_srgb,var(--accent)_65%,#1f0701)] text-white'
                   : 'text-[var(--fg-dim)] hover:text-[var(--fg-heading)]'
               }`}
             >
@@ -223,7 +223,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                 !project ? 'cursor-not-allowed' : 'cursor-pointer'
               } ${
                 sidebarMode === 'chapters'
-                  ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white'
+                  ? 'bg-[color-mix(in_srgb,var(--accent)_65%,#1f0701)] text-white'
                   : 'text-[var(--fg-dim)] hover:text-[var(--fg-heading)]'
               }`}
             >
@@ -413,7 +413,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                         })
                       : t('audiobooks.regenerateAll', { defaultValue: 'Regenerate all segments' })
                   }
-                  className="h-7 px-2.5 bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] hover:bg-[color-mix(in_srgb,var(--accent)_66%,#1f0701)] text-white text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-7 px-2.5 bg-[color-mix(in_srgb,var(--accent)_65%,#1f0701)] hover:bg-[color-mix(in_srgb,var(--accent)_57%,#190501)] text-white text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Sparkles size={13} />
                   <span>
@@ -431,7 +431,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                   aria-label={t('audiobooks.moreGenerateOptions', {
                     defaultValue: 'More generation options',
                   })}
-                  className="h-7 px-1.5 bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] hover:bg-[color-mix(in_srgb,var(--accent)_66%,#1f0701)] text-white border-s border-white/25 text-[10px] cursor-pointer"
+                  className="h-7 px-1.5 bg-[color-mix(in_srgb,var(--accent)_65%,#1f0701)] hover:bg-[color-mix(in_srgb,var(--accent)_57%,#190501)] text-white border-s border-white/25 text-[10px] cursor-pointer"
                 >
                   ▾
                 </button>
