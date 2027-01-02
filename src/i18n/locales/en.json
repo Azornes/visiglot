@@ -1245,6 +1245,7 @@
     "searchThreadsPlaceholder": "Search threads...",
     "toggleThreadsSidebar": "Toggle threads sidebar",
     "exportMarkdownTooltip": "Export conversation to Markdown",
+    "exportMarkdownShort": "Export MD",
     "explainThreadTitle": "Translation explanation",
     "explainInAiBtn": "Explain in AI",
     "explainInAiTooltip": "Ask AI Assistant to explain grammar and idioms",

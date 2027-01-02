@@ -390,12 +390,16 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
 
           {/* Flags & Language direction badge */}
           <span dir="ltr" className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-[var(--chip-bg)] text-[var(--fg)] border border-[var(--border)]">
-            <LocaleFlagIcon code={srcLangCode} size={11} />
+            <span className="inline-flex rounded-[2px] ring-1 ring-[var(--border-strong)]/60 overflow-hidden shrink-0">
+              <LocaleFlagIcon code={srcLangCode} size={11} />
+            </span>
             <span className="font-mono text-[10px] uppercase opacity-85">
               {srcLangCode === 'auto' ? 'Auto' : srcLangCode}
             </span>
             <span className="text-[var(--accent)] font-bold px-0.5">&rarr;</span>
-            <LocaleFlagIcon code={trLangCode} size={11} />
+            <span className="inline-flex rounded-[2px] ring-1 ring-[var(--border-strong)]/60 overflow-hidden shrink-0">
+              <LocaleFlagIcon code={trLangCode} size={11} />
+            </span>
             <span className="font-mono text-[10px] uppercase opacity-85">{trLangCode}</span>
           </span>
         </div>

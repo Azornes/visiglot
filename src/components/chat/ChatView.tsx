@@ -553,7 +553,7 @@ export const ChatView = memo(({
                   title={t('chat.exportMarkdownTooltip')}
                 >
                   <Download size={12} />
-                  <span>MD</span>
+                  <span>{t('chat.exportMarkdownShort', { defaultValue: 'Export MD' })}</span>
                 </button>
                 <button
                   type="button"

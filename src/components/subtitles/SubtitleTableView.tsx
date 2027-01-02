@@ -141,19 +141,20 @@ const SubtitleTableRow = memo(
     onStopDubAudio,
     onGenerateSingleDubRow,
   }: SubtitleTableRowProps) => {
-    let rowStyle = 'hover:bg-[var(--panel-hover)]';
+    let rowStyle = 'border-s-4 border-s-transparent hover:bg-[var(--panel-hover)]';
     if (isSelected) {
       rowStyle =
         'bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] border-s-4 border-s-[var(--accent)] text-[var(--fg-heading)]';
     } else if (isTranslating) {
-      rowStyle = 'bg-[rgba(108,158,221,0.15)] animate-pulse';
+      rowStyle = 'border-s-4 border-s-transparent bg-[rgba(108,158,221,0.15)] animate-pulse';
     } else if (cleanupCandidate !== undefined) {
       rowStyle =
         'bg-rose-500/12 border-s-4 border-s-rose-500/85 hover:bg-rose-500/20 text-[var(--fg)]';
     } else if (entry.is_edited) {
-      rowStyle = 'bg-[rgba(232,130,58,0.08)] text-[var(--c-awaiting_permission)]';
+      rowStyle =
+        'border-s-4 border-s-transparent bg-[rgba(232,130,58,0.08)] text-[var(--c-awaiting_permission)]';
     } else if (entry.is_translated) {
-      rowStyle = 'bg-[rgba(62,207,142,0.06)] text-[var(--fg)]';
+      rowStyle = 'border-s-4 border-s-transparent bg-[rgba(62,207,142,0.06)] text-[var(--fg)]';
     }
 
     const hasQaError = rowIssues?.some((i) => i.severity === 'error');

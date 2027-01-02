@@ -124,12 +124,10 @@ const MetricBarCell: React.FC<{ value: number; suffix?: string }> = ({
   value,
   suffix = '%',
 }) => (
-  <div className="flex flex-col gap-0.5 min-w-[46px]">
-    <span className={`font-mono text-[11.5px] font-semibold tabular-nums ${getScoreTextClass(value)}`}>
-      <bdi dir="ltr">
-        {value}
-        {suffix}
-      </bdi>
+  <div className="flex flex-col gap-0.5 min-w-[56px]">
+    <span className={`font-mono text-[11.5px] font-semibold tabular-nums whitespace-nowrap ${getScoreTextClass(value)}`}>
+      <bdi dir="ltr">{value}</bdi>
+      {suffix}
     </span>
     <div className="w-12 h-1 rounded-full bg-[var(--control-bg)] overflow-hidden flex justify-start">
       <div
@@ -1176,7 +1174,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       className={sortThClass('contextualQuality')}
                       onClick={() => onSort('contextualQuality')}
                     >
-                      chrF++
+                      <bdi dir="ltr">chrF++</bdi>
                     </th>
                     <th
                       className={sortThClass('domainTerminology')}
