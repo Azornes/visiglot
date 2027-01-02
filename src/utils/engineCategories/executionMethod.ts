@@ -688,7 +688,7 @@ export function buildLlmPresetSelectGroups(
           badge: t('engineBadges.cloudApi'),
           badgeType: 'api',
           badges: [
-            { text: 'API KEY', type: 'api' },
+            { text: t('engineMeta.badges.apiKey'), type: 'api' },
             { text: 'GPT-4o', type: 'ai' },
           ],
           iconId: 'openai',

@@ -14,7 +14,7 @@
       "ocr": "Rozpoznawanie tekstu (OCR)",
       "translation": "Tłumaczenia tekstu",
       "llm": "Modele LLM i AI",
-      "speech": "Rozpoznawanie mowy",
+      "speech": "Mowa (STT)",
       "tts": "Synteza mowy (TTS)",
       "models": "Centrum modeli",
       "subtitles": "Napisy filmowe",

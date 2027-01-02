@@ -174,7 +174,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
           <h2 className="text-[12.5px] font-semibold text-[var(--fg-heading)] truncate max-w-[220px]">
             {displayChapterTitle}
           </h2>
-          <span className="text-[10px] font-mono tabular-nums text-[var(--fg-dim)] bg-[var(--control-bg)] border border-[var(--border)] rounded px-1.5 py-0.5 me-1">
+          <span className="text-[10.5px] tabular-nums text-[var(--fg)] bg-[var(--control-bg)] border border-[var(--border)] rounded px-1.5 py-0.5 me-1">
             {t('audiobooks.chapterProgressBadge', {
               ready: readyCountInChapter,
               total: chapter.segments.length,

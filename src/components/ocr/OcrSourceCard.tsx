@@ -6,7 +6,7 @@ import {
   MessageSquare,
   Mic,
   Monitor,
-  Radio,
+  FileText,
   Sliders,
 } from 'lucide-react';
 import type { AppSettings, HookStatus } from '../../types';
@@ -98,7 +98,7 @@ export const OcrSourceCard: React.FC<OcrSourceCardProps> = React.memo(({
       id: 'text' as const,
       label: t('ocr.inputModeText'),
       desc: t('ocr.inputModeTextDesc'),
-      icon: <Radio size={13} />,
+      icon: <FileText size={13} />,
       title: t('ocr.inputModeTextTooltip'),
     },
   ];

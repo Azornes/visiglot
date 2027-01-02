@@ -162,9 +162,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
       } transition-colors ${
         item.is_favorite
           ? 'text-amber-400 hover:text-amber-300'
-          : isCompact
-          ? 'text-[var(--fg-dim)]/50 hover:text-amber-300'
-          : 'text-[var(--fg-dim)]/40 hover:text-amber-300'
+          : 'text-[var(--fg-dim)] hover:text-amber-400'
       }`}
       title={item.is_favorite ? t('history.unpinFavorite') : t('history.pinFavorite')}
     >
@@ -455,7 +453,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
         <div className="group/src p-2.5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-1 mb-1.5 border-b border-[var(--border)]/35 text-[11px]">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-dim)] flex items-center gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg)] flex items-center gap-1.5">
                 <ScanText size={12} />
                 <span>{t('history.source')}</span>
                 <span className="text-[10px] text-[var(--fg-dim)] font-mono font-normal ms-1">

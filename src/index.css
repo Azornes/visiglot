@@ -99,6 +99,13 @@
   --fg-dim: #b5b2a6;
 }
 
+:root:not([data-theme="light"]) .settings-badge.active,
+[data-theme="dark"] .settings-badge.active {
+  color: #f3b299;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
 /* ==========================================================================
    Light Mode WCAG AA/AAA Contrast Calibration (preserves Dark Mode 1:1)
    Remaps dark-tuned pastel text shades (-200/-300/-400) & status tokens

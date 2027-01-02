@@ -11,7 +11,7 @@
       "general": "General",
       "appearance": "Appearance",
       "hotkeys": "Keyboard shortcuts",
-      "ocr": "OCR Recognition",
+      "ocr": "Text Recognition (OCR)",
       "translation": "Translation",
       "llm": "LLM & AI Models",
       "speech": "Speech (STT)",
