@@ -314,7 +314,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             <span>{t('benchmarks.inspectorBgCleanKpi', { defaultValue: 'Background' })}</span>
             <HelpTip text={t('benchmarks.inspector.ghostingHelpTip')} size={11} />
           </div>
-          <div className="flex flex-col leading-tight">
+          <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
             <span
               data-testid="metric-ghosting-pct"
               className={`text-[16px] font-mono font-bold tabular-nums ${
@@ -327,7 +327,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             >
               {inspectorEvaluation.avgGhostingBleedPct}%
             </span>
-            <span className="text-[10px] text-[var(--fg-dim)] leading-snug">
+            <span className="text-[10px] text-[var(--fg-dim)] leading-snug whitespace-nowrap">
               {t(ghostVerdict.labelKey, { defaultValue: ghostVerdict.defaultLabel })}
             </span>
           </div>
@@ -389,9 +389,10 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
         </div>
 
         <div className="px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
-          <span className="text-[10px] font-bold uppercase text-[var(--fg-dim)]">
-            {t('benchmarks.inspectorVisualKpi', { defaultValue: 'Visual Score' })}
-          </span>
+          <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
+            <span>{t('benchmarks.inspectorVisualKpi', { defaultValue: 'Visual Score' })}</span>
+            <HelpTip text={t('benchmarks.inspector.visualHelpTip')} size={11} />
+          </div>
           <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
             <span
               data-testid="metric-overall-visual"
@@ -860,7 +861,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           {activeBlockEval && (
             <div className="bg-[var(--control-bg)]/55 border border-[var(--accent)]/60 rounded-xl p-3 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-mono font-bold text-[var(--accent)] tabular-nums">
+                <span className="font-mono font-bold text-[var(--fg-heading)] tabular-nums">
                   {t('benchmarks.inspectorFontLabel', { defaultValue: 'Font' })}{' '}
                   {activeBlockEval.solvedLayout.fontSizePx}px ({activeBlockEval.solvedLayout.fontStretchPct}%)
                 </span>
@@ -944,9 +945,11 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             {inspectorEvaluation.blocks.length > 0 && (
               <div className="flex items-center justify-between px-2.5 text-[9.5px] font-semibold uppercase tracking-wider text-[var(--fg-dim)]">
                 <span>{t('benchmarks.inspectorClickImageHint', { defaultValue: 'Click a block on the image' })}</span>
-                <span className="flex items-center gap-2.5">
-                  <span>WCAG</span>
-                  <span>{t('benchmarks.inspector.ghostColShort', { defaultValue: 'Bleed' })}</span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <span className="min-w-[54px] text-center">WCAG</span>
+                  <span className="min-w-[40px] text-end">
+                    {t('benchmarks.inspector.ghostColShort', { defaultValue: 'Bleed' })}
+                  </span>
                 </span>
               </div>
             )}
@@ -975,7 +978,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                           grade: blkWcag.grade,
                           defaultValue: 'WCAG Contrast: {{ratio}}:1 ({{grade}})',
                         })}
-                        className={`px-1 py-0.5 rounded border ${
+                        className={`min-w-[54px] text-center px-1 py-0.5 rounded border ${
                           blkWcag.grade === 'AAA' || blkWcag.grade === 'AA'
                             ? 'border-emerald-500/35 text-emerald-400 bg-emerald-500/10'
                             : blkWcag.grade === 'AA Large'
@@ -987,7 +990,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                       </span>
                     )}
                     <span
-                      className={`font-bold ${
+                      className={`min-w-[40px] text-end font-bold ${
                         blk.ghostingBleedPct <= 2.5 ? 'text-emerald-400' : 'text-red-400'
                       }`}
                     >

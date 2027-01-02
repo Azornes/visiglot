@@ -1,12 +1,12 @@
 {
   "nav": {
     "ocr": "مترجم OCR",
-    "subtitles": "الترجمات",
+    "subtitles": "ملفات الترجمة",
     "chat": "مساعد الذكاء الاصطناعي",
     "benchmarks": "اختبارات الأداء",
     "history": "سجل النشاط",
     "brandTitle": "Visiglot",
-    "brandSubtitle": "استوديو OCR والترجمة",
+    "brandSubtitle": "استوديو OCR وملفات الترجمة",
     "settingsTabs": {
       "general": "عام",
       "appearance": "المظهر",
@@ -2996,7 +2996,7 @@
     "colAction": "إجراء",
     "inspectorSceneLabel": "مشهد الاختبار",
     "inspectorFontLabel": "الخط",
-    "inspectorBgCleanKpi": "نظافة الخلفية",
+    "inspectorBgCleanKpi": "تسرب الخلفية",
     "inspectorBboxKpi": "دقة الإطارات",
     "inspectorLayoutKpi": "تخطيط النص",
     "inspectorVisualKpi": "التقييم البصري",
@@ -3347,6 +3347,7 @@
       "ghostingHelpTip": "نسبة ظهور النص الأصلي خلف رقعة الترجمة (0% = تغطية كاملة).",
       "bboxHelpTip": "يقيس IoU تطابق إطارات OCR مع المرجع؛ وCER هو معدل أخطاء الأحرف.",
       "layoutHelpTip": "يقيس ملاءمة حجم الخط التلقائي ومنع تداخل كتل النص.",
+      "visualHelpTip": "تقييم بصري مجمّع يشمل تسرب الخلفية ودقة إطارات OCR وتنسيق النص.",
       "wcagHelpTip": "نسبة التباين WCAG 2.1 بين النص والخلفية (الحد الأدنى AA: 4.5:1 للنص العادي، 3.0:1 للعناوين الكبيرة).",
       "legendSafeBounds": "المنطقة الآمنة",
       "legendOcrBounds": "إطار OCR الضيق",

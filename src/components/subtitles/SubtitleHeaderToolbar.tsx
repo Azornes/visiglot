@@ -144,20 +144,23 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(
 
         {/* Segmented Workspace Panels (Centered, ordered 1:1 with drawers below) */}
         <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] shrink-0 max-w-full overflow-x-auto">
-          {onToggleTranslationPanel && (
-            <button
-              type="button"
-              data-testid="subtitles-translation-toggle-btn"
-              disabled={!project}
-              onClick={onToggleTranslationPanel}
-              aria-pressed={showTranslationPanel}
-              className={getWorkspaceTabClass(showTranslationPanel)}
-              title={t('subtitles.translationToggleTooltip')}
-            >
-              <Languages size={13} className={showTranslationPanel ? 'text-[var(--accent)]' : ''} />
-              <span>{t('subtitles.translationToggleBtn')}</span>
-            </button>
-          )}
+          {onToggleTranslationPanel && (() => {
+            const translationTabActive = Boolean(project) && showTranslationPanel;
+            return (
+              <button
+                type="button"
+                data-testid="subtitles-translation-toggle-btn"
+                disabled={!project}
+                onClick={onToggleTranslationPanel}
+                aria-pressed={translationTabActive}
+                className={getWorkspaceTabClass(translationTabActive)}
+                title={t('subtitles.translationToggleTooltip')}
+              >
+                <Languages size={13} className={translationTabActive ? 'text-[var(--accent)]' : ''} />
+                <span>{t('subtitles.translationToggleBtn')}</span>
+              </button>
+            );
+          })()}
 
           <button
             type="button"
