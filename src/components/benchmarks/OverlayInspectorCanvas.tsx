@@ -276,7 +276,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
               preferredAbove >= 4
                 ? preferredAbove
                 : Math.min(h - 17, ev.detectedTightBounds.y + ev.detectedTightBounds.h + 3);
-            ctx.fillStyle = ev.ghostingBleedPct > 6 ? '#dc2626' : '#d97706';
+            ctx.fillStyle = ev.ghostingBleedPct > 6 ? '#991b1b' : '#92400e';
             ctx.beginPath();
             ctx.roundRect(bx, by, bw, 14, 3);
             ctx.fill();

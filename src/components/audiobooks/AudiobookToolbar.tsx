@@ -220,7 +220,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
               disabled={!project}
               data-testid="audiobook-mode-chapters"
               className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors ${
-                !project ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                !project ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'
               } ${
                 sidebarMode === 'chapters'
                   ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white'

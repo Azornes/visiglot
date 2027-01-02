@@ -137,9 +137,9 @@ function licenseBadgeTone(tier: VoiceArenaModelEntry['licenseTier']): string {
     return 'text-[var(--fg-dim)]';
   }
   if (tier === 'non-commercial') {
-    return 'text-[var(--c-errored)]';
+    return 'text-rose-200 font-semibold';
   }
-  return 'text-[var(--c-awaiting_permission)]';
+  return 'text-amber-200 font-semibold';
 }
 
 function shortLicense(license: string): string {

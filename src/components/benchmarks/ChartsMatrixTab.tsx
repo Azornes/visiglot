@@ -1028,7 +1028,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                     ? 'text-emerald-400'
                                     : (e.emptyFrameCleanScore ?? 0) >= 55
                                       ? 'text-amber-400'
-                                      : 'text-red-400'
+                                      : 'text-rose-200'
                                 }`}
                               >
                                 {e.emptyFrameCleanScore}% ({e.falsePositiveCount} FP)
@@ -1405,7 +1405,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                               suffix={` ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`}
                             />
                           </td>
-                          <td className="py-2 px-2 font-mono text-[11px] tabular-nums text-sky-400 font-semibold">
+                          <td className="py-2 px-2 font-mono text-[11px] tabular-nums text-sky-200 font-semibold">
                             {e.scores.reliabilityScore}% ({e.testedSamplesCount}/{e.totalSamplesCount})
                           </td>
                           <td className="py-2 px-2"><MetricBarCell value={e.scores.contextualQuality} /></td>
@@ -1525,10 +1525,10 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono tabular-nums text-[var(--fg-dim)]">
-              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">≥88</span>
-              <span className="px-1.5 py-0.5 rounded bg-sky-500/18 text-sky-300 border border-sky-500/35">75–87</span>
-              <span className="px-1.5 py-0.5 rounded bg-amber-500/18 text-amber-300 border border-amber-500/35">55–74</span>
-              <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">&lt;55</span>
+              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-500/40">≥88</span>
+              <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-500/40">75–87</span>
+              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-500/40">55–74</span>
+              <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-500/40">&lt;55</span>
               <span className="font-sans">({t('benchmarks.charts.heatmapUnitHint', { defaultValue: 'Overall: pts · Columns: % accuracy' })})</span>
             </div>
           </div>
@@ -1568,12 +1568,12 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       val === null || val === undefined
                         ? 'bg-[var(--control-bg)]/40 text-[var(--fg-dim)] border-[var(--border)]/50'
                         : val >= 88
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                          ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/40'
                           : val >= 75
-                            ? 'bg-sky-500/18 text-sky-300 border-sky-500/35'
+                            ? 'bg-sky-500/20 text-sky-200 border-sky-500/40'
                             : val >= 55
-                              ? 'bg-amber-500/18 text-amber-300 border-amber-500/35'
-                              : 'bg-rose-500/20 text-rose-200 border-rose-500/40';
+                              ? 'bg-amber-500/20 text-amber-200 border-amber-500/40'
+                              : 'bg-rose-500/25 text-rose-100 border-rose-400/50';
                     return (
                       <td key={col.key} className="py-1.5 px-1.5 text-center">
                         <span

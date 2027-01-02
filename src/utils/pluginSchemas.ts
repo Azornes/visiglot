@@ -595,7 +595,7 @@ function buildPluginDescriptors(): Record<string, PluginDescriptor> {
       schema: [
         {
           id: 'api_key',
-          label: 'Groq Cloud API Key (Whisper LPU)',
+          label: t('pluginSchemas.fields.groqWhisperLabel'),
           type: 'secret',
           required: true,
           placeholder: 'gsk_...',

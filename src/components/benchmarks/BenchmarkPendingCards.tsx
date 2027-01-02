@@ -242,50 +242,21 @@ export const PendingEngineCard: React.FC<PendingEngineCardProps> = ({
           : 'bg-[var(--control-bg)]/40 border-dashed border-[var(--border)]'
       }`}
     >
-      {/* Row 1: Icon + Engine Name + Action Buttons */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-md bg-[var(--panel)]/80 border border-[var(--border)]/70 flex items-center justify-center shrink-0">
-            <EngineIcon id={engine.id} size={14} />
-          </div>
-          <span
-            className="text-[12px] font-bold text-[var(--fg-heading)] truncate"
-            title={t(`benchmarks.ocrName.${engine.id.replace(/:/g, '_')}`, {
-              defaultValue: engine.name,
-            })}
-          >
-            {t(`benchmarks.ocrName.${engine.id.replace(/:/g, '_')}`, {
-              defaultValue: engine.name,
-            })}
-          </span>
+      {/* Row 1: Icon + Full Engine Name */}
+      <div className="flex items-center gap-2 min-w-0">
+        <div className="w-6 h-6 rounded-md bg-[var(--panel)]/80 border border-[var(--border)]/70 flex items-center justify-center shrink-0">
+          <EngineIcon id={engine.id} size={14} />
         </div>
-
-        <div className="flex items-center gap-1 shrink-0">
-          {classification.category === 'missing_config' && onNavigateSettings && (
-            <button
-              type="button"
-              onClick={onNavigateSettings}
-              className="px-2 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-amber-500/40 text-amber-300 text-[9.5px] font-bold transition-colors cursor-pointer"
-              title={t('benchmarks.goToSettingsTooltip', {
-                defaultValue: 'Go to Settings to configure API key or path',
-              })}
-            >
-              {t('benchmarks.goToSettings', { defaultValue: 'Settings' })}
-            </button>
-          )}
-          <BenchmarkTestButton
-            engineId={engine.id}
-            testingEngineId={testingEngineId}
-            isStopping={isStopping}
-            isBatchRunning={isBatchRunning}
-            testActionLabel={testBtnLabel}
-            onTest={onTest}
-            onStopTest={onStopTest}
-            size="sm"
-            className="shrink-0"
-            data-testid={`test-pending-${engine.id}`}
-          />
-        </div>
+        <span
+          className="text-[12px] font-bold text-[var(--fg-heading)] leading-snug break-words"
+          title={t(`benchmarks.ocrName.${engine.id.replace(/:/g, '_')}`, {
+            defaultValue: engine.name,
+          })}
+        >
+          {t(`benchmarks.ocrName.${engine.id.replace(/:/g, '_')}`, {
+            defaultValue: engine.name,
+          })}
+        </span>
       </div>
 
       {/* Row 2: Consistent Status Badge + Short Hint */}
@@ -307,9 +278,9 @@ export const PendingEngineCard: React.FC<PendingEngineCardProps> = ({
         </span>
       </div>
 
-      {/* Row 3: Diagnosis or Pending Note anchored cleanly at the bottom */}
+      {/* Row 3: Diagnosis or Pending Note */}
       {engine.failedOnUserPc && (
-        <div className="mt-auto text-[10.5px] text-[var(--fg)] bg-[var(--panel)]/70 border border-[var(--border)]/60 rounded-lg p-2 flex flex-col gap-1">
+        <div className="text-[10.5px] text-[var(--fg)] bg-[var(--panel)]/70 border border-[var(--border)]/60 rounded-lg p-2 flex flex-col gap-1">
           <div className="flex items-start gap-1.5">
             <span className="font-bold text-[var(--fg-heading)] shrink-0">
               {t('benchmarks.diagnosis', { defaultValue: 'Diagnosis:' })}
@@ -342,6 +313,34 @@ export const PendingEngineCard: React.FC<PendingEngineCardProps> = ({
           )}
         </div>
       )}
+
+      {/* Row 4: Action Buttons (bottom-aligned, never truncating engine title) */}
+      <div className="mt-auto pt-1 flex items-center justify-end gap-1.5 flex-wrap">
+        {classification.category === 'missing_config' && onNavigateSettings && (
+          <button
+            type="button"
+            onClick={onNavigateSettings}
+            className="px-2 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-amber-500/40 text-amber-300 text-[9.5px] font-bold transition-colors cursor-pointer"
+            title={t('benchmarks.goToSettingsTooltip', {
+              defaultValue: 'Go to Settings to configure API key or path',
+            })}
+          >
+            {t('benchmarks.goToSettings', { defaultValue: 'Settings' })}
+          </button>
+        )}
+        <BenchmarkTestButton
+          engineId={engine.id}
+          testingEngineId={testingEngineId}
+          isStopping={isStopping}
+          isBatchRunning={isBatchRunning}
+          testActionLabel={testBtnLabel}
+          onTest={onTest}
+          onStopTest={onStopTest}
+          size="sm"
+          className="shrink-0"
+          data-testid={`test-pending-${engine.id}`}
+        />
+      </div>
 
       {!engine.failedOnUserPc && engine.pendingReason && (
         <p

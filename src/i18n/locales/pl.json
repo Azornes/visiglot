@@ -2834,7 +2834,7 @@
       "capturedBaselineToast": "Zapisano punkt odniesienia „{{label}}” do porównania regresji."
     },
     "methodologyBody": "Wszystkie wyniki liczbowe pochodzą wyłącznie z rzeczywistych uruchomień silników. Silniki nieprzetestowane mają status Oczekuje, silniki bez klucza API wymagają konfiguracji w Ustawieniach, a część darmowych scraperów może być blokowana przez zewnętrzne bramki WAF/Cloudflare.",
-    "headerTestedBadge": "{{ocr}} OCR • {{tr}} Tłumaczy",
+    "headerTestedBadge": "{{ocr}} OCR • {{tr}} tłumaczy",
     "headerNeedsKeyBadge": "Klucz API: {{count}}",
     "headerNeedsKeyTooltip": "Silniki wymagające skonfigurowania klucza API w Ustawieniach przed pomiarem",
     "headerBlockedBadge": "Zablokowane: {{count}}",
@@ -4143,7 +4143,10 @@
     },
     "secondsShort": "s",
     "pipelineE2eShort": "Potok E2E",
-    "catCloud": "Chmura"
+    "catCloud": "Chmura",
+    "inspectorLivePrefix": "Na żywo",
+    "inspectorRefPrefix": "Ref.",
+    "inspectorFallbackShort": "zapasowe"
   },
   "common": {
     "copied": "Skopiowano",
@@ -5105,7 +5108,8 @@
       "httpTtsUrlLabel": "Adres URL serwera Kokoro / HTTP TTS",
       "httpTtsUrlHint": "Działa z serwerami Kokoro TTS, Ollama i zgodnymi z ElevenLabs.",
       "httpTtsModelLabel": "Model TTS",
-      "httpTtsModelHint": "Identyfikator modelu na docelowym serwerze HTTP TTS."
+      "httpTtsModelHint": "Identyfikator modelu na docelowym serwerze HTTP TTS.",
+      "groqWhisperLabel": "Klucz API Groq Cloud (Whisper LPU)"
     },
     "displayMeta": {
       "deeplDesc": "Tłumacz neuronowy obsługujący darmowe konta Free (:fx) oraz plany DeepL Pro.",

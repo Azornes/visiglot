@@ -2155,7 +2155,7 @@
     "aboutUpdateAvailable": "Update v{{version}} ist verfügbar.",
     "aboutUpdateError": "Update-Prüfung fehlgeschlagen: {{error}}",
     "hotkeyHandyCaptureTitle": "Diktier-Hotkey nur mit Modifikator",
-    "hotkeyHandyCaptureDesc": "Nutze den nativen handy-keys-Listener für reine Modifikatortasten (z. B. Rechtes Alt, Strg, Super) oder normale Kombinationen.",
+    "hotkeyHandyCaptureDesc": "Verwendet die native System-Tastaturerkennung für reine Modifikatortasten (z. B. rechte Alt-, Strg- oder Win-Taste) oder normale Tastenkombinationen.",
     "hotkeyHandyCaptureBtn": "Mit handy-keys erfassen",
     "hotkeyHandyCaptureListening": "Beliebige Taste oder Modifikator drücken...",
     "hotkeyHandyCaptureSuccess": "Diktier-Hotkey gesetzt auf {{shortcut}}.",
@@ -4143,7 +4143,10 @@
     },
     "secondsShort": "s",
     "pipelineE2eShort": "Pipeline E2E",
-    "catCloud": "Cloud"
+    "catCloud": "Cloud",
+    "inspectorLivePrefix": "Live",
+    "inspectorRefPrefix": "Ref.",
+    "inspectorFallbackShort": "Ersatz"
   },
   "common": {
     "copied": "Kopiert",
@@ -5105,7 +5108,8 @@
       "httpTtsUrlLabel": "Kokoro- / HTTP-TTS-Server-URL",
       "httpTtsUrlHint": "Funktioniert mit Kokoro TTS, Ollama und ElevenLabs-kompatiblen Servern.",
       "httpTtsModelLabel": "TTS-Modell",
-      "httpTtsModelHint": "Modellkennung auf dem Ziel-HTTP-TTS-Server."
+      "httpTtsModelHint": "Modellkennung auf dem Ziel-HTTP-TTS-Server.",
+      "groqWhisperLabel": "Groq Cloud API-Schlüssel (Whisper LPU)"
     },
     "displayMeta": {
       "deeplDesc": "Neuronaler Übersetzer für kostenlose (:fx) Konten und DeepL-Pro-Tarife.",

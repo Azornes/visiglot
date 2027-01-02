@@ -276,14 +276,14 @@ const SubtitleTableRow = memo(
           <div
             onDoubleClick={() => onStartEditing(entry.index, 'original', entry.original_text)}
             onContextMenu={(e) => onRowContextMenu(entry.index, 'original', e)}
-            dir="auto"
-            className="pe-2 text-[var(--fg)] truncate select-text content-font"
+            className="pe-3 ps-2 self-stretch flex items-center min-w-0 text-[var(--fg)] select-text content-font text-start"
             title={entry.original_text}
           >
             {editingField === 'original' ? (
               <input
                 ref={editInputRef}
                 type="text"
+                dir="auto"
                 value={editValue}
                 onChange={(e) => onEditValueChange(e.target.value)}
                 onBlur={onCommitEdit}
@@ -294,7 +294,9 @@ const SubtitleTableRow = memo(
                 className="form-input w-full py-0.5 px-1.5 text-xs content-font"
               />
             ) : (
-              <span>{entry.original_text.replace(/\r?\n/g, ' ')}</span>
+              <span className="block truncate w-full text-start">
+                <bdi dir="auto">{entry.original_text.replace(/\r?\n/g, ' ')}</bdi>
+              </span>
             )}
           </div>
         )}
@@ -312,13 +314,15 @@ const SubtitleTableRow = memo(
             )
           }
           onContextMenu={(e) => onRowContextMenu(entry.index, 'translated', e)}
-          dir="auto"
-          className="px-2 truncate select-text content-font"
+          className={`px-3 self-stretch flex items-center min-w-0 select-text content-font text-start ${
+            showOriginalCol ? 'border-s border-[var(--border)]/75' : ''
+          }`}
         >
           {editingField === 'translated' ? (
             <input
               ref={editInputRef}
               type="text"
+              dir="auto"
               value={editValue}
               onChange={(e) => onEditValueChange(e.target.value)}
               onBlur={onCommitEdit}
@@ -330,15 +334,15 @@ const SubtitleTableRow = memo(
             />
           ) : (
             <span
-              className={
+              className={`block truncate w-full text-start ${
                 entry.is_translated
                   ? 'text-[var(--fg-heading)]'
-                  : displayText.isFallbackOriginal
-                    ? 'text-[var(--fg-dim)] italic'
-                    : 'text-[var(--fg-dim)] italic'
-              }
+                  : 'text-[var(--fg-dim)] italic'
+              }`}
             >
-              {displayText.isEmpty ? noTranslationLabel : displayText.text.replace(/\r?\n/g, ' ')}
+              <bdi dir="auto">
+                {displayText.isEmpty ? noTranslationLabel : displayText.text.replace(/\r?\n/g, ' ')}
+              </bdi>
             </span>
           )}
         </div>

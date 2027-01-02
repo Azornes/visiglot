@@ -174,7 +174,7 @@ export const OcrSourceCard: React.FC<OcrSourceCardProps> = React.memo(({
                     className={`text-[9.5px] block truncate mt-0.5 ${
                       isVoiceActive
                         ? 'text-red-400 font-mono font-medium'
-                        : 'text-[var(--fg-dim)] opacity-80'
+                        : 'text-[var(--fg-dim)]'
                     }`}
                   >
                     {mode.desc}
@@ -186,7 +186,7 @@ export const OcrSourceCard: React.FC<OcrSourceCardProps> = React.memo(({
                     className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center transition-all ${
                       isSelected
                         ? 'border-[var(--accent)] bg-[var(--accent)] text-white shadow-xs'
-                        : 'border-[var(--border-strong)] bg-transparent opacity-40 group-hover:opacity-70'
+                        : 'border-[var(--border-strong)] bg-transparent group-hover:border-[var(--fg)]'
                     }`}
                   >
                     {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}

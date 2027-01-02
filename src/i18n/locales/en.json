@@ -2155,7 +2155,7 @@
     "aboutUpdateAvailable": "Update v{{version}} is available.",
     "aboutUpdateError": "Update check failed: {{error}}",
     "hotkeyHandyCaptureTitle": "Modifier-Only Dictation Hotkey",
-    "hotkeyHandyCaptureDesc": "Use the native handy-keys listener to bind modifier-only chords (e.g. Right Alt, Control, Super) or standard combinations.",
+    "hotkeyHandyCaptureDesc": "Use the native system keyboard listener to bind modifier-only chords (e.g. Right Alt, Control, Super) or standard combinations.",
     "hotkeyHandyCaptureBtn": "Capture with handy-keys",
     "hotkeyHandyCaptureListening": "Press any key or modifier...",
     "hotkeyHandyCaptureSuccess": "Dictation hotkey set to {{shortcut}}.",
@@ -4143,7 +4143,10 @@
     },
     "secondsShort": "s",
     "pipelineE2eShort": "Pipeline E2E",
-    "catCloud": "Cloud"
+    "catCloud": "Cloud",
+    "inspectorLivePrefix": "Live",
+    "inspectorRefPrefix": "Ref",
+    "inspectorFallbackShort": "fallback"
   },
   "common": {
     "copied": "Copied",
@@ -5105,7 +5108,8 @@
       "httpTtsUrlLabel": "Kokoro / HTTP TTS Server URL",
       "httpTtsUrlHint": "Works with Kokoro TTS, Ollama, and ElevenLabs-compatible local servers.",
       "httpTtsModelLabel": "TTS Model",
-      "httpTtsModelHint": "Model identifier on the target HTTP TTS server."
+      "httpTtsModelHint": "Model identifier on the target HTTP TTS server.",
+      "groqWhisperLabel": "Groq Cloud API Key (Whisper LPU)"
     },
     "displayMeta": {
       "deeplDesc": "Neural translator supporting free (:fx) accounts and DeepL Pro plans.",

@@ -711,7 +711,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
                 res.totalMatches > 0 ? 'success' : 'info'
               );
             }}
-            className="h-7 px-2.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] font-medium disabled:opacity-45 cursor-pointer"
+            className="btn-primary h-7 !px-2.5 !py-0 rounded font-medium disabled:opacity-45 cursor-pointer"
           >
             {t('audiobooks.replaceAllBtn', { defaultValue: 'Replace all' })}
           </button>
@@ -867,7 +867,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
                     type="button"
                     disabled={isImporting}
                     onClick={() => void handleImportFile()}
-                    className="h-9 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] text-[12px] font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="btn-primary h-9 !px-4 !py-0 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <FilePlus2 size={14} />
                     <span>{t('audiobooks.importBook', { defaultValue: 'Import Book' })}</span>

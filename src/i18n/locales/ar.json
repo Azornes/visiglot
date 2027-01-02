@@ -2155,7 +2155,7 @@
     "aboutUpdateAvailable": "يتوفر التحديث v{{version}}.",
     "aboutUpdateError": "فشل التحقق من التحديثات: {{error}}",
     "hotkeyHandyCaptureTitle": "اختصار الإملاء بمفتاح تعديل فقط",
-    "hotkeyHandyCaptureDesc": "استخدم مستمع handy-keys الأصلي لربط مفاتيح التعديل فقط (مثل Alt الأيمن أو Control أو Super) أو الاختصارات العادية.",
+    "hotkeyHandyCaptureDesc": "استخدم مستمع لوحة المفاتيح الأصلي لربط مفاتيح التعديل فقط (مثل Alt الأيمن أو Control أو Super) أو الاختصارات العادية.",
     "hotkeyHandyCaptureBtn": "التقاط عبر handy-keys",
     "hotkeyHandyCaptureListening": "اضغط أي مفتاح أو مفتاح تعديل...",
     "hotkeyHandyCaptureSuccess": "تم تعيين اختصار الإملاء إلى {{shortcut}}.",
@@ -4143,7 +4143,10 @@
     },
     "secondsShort": "ث",
     "pipelineE2eShort": "المسار الكامل E2E",
-    "catCloud": "سحابي"
+    "catCloud": "سحابي",
+    "inspectorLivePrefix": "مباشر",
+    "inspectorRefPrefix": "مرجع",
+    "inspectorFallbackShort": "احتياطي"
   },
   "common": {
     "copied": "تم النسخ",
@@ -5105,7 +5108,8 @@
       "httpTtsUrlLabel": "عنوان URL لخادم Kokoro / HTTP TTS",
       "httpTtsUrlHint": "يعمل مع خوادم Kokoro TTS وOllama والخوادم المتوافقة مع ElevenLabs.",
       "httpTtsModelLabel": "نموذج TTS",
-      "httpTtsModelHint": "معرّف النموذج على خادم HTTP TTS المستهدف."
+      "httpTtsModelHint": "معرّف النموذج على خادم HTTP TTS المستهدف.",
+      "groqWhisperLabel": "مفتاح API لـ Groq Cloud (Whisper LPU)"
     },
     "displayMeta": {
       "deeplDesc": "مترجم عصبي يدعم الحسابات المجانية (:fx) وخطط DeepL Pro.",

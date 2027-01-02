@@ -900,8 +900,8 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                           const friendly =
                             TRANSLATOR_ENGINE_BENCHMARKS.find((tr) => tr.id === srcId)?.name || srcId;
                           return activeBlockEval.isTranslationFallback
-                            ? `Ref: ${friendly} (fallback)`
-                            : `Live: ${friendly}`;
+                            ? `${t('benchmarks.inspectorRefPrefix', { defaultValue: 'Ref' })}: ${friendly} (${t('benchmarks.inspectorFallbackShort', { defaultValue: 'fallback' })})`
+                            : `${t('benchmarks.inspectorLivePrefix', { defaultValue: 'Live' })}: ${friendly}`;
                         })()}
                       </span>
                     </div>

@@ -240,8 +240,8 @@ export function computeScatterLayout(
     );
     if (neighbors.length > 1) {
       const idxInCluster = neighbors.findIndex((n) => n.pt.id === a.pt.id);
-      const spread = (idxInCluster - (neighbors.length - 1) / 2) * 12;
-      clusterOffset.set(a.pt.id, { dx: spread, dy: idxInCluster % 2 === 0 ? -3.5 : 3.5 });
+      const spread = (idxInCluster - (neighbors.length - 1) / 2) * 14;
+      clusterOffset.set(a.pt.id, { dx: spread, dy: idxInCluster % 2 === 0 ? -9 : 9 });
     }
   }
   for (const item of pointCoords) {
@@ -345,7 +345,7 @@ export function computeScatterLayout(
       const y1 = ly - estHeight + 2;
       const y2 = ly + 3;
       const box: RectBox = { x1, y1, x2, y2 };
-      const breathingBox: RectBox = { x1: x1 - 4, y1: y1 - 3, x2: x2 + 4, y2: y2 + 3 };
+      const breathingBox: RectBox = { x1: x1 - 7, y1: y1 - 5, x2: x2 + 7, y2: y2 + 5 };
 
       let cost = Math.hypot(cand.dx, cand.dy) * 0.4 + (cand.needsLeader ? 6 : 0);
 
