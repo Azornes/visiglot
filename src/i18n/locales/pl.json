@@ -1355,7 +1355,7 @@
     "ocrTestSampleDesc": "Tekst renderowany na obrazie testowym do sprawdzenia dokładności rozpoznawania",
     "ocrTestSamplePlaceholder": "Wpisz tekst do wygenerowania obrazu...",
     "ocrTestRunLabel": "Rozpoznawanie na żywo",
-    "ocrTestRunDesc": "Przetestuj aktywny silnik ({{engine}}) na wygenerowanej próbce lub zaznaczonym wycinku ekranu",
+    "ocrTestRunDesc": "Przetestuj aktywny silnik ({{engine}}) na wygenerowanej próbce lub zaznaczonym wycinku ekranu.",
     "ocrTestBtn": "Przetestuj OCR",
     "ocrTesting": "Rozpoznawanie...",
     "ocrTestSnipBtn": "Zaznacz ekran",

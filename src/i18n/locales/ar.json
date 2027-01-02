@@ -496,7 +496,7 @@
     "tmExactHitDetail": "تطابق تام من TM",
     "tmFuzzyHitDetail": "تطابق تقريبي من TM ({{pct}}%)",
     "statusGameHookCaptured": "تم الالتقاط من اللعبة [{{process}}]",
-    "rollingContextLabel": "السياق",
+    "rollingContextLabel": "سياق",
     "rollingContextTooltip": "يرسل آخر 5 أسطر حوار كسياق إلى LLM للحفاظ على الأسماء وصيغة المتحدث",
     "rollingContextClearBtn": "إعادة تعيين",
     "rollingContextClearTooltip": "مسح ذاكرة سياق الحوار",

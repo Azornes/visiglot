@@ -2,11 +2,26 @@ import React from 'react';
 import { formatDate, formatRelativeTime, parseFlexibleDate } from '../../i18n';
 import { escapeRegExp } from '../../utils/textFormat';
 
+const HAS_NO_SPACE_SCRIPT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}]/u;
+
 export function getTextStats(text: string): { words: number; chars: number } {
   const trimmed = text.trim();
   if (!trimmed) return { words: 0, chars: 0 };
-  const words = trimmed.split(/\s+/).filter((tok) => /[\p{L}\p{N}]/u.test(tok)).length;
   const chars = trimmed.length;
+  if (HAS_NO_SPACE_SCRIPT.test(trimmed) && typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    try {
+      const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
+      let words = 0;
+      for (const part of segmenter.segment(trimmed)) {
+        if (part.isWordLike) words += 1;
+      }
+      if (words > 0) return { words, chars };
+    } catch {
+      // Fall back to whitespace counting below
+    }
+  }
+  const words = trimmed.split(/\s+/).filter((tok) => /[\p{L}\p{N}]/u.test(tok)).length;
   return { words, chars };
 }
 

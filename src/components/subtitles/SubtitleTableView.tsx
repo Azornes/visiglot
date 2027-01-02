@@ -295,7 +295,7 @@ const SubtitleTableRow = memo(
                 className="form-input w-full py-0.5 px-1.5 text-xs content-font"
               />
             ) : (
-              <span className="block truncate w-full text-start">
+              <span dir="auto" className="block truncate w-full text-start">
                 <bdi dir="auto">{entry.original_text.replace(/\r?\n/g, ' ')}</bdi>
               </span>
             )}
@@ -335,6 +335,7 @@ const SubtitleTableRow = memo(
             />
           ) : (
             <span
+              dir="auto"
               className={`block truncate w-full text-start ${
                 entry.is_translated
                   ? 'text-[var(--fg-heading)]'
