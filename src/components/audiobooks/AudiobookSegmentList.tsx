@@ -754,7 +754,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                       : t('audiobooks.editSpokenOverride', { defaultValue: 'TTS text override' })}
                   </button>
 
-                  <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-4">
                     <label className="flex items-center gap-1">
                       <span>{t('audiobooks.pauseMs', { defaultValue: 'Pause:' })}</span>
                       <input

@@ -1493,7 +1493,7 @@
     "backupIncludeSecretsLabel": "API-Schlüssel in Exportdatei einschließen",
     "backupSecretsWarning": "Die exportierte JSON-Datei enthält unverschlüsselte API-Schlüssel. Nicht öffentlich teilen.",
     "backupSectionTitle": "Profil-Backup & Wiederherstellung",
-    "backupTransferDesc": "Übertrage Sprachvorlagen, Tastenkürzel, RegEx-Bereinigungsregeln, Untertitel-Prompts und Engine-Einstellungen zwischen Computern.",
+    "backupTransferDesc": "Übertragen Sie Sprachvorlagen, Tastenkürzel, RegEx-Bereinigungsregeln, Untertitel-Prompts und Engine-Einstellungen zwischen Computern.",
     "backupTransferLabel": "Konfiguration exportieren / importieren (JSON)",
     "badgeConfigured": "Konfiguriert",
     "badgeDllPlugin": ".DLL-Plugin",

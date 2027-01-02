@@ -5,7 +5,7 @@ import { escapeRegExp } from '../../utils/textFormat';
 export function getTextStats(text: string): { words: number; chars: number } {
   const trimmed = text.trim();
   if (!trimmed) return { words: 0, chars: 0 };
-  const words = trimmed.split(/\s+/).filter(Boolean).length;
+  const words = trimmed.split(/\s+/).filter((tok) => /[\p{L}\p{N}]/u.test(tok)).length;
   const chars = trimmed.length;
   return { words, chars };
 }
