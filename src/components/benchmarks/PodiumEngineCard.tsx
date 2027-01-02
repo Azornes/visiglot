@@ -127,7 +127,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
   onInspectEngine,
   onOpenHeadToHeadDiff,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const displayEngineName =
     kind === 'ocr'
       ? t(`benchmarks.ocrName.${engineId.replace(/:/g, '_')}`, {
@@ -277,7 +277,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
                   <>
                     <bdi dir="ltr">
                       {rankComparison.scoreDelta > 0 ? '+' : ''}
-                      {formatDeltaPoints(rankComparison.scoreDelta)}
+                      {formatDeltaPoints(rankComparison.scoreDelta, i18n.language)}
                     </bdi>{' '}
                     {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
                   </>

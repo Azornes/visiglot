@@ -565,7 +565,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
             {resolvedOriginalBadge}
           </div>
           <div
-            style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 74%, #260a02)' }}
+            style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 65%, #1f0701)' }}
             className="pointer-events-none absolute top-2.5 right-2.5 px-2 py-0.5 rounded text-white text-[10px] font-bold tracking-wide border border-white/20"
           >
             {resolvedOverlayBadge}
@@ -598,7 +598,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
             className="absolute inset-y-0 -ml-[1px] w-[2px] bg-white shadow-[0_0_8px_rgba(0,0,0,0.85)] cursor-ew-resize z-10 flex items-center justify-center focus:outline-none"
           >
             <div
-              style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 74%, #260a02)' }}
+              style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 65%, #1f0701)' }}
               className="w-7 h-7 rounded-full border-2 border-white shadow-md flex items-center justify-center text-white text-[10px] font-bold select-none"
             >
               &#8596;

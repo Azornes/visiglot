@@ -867,7 +867,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                     activeBlockEval.ghostingBleedPct <= 2.5 ? 'text-emerald-400' : 'text-red-400'
                   }`}
                 >
-                  {t('benchmarks.inspector.ghostColShort', { defaultValue: 'Bleed' })}{' '}
+                  {t('benchmarks.inspector.ghostColShort', { defaultValue: 'Bleed' })}:{' '}
                   {activeBlockEval.ghostingBleedPct}%
                 </span>
               </div>
@@ -883,7 +883,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                   <div className="flex items-center justify-between gap-2 mb-0.5 flex-wrap">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] uppercase font-bold text-[var(--fg-dim)]">
-                        {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}:
+                        {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}
                       </span>
                       <span
                         data-testid="block-translation-provenance-badge"

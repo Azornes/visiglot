@@ -51,6 +51,7 @@ import {
   formatAccuracyVerdict,
   formatBgCleanScoreVerdict,
   formatDeltaPoints,
+  formatLocaleDecimal,
   formatSpeedVerdict,
   partitionClonedTranslators,
   resolveCanonicalActiveOcrId,
@@ -253,7 +254,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
   onOpenRunnerTab,
   onOpenVoicesArena,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [expandedDetailsIds, setExpandedDetailsIds] = useState<Record<string, boolean>>({});
   const [showAllOcr, setShowAllOcr] = useState(false);
   const [showAllTranslators, setShowAllTranslators] = useState(false);
@@ -703,15 +704,15 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 tabular-nums">
                       <span className="text-[var(--fg-dim)]">
                         {t('benchmarks.currentVsCompact', {
-                          score: formatDeltaPoints(activeDelta.activeCombinedScore ?? 0),
-                          defaultValue: `vs current (${formatDeltaPoints(activeDelta.activeCombinedScore ?? 0)} pts):`,
+                          score: formatDeltaPoints(activeDelta.activeCombinedScore ?? 0, i18n.language),
+                          defaultValue: `vs current (${formatDeltaPoints(activeDelta.activeCombinedScore ?? 0, i18n.language)} pts):`,
                         })}
                       </span>
                       <span className={activeDelta.scoreDelta > 1.5 ? 'text-emerald-400 font-semibold' : activeDelta.scoreDelta < -1.5 ? 'text-amber-400 font-semibold' : 'text-[var(--fg)] font-medium'}>
                         {activeDelta.scoreDelta > 0
-                          ? `+${formatDeltaPoints(activeDelta.scoreDelta)} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`
+                          ? `+${formatDeltaPoints(activeDelta.scoreDelta, i18n.language)} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`
                           : activeDelta.scoreDelta < 0
-                            ? `${formatDeltaPoints(activeDelta.scoreDelta)} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`
+                            ? `${formatDeltaPoints(activeDelta.scoreDelta, i18n.language)} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`
                             : t('benchmarks.equalQuality', { defaultValue: 'Equal quality' })}
                       </span>
                       <span aria-hidden="true" className="opacity-40">·</span>
@@ -780,7 +781,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 <div className="flex flex-col gap-0.5">
                   <div className="flex items-baseline gap-1.5">
                     <span className="text-[24px] font-bold leading-none font-mono tabular-nums text-[var(--fg-heading)]">
-                      {e2eCombo.combinedScore}
+                      {formatLocaleDecimal(e2eCombo.combinedScore, i18n.language)}
                     </span>
                     <span className="text-[12px] text-[var(--fg-dim)] font-medium">
                       {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
@@ -892,7 +893,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   >
                     <span>{t('benchmarks.coldShort', { defaultValue: 'Cold' })}:</span>
                     <bdi dir="ltr" className="font-mono text-[var(--fg)]">
-                      {(hudBudget.coldStartMs / 1000).toFixed(1)} {t('benchmarks.secondsShort', { defaultValue: 's' })}
+                      {formatLocaleDecimal(hudBudget.coldStartMs / 1000, i18n.language, 1)} {t('benchmarks.secondsShort', { defaultValue: 's' })}
                     </bdi>
                   </span>
                 )}
@@ -1381,7 +1382,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       value: (
                         <>
                           {engine.testedScenesCount}/{engine.totalScenesCount}
-                          {engine.coldStartMs ? ` • ${(engine.coldStartMs / 1000).toFixed(1)}s` : ''}
+                          {engine.coldStartMs ? ` • ${formatLocaleDecimal(engine.coldStartMs / 1000, i18n.language, 1)} s` : ''}
                         </>
                       ),
                     },
@@ -1644,7 +1645,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       }),
                       value: (
                         <>
-                          <bdi dir="ltr">{engine.supportedQualityScore}</bdi>{' '}
+                          <bdi dir="ltr">{formatLocaleDecimal(engine.supportedQualityScore, i18n.language)}</bdi>{' '}
                           <span className="font-sans font-medium text-[var(--fg-dim)]">
                             {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
                           </span>

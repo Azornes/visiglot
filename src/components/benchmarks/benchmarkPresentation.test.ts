@@ -9,6 +9,7 @@ import {
   formatAccuracyVerdict,
   formatBgCleanScoreVerdict,
   formatDeltaPoints,
+  formatLocaleDecimal,
   formatGhostingVerdict,
   formatSpeedVerdict,
   getScoreBadgeClass,
@@ -114,7 +115,13 @@ test('computeActiveVsRecommendedDelta honors recommendedOverride decimal precisi
   assert.equal(delta.scoreDelta, 0.5);
   assert.equal(delta.latencyDeltaMs, 152);
   assert.equal(formatDeltaPoints(0.5), '0.5');
+  assert.equal(formatDeltaPoints(0.5, 'de'), '0,5');
+  assert.equal(formatDeltaPoints(0.5, 'pl'), '0,5');
+  assert.equal(formatDeltaPoints(0.5, 'en'), '0.5');
   assert.equal(formatDeltaPoints(2.0), '2');
+  assert.equal(formatLocaleDecimal(90.5, 'de'), '90,5');
+  assert.equal(formatLocaleDecimal(2, 'pl', 1), '2,0');
+  assert.equal(formatLocaleDecimal(70.7, 'ar', 1), '70.7');
 
   const allStale = summarizeFreshnessRange([34, 45, 45, 45, 45, 45]);
   assert.ok(allStale);

@@ -220,7 +220,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
               disabled={!project}
               data-testid="audiobook-mode-chapters"
               className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors ${
-                !project ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'
+                !project ? 'cursor-not-allowed' : 'cursor-pointer'
               } ${
                 sidebarMode === 'chapters'
                   ? 'bg-[color-mix(in_srgb,var(--accent)_74%,#260a02)] text-white'
@@ -368,7 +368,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
             )}
             <span className="truncate font-medium text-[var(--fg)]">{effectiveModelLabel}</span>
             <span className="text-[var(--fg-dim)]">·</span>
-            <span className="truncate text-[var(--fg-dim)]">{ttsVoiceLabel}</span>
+            <span className="truncate font-medium text-[var(--fg)]">{ttsVoiceLabel}</span>
             {ttsLicenseInfo &&
               (ttsLicenseInfo.tier === 'non-commercial' ||
                 ttsLicenseInfo.tier === 'conditional') && (

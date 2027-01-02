@@ -58,6 +58,7 @@ import {
   type VisualBenchmarkScene,
 } from '../../services/benchmarkEngine';
 import type { MissingBenchmarksSummary } from './benchmarkPresentation';
+import { formatLocaleDecimal } from './benchmarkPresentation';
 import { Switch } from '../../shared-ui';
 import type { BenchmarkRepeatMode, MultiRunStats } from '../../services/benchmarkEnhancements';
 import type { DetailedSnapshotDiffReport } from '../../services/benchmarkSnapshotDiff';
@@ -279,7 +280,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
     resourceDelta,
     onSampleResourceMetrics,
   } = props;
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [showAdvancedLabs, setShowAdvancedLabs] = useState<boolean>(false);
   const [activeLabGroup, setActiveLabGroup] = useState<LabGroup>('corpus');
   const [includePendingInMissing, setIncludePendingInMissing] = useState<boolean>(false);
@@ -508,7 +509,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
           </span>
           {hardwareInfo.jsHeapUsedMb !== null && (
             <span>
-              Heap {hardwareInfo.jsHeapUsedMb}/{hardwareInfo.jsHeapLimitMb ?? '?'} MB
+              Heap {formatLocaleDecimal(hardwareInfo.jsHeapUsedMb, i18n.language)}/{hardwareInfo.jsHeapLimitMb ?? '?'} MB
             </span>
           )}
           <span>
@@ -700,7 +701,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
                 count: VISUAL_BENCHMARK_SCENES.length,
                 defaultValue: `${VISUAL_BENCHMARK_SCENES.length} scenes`,
               })}{' '}
-              <bdi dir="ltr">({Number(liveSummary.layoutSolverAvgMs).toFixed(1)} ms)</bdi>
+              <bdi dir="ltr">({formatLocaleDecimal(Number(liveSummary.layoutSolverAvgMs), i18n.language, 1)} ms)</bdi>
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
               {t('benchmarks.runnerLayoutCardSub', {
@@ -845,7 +846,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             data-testid="run-custom-screenshot-btn"
             disabled={!customShotBase64 || Boolean(testingEngineId) || isBatchRunning}
             onClick={onRunCustomScreenshotOcr}
-            className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:bg-[var(--control-bg)] disabled:text-[var(--fg-dim)] disabled:border disabled:border-[var(--border)] disabled:opacity-60 text-[var(--accent-fg,white)] text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+            className="btn-primary px-3 py-1.5 rounded-lg disabled:opacity-75 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <Play size={13} />
             <span>{t('benchmarks.runnerRunShotBtn', { defaultValue: 'Run OCR on Screenshot' })}</span>

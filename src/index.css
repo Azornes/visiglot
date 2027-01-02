@@ -25,9 +25,9 @@
 }
 
 .plugin-badge-local {
-  background: rgba(16, 185, 129, 0.08);
-  color: #047857;
-  border: 1px solid rgba(16, 185, 129, 0.22);
+  background: rgba(16, 185, 129, 0.12);
+  color: #064e3b;
+  border: 1px solid rgba(4, 120, 87, 0.32);
 }
 :root:not([data-theme="light"]) .plugin-badge-local,
 [data-theme="dark"] .plugin-badge-local {
@@ -37,9 +37,9 @@
 }
 
 .plugin-badge-api {
-  background: rgba(245, 158, 11, 0.08);
-  color: #b45309;
-  border: 1px solid rgba(245, 158, 11, 0.22);
+  background: rgba(245, 158, 11, 0.14);
+  color: #78350f;
+  border: 1px solid rgba(180, 83, 9, 0.36);
 }
 :root:not([data-theme="light"]) .plugin-badge-api,
 [data-theme="dark"] .plugin-badge-api {
@@ -79,19 +79,24 @@
    ========================================================================== */
 
 .btn-primary {
-  background: color-mix(in srgb, var(--accent) 74%, #260a02);
-  border-color: color-mix(in srgb, var(--accent) 80%, #260a02);
+  background: color-mix(in srgb, var(--accent) 65%, #1f0701);
+  border-color: color-mix(in srgb, var(--accent) 72%, #1f0701);
   color: #ffffff;
 }
 .btn-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 66%, #1f0701);
-  border-color: color-mix(in srgb, var(--accent) 72%, #1f0701);
+  background: color-mix(in srgb, var(--accent) 57%, #190501);
+  border-color: color-mix(in srgb, var(--accent) 64%, #190501);
 }
 .btn-primary:disabled {
   background: var(--control-bg);
   border-color: var(--border);
   color: color-mix(in srgb, var(--fg) 72%, var(--bg));
   opacity: 0.85;
+}
+
+:root:not([data-theme="light"]),
+[data-theme="dark"] {
+  --fg-dim: #b5b2a6;
 }
 
 /* ==========================================================================
@@ -150,7 +155,7 @@
 :root[data-theme="light"] .text-teal-200,
 :root[data-theme="light"] .text-teal-300,
 :root[data-theme="light"] .text-teal-400 {
-  color: #065f46;
+  color: #064e3b;
 }
 
 :root[data-theme="light"] .text-sky-100,
@@ -179,7 +184,7 @@
 :root[data-theme="light"] .text-yellow-300,
 :root[data-theme="light"] .text-yellow-400,
 :root[data-theme="light"] .text-yellow-500 {
-  color: #854d0e;
+  color: #713f12;
 }
 
 :root[data-theme="light"] .text-orange-100,

@@ -241,9 +241,28 @@ export interface FreshnessRangeSummary {
   mostlyStale: boolean;
 }
 
-export function formatDeltaPoints(delta: number): string {
+export function formatLocaleDecimal(
+  value: number,
+  locale?: string,
+  decimals?: number
+): string {
+  const formatted =
+    typeof decimals === 'number' ? value.toFixed(decimals) : String(value);
+  const lang = (locale || '').toLowerCase();
+  if (lang.startsWith('pl') || lang.startsWith('de')) {
+    return formatted.replace('.', ',');
+  }
+  return formatted;
+}
+
+export function formatDeltaPoints(delta: number, locale?: string): string {
   const rounded = Number(delta.toFixed(1));
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  const raw = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  const lang = (locale || '').toLowerCase();
+  if (lang.startsWith('pl') || lang.startsWith('de')) {
+    return raw.replace('.', ',');
+  }
+  return raw;
 }
 
 export function summarizeFreshnessRange(
