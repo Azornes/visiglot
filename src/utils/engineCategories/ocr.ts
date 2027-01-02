@@ -50,7 +50,7 @@ export function getOcrDisplayName(id: string): string {
   }
   switch (canonical) {
     case 'windows_ocr':
-      return 'Windows OCR';
+      return 'Windows Media OCR';
     case 'tesseract':
       return 'Tesseract';
     case 'rapid_ocr':

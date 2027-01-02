@@ -39,7 +39,7 @@ test('areOcrIdsEquivalent compares canonicalized forms', () => {
 });
 
 test('getOcrDisplayName resolves built-in names, dynamic overrides, and unknown passthrough', () => {
-  assert.equal(getOcrDisplayName('windows_local'), 'Windows OCR');
+  assert.equal(getOcrDisplayName('windows_local'), 'Windows Media OCR');
   assert.equal(getOcrDisplayName('pp_ocrv6'), 'PP-OCRv6 Small (PaddlePaddle 2026)');
   assert.equal(getOcrDisplayName('pp_ocrv6:tiny'), 'PP-OCRv6 Tiny (Ultra-fast)');
   assert.equal(getOcrDisplayName('pp_ocrv6:small'), 'PP-OCRv6 Small (Balanced)');

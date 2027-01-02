@@ -423,14 +423,6 @@ export const ChatView = memo(({
         </div>
 
         <div className="flex items-center gap-2 pb-2">
-          <button
-            type="button"
-            onClick={() => setShowSidebar((prev) => !prev)}
-            className="p-1.5 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer"
-            title={t('chat.toggleThreadsSidebar')}
-          >
-            {showSidebar ? <PanelLeftClose size={13} /> : <PanelLeftOpen size={13} />}
-          </button>
           <span className="settings-badge active text-[10.5px]">
             {activeChannel.provider === 'CustomLLM'
               ? t('chat.customLlmLabel', { defaultValue: 'Custom LLM' })
@@ -446,8 +438,19 @@ export const ChatView = memo(({
             data-testid="chat-threads-sidebar"
             className="w-56 shrink-0 border-e border-[var(--border)] bg-[var(--panel)]/50 flex flex-col p-2.5 gap-2 overflow-hidden"
           >
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg)]/80 px-0.5">
-              {t('chat.threadsHeading', { defaultValue: 'Threads' })}
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg)]/80">
+                {t('chat.threadsHeading', { defaultValue: 'Threads' })}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSidebar(false)}
+                className="p-1 rounded-md text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] cursor-pointer transition-colors"
+                title={t('chat.toggleThreadsSidebar')}
+                aria-label={t('chat.toggleThreadsSidebar')}
+              >
+                <PanelLeftClose size={13} />
+              </button>
             </div>
             <button
               type="button"
@@ -539,6 +542,17 @@ export const ChatView = memo(({
           <div className="settings-card">
             <div className="settings-card-header">
               <div className="settings-card-title min-w-0">
+                {!showSidebar && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSidebar(true)}
+                    className="p-1 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer shrink-0"
+                    title={t('chat.toggleThreadsSidebar')}
+                    aria-label={t('chat.toggleThreadsSidebar')}
+                  >
+                    <PanelLeftOpen size={13} />
+                  </button>
+                )}
                 <Bot size={15} color="var(--accent)" className="shrink-0" />
                 <h3 className="truncate">{activeThread?.title || activeChannel.name}</h3>
                 <span className="text-xs text-[var(--fg-dim)] hidden md:inline truncate">
@@ -633,8 +647,8 @@ export const ChatView = memo(({
                   }
                 }}
                 placeholder={t('chat.inputPlaceholder', { channel: activeChannel.name })}
-                rows={2}
-                className="flex-1 bg-transparent resize-none border-none outline-none text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] leading-relaxed"
+                rows={1}
+                className="flex-1 bg-transparent resize-none border-none outline-none text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] leading-relaxed py-2 self-center min-h-[36px] max-h-[120px]"
               />
 
               <button

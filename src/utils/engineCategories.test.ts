@@ -125,10 +125,10 @@ test('areOcrIdsEquivalent matches different alias pairs', () => {
 });
 
 test('getOcrDisplayName returns unified display name for aliases', () => {
-  assert.equal(getOcrDisplayName('windows_local'), 'Windows OCR');
+  assert.equal(getOcrDisplayName('windows_local'), 'Windows Media OCR');
   assert.equal(getOcrDisplayName('pp_ocrv6:tiny'), 'PP-OCRv6 Tiny (Ultra-fast)');
   assert.equal(getOcrDisplayName('pp_ocrv6:medium'), 'PP-OCRv6 Medium (Server)');
-  assert.equal(getOcrDisplayName('windows_ocr'), 'Windows OCR');
+  assert.equal(getOcrDisplayName('windows_ocr'), 'Windows Media OCR');
   assert.equal(getOcrDisplayName('tesseract_ocr'), 'Tesseract');
   assert.equal(getOcrDisplayName('rapid'), 'RapidOCR');
   assert.equal(getOcrDisplayName('mirage_ocr'), 'Mirage OCR (Cactus)');
