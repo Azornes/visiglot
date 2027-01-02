@@ -2006,7 +2006,7 @@ export const SubtitleView = memo(({
       )}
 
       {/* Bottom Status Line (Status + Active File & Progress Pill + Shortcuts Hint) */}
-      <div className="shrink-0 text-xs text-[var(--fg-dim)] px-2.5 py-1 border-t border-[var(--border)] bg-[var(--panel)] flex flex-wrap items-center justify-between gap-2">
+      <div className="shrink-0 text-xs text-[var(--fg-dim)] px-2.5 py-1.5 border-t border-[var(--border)] bg-[var(--panel)] flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="flex items-center gap-1.5 min-w-0">
             <span className="dot-indicator dot-working shrink-0" />

@@ -1255,7 +1255,7 @@
     "threadsHeading": "المحادثات"
   },
   "history": {
-    "title": "سجل العمليات",
+    "title": "سجل النشاط",
     "searchPlaceholder": "البحث في السجل...",
     "clearAll": "مسح السجل",
     "empty": "لا توجد عناصر في السجل بعد. ستظهر لقطات OCR والترجمات السابقة هنا.",
@@ -1270,7 +1270,7 @@
     "useInOcr": "فتح وتعديل في التعرف الضوئي",
     "confirmClearTitle": "مسح كل السجل؟",
     "confirmClearDesc": "هل تريد بالتأكيد حذف جميع الإدخالات البالغ عددها {{count}} من السجل؟",
-    "filterAll": "جميع المحركات",
+    "filterAll": "تصفية",
     "filterType": "نوع الإدخال",
     "viewCards": "بطاقات تفصيلية",
     "viewCompact": "قائمة مضغوطة",
@@ -2698,8 +2698,8 @@
     "currentVsRecommended": "إعدادك الحالي مقابل الموصى به",
     "alreadyOptimal": "أنت تستخدم بالفعل أفضل مجموعة مختبرة لهذه المهمة",
     "betterByScore": "+{{delta}} نقطة جودة أعلى",
-    "fasterByMs": "أسرع بـ {{ms}} مللي ثانية",
-    "slowerByMs": "أبطأ بـ {{ms}} مللي ثانية",
+    "fasterByMs": "أسرع بـ \u2066{{ms}} ms\u2069",
+    "slowerByMs": "أبطأ بـ \u2066{{ms}} ms\u2069",
     "untestedOnPc": "لم يتم اختبار الإعداد النشط على هذا الحاسوب بعد",
     "showDetails": "تفاصيل القياس",
     "hideDetails": "إخفاء التفاصيل",

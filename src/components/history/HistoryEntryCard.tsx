@@ -28,6 +28,7 @@ import { useTranslation } from '../../i18n';
 import { LocaleFlagIcon } from '../../shared-ui';
 import { EngineIcon } from '../common/EngineIcons';
 import { normalizeLanguageCode } from '../../utils/languages';
+import { normalizeHistoryTag } from '../../utils/historyExport';
 import { speakText } from '../../utils/speech';
 import {
   formatProviderChipLabel,
@@ -620,7 +621,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
                       onClick={() => onToggleTagFilter(tag)}
                       className="hover:text-[var(--accent)] cursor-pointer"
                     >
-                      <bdi dir="ltr">#{tag}</bdi>
+                      <bdi dir="auto">#{normalizeHistoryTag(tag) || tag}</bdi>
                     </button>
                     {onUpdateTags && (
                       <button

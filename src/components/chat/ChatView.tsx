@@ -490,6 +490,8 @@ export const ChatView = memo(({
             <div className="flex-1 overflow-y-auto space-y-1 pe-0.5">
               {filteredThreads.map((th) => {
                 const isSelected = th.id === activeThread?.id;
+                const channelName =
+                  channelMetas.find((c) => c.id === th.channelId)?.name || th.channelId;
                 return (
                   <div
                     key={th.id}
@@ -509,8 +511,8 @@ export const ChatView = memo(({
                         {t('chat.messagesCountShort', {
                           count: th.messages.length,
                           defaultValue: '{{count}} msg',
-                        })}{' '}
-                        · {channelMetas.find((c) => c.id === th.channelId)?.name || th.channelId}
+                        })}
+                        {channelName !== th.title ? ` · ${channelName}` : ''}
                       </div>
                     </div>
                     <button

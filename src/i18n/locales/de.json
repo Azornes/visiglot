@@ -1270,7 +1270,7 @@
     "useInOcr": "In OCR öffnen und bearbeiten",
     "confirmClearTitle": "Gesamten Verlauf löschen?",
     "confirmClearDesc": "Möchten Sie wirklich alle {{count}} Einträge dauerhaft aus dem Verlauf löschen?",
-    "filterAll": "Alle Dienste",
+    "filterAll": "Filtern",
     "filterType": "Eintragstyp",
     "viewCards": "Detaillierte Karten",
     "viewCompact": "Kompakte Liste",

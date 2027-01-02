@@ -166,7 +166,14 @@ export const HistoryView = React.memo(({
       if (onlyToday && !isToday(item.timestamp)) return false;
       if (onlyFavorites && !item.is_favorite) return false;
       if (selectedProvider !== 'all' && item.provider !== selectedProvider) return false;
-      if (selectedTag !== 'all' && !(item.tags || []).includes(selectedTag)) return false;
+      if (
+        selectedTag !== 'all' &&
+        !(item.tags || []).some(
+          (tVal) => normalizeHistoryTag(tVal) === normalizeHistoryTag(selectedTag)
+        )
+      ) {
+        return false;
+      }
       return true;
     });
 
