@@ -1448,7 +1448,7 @@
     "promptProfilesSection": "ملفات توجيه الترجمة (Prompts)",
     "activePromptProfile": "ملف التوجيه النشط",
     "activePromptProfileDesc": "الأسلوب والتعليمات السياقية لنموذج LLM",
-    "promptProfileGeneral": "عام (General)",
+    "promptProfileGeneral": "عام",
     "promptProfileEnPl": "إنجليزي ← بولندي (دبلجة طبيعية)",
     "promptProfileCultivation": "Donghua / Xianxia (مصطلحات الزراعة)",
     "promptProfileCustom": "توجيه مخصص",
@@ -2156,7 +2156,7 @@
     "aboutUpdateError": "فشل التحقق من التحديثات: {{error}}",
     "hotkeyHandyCaptureTitle": "اختصار الإملاء بمفتاح تعديل فقط",
     "hotkeyHandyCaptureDesc": "استخدم مستمع لوحة المفاتيح الأصلي لربط مفاتيح التعديل فقط (مثل Alt الأيمن أو Control أو Super) أو الاختصارات العادية.",
-    "hotkeyHandyCaptureBtn": "التقاط عبر handy-keys",
+    "hotkeyHandyCaptureBtn": "التقاط مفتاح التعديل",
     "hotkeyHandyCaptureListening": "اضغط أي مفتاح أو مفتاح تعديل...",
     "hotkeyHandyCaptureSuccess": "تم تعيين اختصار الإملاء إلى {{shortcut}}.",
     "hotkeyHandyCaptureEmpty": "لم يُلتقط أي مفتاح (انتهت المهلة أو غير متاح في معاينة المتصفح).",
@@ -5709,7 +5709,8 @@
     "workspaceSwitcherAria": "وضع مساحة عمل الكتاب الصوتي",
     "spectrumToggleTooltip": "إظهار/إخفاء الطيف FFT",
     "defaultVoiceShort": "افتراضي",
-    "sourcePaste": "ملصق"
+    "sourcePaste": "ملصق",
+    "msShort": "مللي ثانية"
   },
   "onboarding": {
     "title": "معالج إعداد الصوت والنماذج",

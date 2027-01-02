@@ -725,6 +725,16 @@ export function SubtitlesTestSection({
   const [subtitlesFeedback, setSubtitlesFeedback] = useState<TestFeedbackState | null>(null);
 
   const profile = promptProfile || 'general';
+  const profileLabelKeyMap: Record<string, string> = {
+    general: 'settings.promptProfileGeneral',
+    cultivation: 'settings.promptProfileCultivation',
+    anime: 'settings.promptProfileAnime',
+    games: 'settings.promptProfileGames',
+    custom: 'settings.promptProfileCustom',
+  };
+  const profileDisplayName = profileLabelKeyMap[profile]
+    ? t(profileLabelKeyMap[profile])
+    : profile;
   const providerName = resolveTranslatorLabel(activeProvider || 'mymemory', dynamicTranslators);
   const fromLang = sourceLanguage || 'auto';
   const toLang = targetLanguage || 'Polish';
@@ -794,7 +804,7 @@ export function SubtitlesTestSection({
         setSubtitlesFeedback({
           type: 'success',
           title: t('settings.subtitlesTestSuccessTitle', {
-            profile,
+            profile: profileDisplayName,
             provider: providerName,
           }),
           message: formatted,
@@ -832,7 +842,7 @@ export function SubtitlesTestSection({
       onSampleSubmit={handleRunSubtitlesTest}
       runLabel={t('settings.subtitlesTestRunLabel')}
       runDesc={t('settings.subtitlesTestRunDesc', {
-        profile,
+        profile: profileDisplayName,
         provider: providerName,
         from: normalizeLanguageCode(fromLang).toUpperCase(),
         to: normalizeLanguageCode(toLang).toUpperCase(),

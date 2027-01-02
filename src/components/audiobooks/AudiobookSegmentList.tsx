@@ -771,7 +771,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                         }
                         className="w-16 px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[10.5px] text-end tabular-nums"
                       />
-                      <span>ms</span>
+                      <span>{t('audiobooks.msShort', { defaultValue: 'ms' })}</span>
                     </label>
 
                     <select

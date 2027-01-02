@@ -976,11 +976,15 @@ export const SubtitleTableView = memo(({
         </div>
         <div>{t('subtitles.colStart', { defaultValue: 'Time (Start → End)' })}</div>
         {showOriginalCol && (
-          <div data-testid="subtitles-col-original">
+          <div data-testid="subtitles-col-original" className="ps-2 pe-3 self-stretch flex items-center">
             {t('subtitles.colOriginal', { defaultValue: 'Original Text' })}
           </div>
         )}
-        <div className="flex items-center justify-between gap-1 pe-1">
+        <div
+          className={`flex items-center justify-between gap-1 px-3 self-stretch ${
+            showOriginalCol ? 'border-s border-[var(--border)]/75' : ''
+          }`}
+        >
           <span className="truncate">{t('subtitles.colTranslation', { defaultValue: 'Translated Text' })}</span>
           <button
             type="button"

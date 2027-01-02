@@ -125,7 +125,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
             <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
               {t('settings.llmTabTitle')}
             </h2>
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] font-semibold border border-[var(--accent)]/30">
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--fg-heading)] font-semibold border border-[var(--accent)]/50">
               {t('settings.llmMultimodalBadge', { defaultValue: 'Multimodal AI' })}
             </span>
           </div>
@@ -277,7 +277,12 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
             <SecretInput
               value={formData.llm?.api_key || ''}
               onChange={(val) => updateSetting('llm', 'api_key', val)}
-              placeholder={t('settings.llmApiKeyPlaceholder')}
+              placeholder={
+                formData.llm?.provider_preset === 'ollama' ||
+                formData.llm?.provider_preset === 'lm_studio'
+                  ? t('settings.llmApiKeyPlaceholder')
+                  : 'sk-...'
+              }
               ariaLabel={t('settings.llmApiKeyLabel')}
               className="w-full sm:w-[30rem]"
             />

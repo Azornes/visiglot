@@ -138,35 +138,43 @@
   border-color: #827b6e;
 }
 
+:root[data-theme="light"] .text-emerald-100,
 :root[data-theme="light"] .text-emerald-200,
 :root[data-theme="light"] .text-emerald-300,
 :root[data-theme="light"] .text-emerald-400,
+:root[data-theme="light"] .text-green-100,
 :root[data-theme="light"] .text-green-200,
 :root[data-theme="light"] .text-green-300,
 :root[data-theme="light"] .text-green-400,
+:root[data-theme="light"] .text-teal-100,
 :root[data-theme="light"] .text-teal-200,
 :root[data-theme="light"] .text-teal-300,
 :root[data-theme="light"] .text-teal-400 {
   color: #065f46;
 }
 
+:root[data-theme="light"] .text-sky-100,
 :root[data-theme="light"] .text-sky-200,
 :root[data-theme="light"] .text-sky-300,
 :root[data-theme="light"] .text-sky-400,
+:root[data-theme="light"] .text-cyan-100,
 :root[data-theme="light"] .text-cyan-200,
 :root[data-theme="light"] .text-cyan-300,
 :root[data-theme="light"] .text-cyan-400,
+:root[data-theme="light"] .text-blue-100,
 :root[data-theme="light"] .text-blue-200,
 :root[data-theme="light"] .text-blue-300,
 :root[data-theme="light"] .text-blue-400 {
   color: #0c4a6e;
 }
 
+:root[data-theme="light"] .text-amber-100,
 :root[data-theme="light"] .text-amber-200,
 :root[data-theme="light"] .text-amber-300,
 :root[data-theme="light"] .text-amber-400,
 :root[data-theme="light"] .text-amber-500,
 :root[data-theme="light"] .text-amber-600,
+:root[data-theme="light"] .text-yellow-100,
 :root[data-theme="light"] .text-yellow-200,
 :root[data-theme="light"] .text-yellow-300,
 :root[data-theme="light"] .text-yellow-400,
@@ -174,27 +182,33 @@
   color: #854d0e;
 }
 
+:root[data-theme="light"] .text-orange-100,
 :root[data-theme="light"] .text-orange-200,
 :root[data-theme="light"] .text-orange-300,
 :root[data-theme="light"] .text-orange-400 {
   color: #9a3412;
 }
 
+:root[data-theme="light"] .text-rose-100,
 :root[data-theme="light"] .text-rose-200,
 :root[data-theme="light"] .text-rose-300,
 :root[data-theme="light"] .text-rose-400,
+:root[data-theme="light"] .text-red-100,
 :root[data-theme="light"] .text-red-200,
 :root[data-theme="light"] .text-red-300,
 :root[data-theme="light"] .text-red-400 {
   color: #991b1b;
 }
 
+:root[data-theme="light"] .text-purple-100,
 :root[data-theme="light"] .text-purple-200,
 :root[data-theme="light"] .text-purple-300,
 :root[data-theme="light"] .text-purple-400,
+:root[data-theme="light"] .text-violet-100,
 :root[data-theme="light"] .text-violet-200,
 :root[data-theme="light"] .text-violet-300,
 :root[data-theme="light"] .text-violet-400,
+:root[data-theme="light"] .text-indigo-100,
 :root[data-theme="light"] .text-indigo-200,
 :root[data-theme="light"] .text-indigo-300,
 :root[data-theme="light"] .text-indigo-400 {
@@ -253,13 +267,15 @@
 :root[data-theme="light"] .bg-amber-500\/12,
 :root[data-theme="light"] .bg-amber-500\/15,
 :root[data-theme="light"] .bg-amber-500\/18,
-:root[data-theme="light"] .bg-amber-500\/20 {
+:root[data-theme="light"] .bg-amber-500\/20,
+:root[data-theme="light"] .bg-amber-500\/25 {
   background-color: #fef3c7;
 }
 
 :root[data-theme="light"] .bg-emerald-500\/10,
 :root[data-theme="light"] .bg-emerald-500\/15,
-:root[data-theme="light"] .bg-emerald-500\/20 {
+:root[data-theme="light"] .bg-emerald-500\/20,
+:root[data-theme="light"] .bg-emerald-500\/25 {
   background-color: #dcfce7;
 }
 
@@ -267,7 +283,8 @@
 :root[data-theme="light"] .bg-sky-500\/12,
 :root[data-theme="light"] .bg-sky-500\/15,
 :root[data-theme="light"] .bg-sky-500\/18,
-:root[data-theme="light"] .bg-sky-500\/20 {
+:root[data-theme="light"] .bg-sky-500\/20,
+:root[data-theme="light"] .bg-sky-500\/25 {
   background-color: #e0f2fe;
 }
 
@@ -275,10 +292,16 @@
 :root[data-theme="light"] .bg-rose-500\/12,
 :root[data-theme="light"] .bg-rose-500\/15,
 :root[data-theme="light"] .bg-rose-500\/20,
+:root[data-theme="light"] .bg-rose-500\/25,
 :root[data-theme="light"] .bg-red-500\/10,
 :root[data-theme="light"] .bg-red-500\/15,
-:root[data-theme="light"] .bg-red-500\/20 {
+:root[data-theme="light"] .bg-red-500\/20,
+:root[data-theme="light"] .bg-red-500\/25 {
   background-color: #fee2e2;
+}
+
+:root[data-theme="light"] .border-rose-400\/50 {
+  border-color: rgba(185, 28, 28, 0.45);
 }
 
 :root[data-theme="light"] .bg-purple-500\/15,

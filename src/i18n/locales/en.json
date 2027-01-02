@@ -2156,7 +2156,7 @@
     "aboutUpdateError": "Update check failed: {{error}}",
     "hotkeyHandyCaptureTitle": "Modifier-Only Dictation Hotkey",
     "hotkeyHandyCaptureDesc": "Use the native system keyboard listener to bind modifier-only chords (e.g. Right Alt, Control, Super) or standard combinations.",
-    "hotkeyHandyCaptureBtn": "Capture with handy-keys",
+    "hotkeyHandyCaptureBtn": "Capture modifier key",
     "hotkeyHandyCaptureListening": "Press any key or modifier...",
     "hotkeyHandyCaptureSuccess": "Dictation hotkey set to {{shortcut}}.",
     "hotkeyHandyCaptureEmpty": "No key captured (timed out or unavailable in browser preview).",
@@ -3049,9 +3049,9 @@
     "runnerCustomShotTitle": "Test Your Own Screenshot (Upload / Ctrl+V)",
     "runnerCustomShotSubtitle": "Check OCR speed and accuracy on your own game or manga screenshot",
     "runnerUploadShotBtn": "Choose screenshot",
-    "runnerPasteShotBtn": "Paste from Clipboard",
-    "runnerRunShotBtn": "Run OCR on Screenshot",
-    "runnerSaveRegressionBtn": "Save as Regression Scene",
+    "runnerPasteShotBtn": "Paste from clipboard",
+    "runnerRunShotBtn": "Run OCR on screenshot",
+    "runnerSaveRegressionBtn": "Save as regression scene",
     "runnerShotGtPlaceholder": "Optional ground-truth text to compute 100-CER accuracy...",
     "runnerShotDropHint": "Drop a screenshot (PNG/WebP/JPG) or paste from clipboard (Ctrl+V) to test OCR on your own image",
     "runnerPasteUnavailable": "Paste an image with Ctrl+V directly onto this card.",
@@ -5709,7 +5709,8 @@
     "workspaceSwitcherAria": "Audiobook workspace view",
     "spectrumToggleTooltip": "Toggle FFT spectrum preview",
     "defaultVoiceShort": "Default",
-    "sourcePaste": "Pasted"
+    "sourcePaste": "Pasted",
+    "msShort": "ms"
   },
   "onboarding": {
     "title": "Voice & Model Setup Wizard",

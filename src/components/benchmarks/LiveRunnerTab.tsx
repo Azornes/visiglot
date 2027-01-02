@@ -700,7 +700,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
                 count: VISUAL_BENCHMARK_SCENES.length,
                 defaultValue: `${VISUAL_BENCHMARK_SCENES.length} scenes`,
               })}{' '}
-              <bdi dir="ltr">({liveSummary.layoutSolverAvgMs} ms)</bdi>
+              <bdi dir="ltr">({Number(liveSummary.layoutSolverAvgMs).toFixed(1)} ms)</bdi>
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
               {t('benchmarks.runnerLayoutCardSub', {

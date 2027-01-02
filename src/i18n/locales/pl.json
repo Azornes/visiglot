@@ -2156,7 +2156,7 @@
     "aboutUpdateError": "Błąd sprawdzania aktualizacji: {{error}}",
     "hotkeyHandyCaptureTitle": "Skrót dyktowania (w tym sam modyfikator)",
     "hotkeyHandyCaptureDesc": "Użyj natywnego nasłuchu systemowego, aby ustawić sam modyfikator (np. prawy Alt, Ctrl, Win) lub zwykły skrót.",
-    "hotkeyHandyCaptureBtn": "Nagraj skrót lub modyfikator",
+    "hotkeyHandyCaptureBtn": "Nagraj skrót modyfikatora",
     "hotkeyHandyCaptureListening": "Naciśnij dowolny klawisz lub modyfikator...",
     "hotkeyHandyCaptureSuccess": "Ustawiono skrót dyktowania: {{shortcut}}.",
     "hotkeyHandyCaptureEmpty": "Nie przechwycono klawisza (limit czasu lub niedostępne w podglądzie przeglądarki).",
@@ -5709,7 +5709,8 @@
     "workspaceSwitcherAria": "Widok roboczy audiobooka",
     "spectrumToggleTooltip": "Pokaż/ukryj spektrogram FFT",
     "defaultVoiceShort": "Domyślny",
-    "sourcePaste": "Wklejono"
+    "sourcePaste": "Wklejono",
+    "msShort": "ms"
   },
   "onboarding": {
     "title": "Kreator konfiguracji mowy i modeli",

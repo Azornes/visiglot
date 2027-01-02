@@ -2156,7 +2156,7 @@
     "aboutUpdateError": "Update-Prüfung fehlgeschlagen: {{error}}",
     "hotkeyHandyCaptureTitle": "Diktier-Hotkey nur mit Modifikator",
     "hotkeyHandyCaptureDesc": "Verwendet die native System-Tastaturerkennung für reine Modifikatortasten (z. B. rechte Alt-, Strg- oder Win-Taste) oder normale Tastenkombinationen.",
-    "hotkeyHandyCaptureBtn": "Mit handy-keys erfassen",
+    "hotkeyHandyCaptureBtn": "Modifikatortaste aufnehmen",
     "hotkeyHandyCaptureListening": "Beliebige Taste oder Modifikator drücken...",
     "hotkeyHandyCaptureSuccess": "Diktier-Hotkey gesetzt auf {{shortcut}}.",
     "hotkeyHandyCaptureEmpty": "Keine Taste erfasst (Zeitüberschreitung oder in der Browser-Vorschau nicht verfügbar).",
@@ -5709,7 +5709,8 @@
     "workspaceSwitcherAria": "Hörbuch-Arbeitsbereich",
     "spectrumToggleTooltip": "FFT-Spektrum umschalten",
     "defaultVoiceShort": "Standard",
-    "sourcePaste": "Eingefügt"
+    "sourcePaste": "Eingefügt",
+    "msShort": "ms"
   },
   "onboarding": {
     "title": "Einrichtungsassistent für Sprache & Modelle",
