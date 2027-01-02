@@ -777,9 +777,19 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
 
   const hasSearchQuery = searchQuery.trim().length > 0;
 
+  const hasAnyInstalledGroup = useMemo(
+    () => groupedInventory.some((g) => g.installedCount > 0 || g.loadedCount > 0),
+    [groupedInventory]
+  );
+
   const isGroupCollapsed = (group: ModelInventoryGroup): boolean => {
     if (hasSearchQuery) return false;
-    return Boolean(collapsedGroups[group.groupKey]);
+    if (Object.prototype.hasOwnProperty.call(collapsedGroups, group.groupKey)) {
+      return Boolean(collapsedGroups[group.groupKey]);
+    }
+    if (group.installedCount > 0 || group.loadedCount > 0) return false;
+    if (hasAnyInstalledGroup) return true;
+    return group.groupKey !== 'whisper';
   };
 
   const allGroupsCollapsed =

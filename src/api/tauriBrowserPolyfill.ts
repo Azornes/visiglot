@@ -17,6 +17,7 @@ import {
 } from '../services/bundledDynamicMeta.ts';
 import { bytesToBase64, encodePcm16MonoWavBuffer } from '../utils/wavCodec.ts';
 import { isLocalLlmEndpoint } from '../utils/engineCategories.ts';
+import { getModelBackendMeta } from '../utils/modelCenter.ts';
 
 const BROWSER_SETTINGS_KEY = 'visiglot_browser_settings_v1';
 
@@ -1166,7 +1167,7 @@ export function installTauriBrowserPolyfill(): void {
             backend: m.backend,
             displayName: m.displayName,
             package: m.backend,
-            capabilities: m.backend.includes('align') ? ['align'] : m.backend.includes('asr') || m.backend.includes('whisper') ? ['transcribe'] : ['synthesize'],
+            capabilities: getModelBackendMeta(m.backend).capabilities,
             runtimeAvailable: /whisper|parakeet|transcribe|canary|nemotron|voxtral|cohere/i.test(m.backend),
             cuda: true,
             estimatedSizeBytes: 1_500_000_000,

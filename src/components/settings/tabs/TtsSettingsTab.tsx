@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Check,
+  ChevronDown,
   Copy,
   Cpu,
   Edit3,
@@ -336,18 +337,24 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
             description={t('settings.ttsSystemVoiceDesc')}
             control={
               <div className="flex items-stretch gap-2 w-72 sm:w-96">
-                <select
-                  value={formData.tts.voice || 'default'}
-                  onChange={(e) => updateSetting('tts', 'voice', e.target.value)}
-                  className="form-input text-xs flex-1 min-w-0 cursor-pointer"
-                >
-                  <option value="default">{t('settings.ttsDefaultSystemVoice')}</option>
-                  {systemVoices.map((v) => (
-                    <option key={v.voiceURI || v.name} value={v.name}>
-                      {v.name} ({v.lang})
-                    </option>
-                  ))}
-                </select>
+                <div className="relative flex-1 min-w-0">
+                  <select
+                    value={formData.tts.voice || 'default'}
+                    onChange={(e) => updateSetting('tts', 'voice', e.target.value)}
+                    className="form-input text-xs w-full h-[36px] appearance-none !pe-8 cursor-pointer"
+                  >
+                    <option value="default">{t('settings.ttsDefaultSystemVoice')}</option>
+                    {systemVoices.map((v) => (
+                      <option key={v.voiceURI || v.name} value={v.name}>
+                        {v.name} ({v.lang})
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={14}
+                    className="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]"
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={onRefreshSystemVoices}

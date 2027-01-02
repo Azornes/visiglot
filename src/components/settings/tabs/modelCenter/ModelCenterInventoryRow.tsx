@@ -392,7 +392,7 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
   };
 
   const renderActions = () => (
-    <div className="flex items-center justify-end @[720px]:justify-center gap-1 shrink-0">
+    <div className="flex items-center justify-end w-full gap-1 shrink-0">
       {activeJob ? (
         <button
           type="button"
@@ -415,9 +415,7 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
                 : t('modelCenter.downloadDrama3')
             }
             aria-label={t('modelCenter.downloadDrama3')}
-            className={`${
-              item.runtimeAvailable ? 'btn-primary' : 'btn-secondary'
-            } inline-flex items-center justify-center w-7 h-7 !p-0`}
+            className="btn-secondary hover:!border-[var(--accent)] hover:!text-[var(--accent)] inline-flex items-center justify-center w-7 h-7 !p-0"
           >
             {isDownloadingDrama ? (
               <Loader2 size={14} className="shrink-0 animate-spin" />
@@ -439,8 +437,10 @@ export const ModelCenterInventoryRow: React.FC<ModelCenterInventoryRowProps> = (
                   : t('modelCenter.downloadAction')
               }
               aria-label={t('modelCenter.downloadAction')}
-              className={`${
-                item.runtimeAvailable ? 'btn-primary' : 'btn-secondary'
+              className={`btn-secondary ${
+                item.runtimeAvailable
+                  ? 'hover:!border-[var(--accent)] hover:!text-[var(--accent)]'
+                  : 'opacity-80'
               } inline-flex items-center justify-center w-7 h-7 !p-0`}
             >
               {actionBusyKey === `dl-${itemKey}` ? (

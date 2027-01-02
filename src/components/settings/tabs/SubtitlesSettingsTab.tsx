@@ -203,9 +203,9 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
 
         <div className="p-4 border-t border-[var(--border)]/35 bg-[var(--control-bg)]/15 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <label className="text-[11px] text-[var(--fg-dim)] font-medium">
+            <label className="text-[13.5px] font-medium text-[var(--fg-heading)]">
               {t('settings.customPromptLabel', {
-                defaultValue: 'Customize system instruction (Prompt):',
+                defaultValue: 'Customize system instruction (prompt)',
               })}
             </label>
             {subtitles.custom_prompt?.trim() && (
@@ -258,15 +258,17 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
           }
         />
 
-        <DualSubStylingFields
-          variant="settings"
-          secondaryOnTop={subtitles.secondary_on_top}
-          onChangeSecondaryOnTop={(onTop) => onUpdateSubtitleSetting('secondary_on_top', onTop)}
-          secondaryScale={scalePercent}
-          onChangeSecondaryScale={(val) => onUpdateSubtitleSetting('secondary_scale', val || 80)}
-          secondaryAlpha={alphaPercent}
-          onChangeSecondaryAlpha={(val) => onUpdateSubtitleSetting('secondary_alpha', val || 0)}
-        />
+        <div className={subtitles.merge_dual_subs ? '' : 'opacity-65 transition-opacity'}>
+          <DualSubStylingFields
+            variant="settings"
+            secondaryOnTop={subtitles.secondary_on_top}
+            onChangeSecondaryOnTop={(onTop) => onUpdateSubtitleSetting('secondary_on_top', onTop)}
+            secondaryScale={scalePercent}
+            onChangeSecondaryScale={(val) => onUpdateSubtitleSetting('secondary_scale', val || 80)}
+            secondaryAlpha={alphaPercent}
+            onChangeSecondaryAlpha={(val) => onUpdateSubtitleSetting('secondary_alpha', val || 0)}
+          />
+        </div>
       </SettingSection>
     </div>
   );

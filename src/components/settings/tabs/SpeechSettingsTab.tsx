@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ChevronDown,
   Cpu,
   Download,
   HardDrive,
@@ -231,18 +232,24 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           description={t('settings.speechMicrophoneDesc')}
           control={
             <div className="flex items-stretch gap-2 w-72 sm:w-96">
-              <select
-                value={formData.speech.microphone_device_id || 'default'}
-                onChange={(e) => updateSetting('speech', 'microphone_device_id', e.target.value)}
-                className="form-input text-xs flex-1 min-w-0 cursor-pointer"
-              >
-                <option value="default">{t('settings.speechDefaultDevice')}</option>
-                {audioDevices.map((dev) => (
-                  <option key={dev.deviceId} value={dev.deviceId}>
-                    {dev.label}
-                  </option>
-                ))}
-              </select>
+              <div className="relative flex-1 min-w-0">
+                <select
+                  value={formData.speech.microphone_device_id || 'default'}
+                  onChange={(e) => updateSetting('speech', 'microphone_device_id', e.target.value)}
+                  className="form-input text-xs w-full h-[36px] appearance-none !pe-8 cursor-pointer"
+                >
+                  <option value="default">{t('settings.speechDefaultDevice')}</option>
+                  {audioDevices.map((dev) => (
+                    <option key={dev.deviceId} value={dev.deviceId}>
+                      {dev.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={14}
+                  className="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]"
+                />
+              </div>
               <button
                 type="button"
                 onClick={onRefreshAudioDevices}
@@ -259,29 +266,35 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           label={t('settings.speechMicChannelLabel')}
           description={t('settings.speechMicChannelDesc')}
           control={
-            <select
-              value={
-                formData.speech.microphone_channel === null ||
-                formData.speech.microphone_channel === undefined
-                  ? ''
-                  : String(formData.speech.microphone_channel)
-              }
-              onChange={(e) =>
-                updateSetting(
-                  'speech',
-                  'microphone_channel',
-                  e.target.value === '' ? null : Number(e.target.value)
-                )
-              }
-              className="form-input text-xs w-72 sm:w-96 cursor-pointer"
-            >
-              <option value="">{t('settings.speechMicChannelAuto')}</option>
-              {[0, 1, 2, 3].map((ch) => (
-                <option key={ch} value={String(ch)}>
-                  {t('settings.speechMicChannelN', { num: ch + 1 })}
-                </option>
-              ))}
-            </select>
+            <div className="relative w-72 sm:w-96">
+              <select
+                value={
+                  formData.speech.microphone_channel === null ||
+                  formData.speech.microphone_channel === undefined
+                    ? ''
+                    : String(formData.speech.microphone_channel)
+                }
+                onChange={(e) =>
+                  updateSetting(
+                    'speech',
+                    'microphone_channel',
+                    e.target.value === '' ? null : Number(e.target.value)
+                  )
+                }
+                className="form-input text-xs w-full h-[36px] appearance-none !pe-8 cursor-pointer"
+              >
+                <option value="">{t('settings.speechMicChannelAuto')}</option>
+                {[0, 1, 2, 3].map((ch) => (
+                  <option key={ch} value={String(ch)}>
+                    {t('settings.speechMicChannelN', { num: ch + 1 })}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={14}
+                className="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]"
+              />
+            </div>
           }
         />
 

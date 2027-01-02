@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sliders } from 'lucide-react';
+import { ChevronDown, Sliders } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { SettingRow } from '../../shared-ui';
 
@@ -48,22 +48,37 @@ export const DualSubStylingFields: React.FC<DualSubStylingFieldsProps> = ({
   const { t } = useTranslation();
   const isSettings = variant === 'settings';
 
-  const positionSelect = (
+  const positionSelect = isSettings ? (
+    <div className="relative w-full sm:w-80">
+      <select
+        value={secondaryOnTop ? 'top' : 'bottom'}
+        onChange={(e) => onChangeSecondaryOnTop(e.target.value === 'top')}
+        className="form-input text-xs w-full h-[36px] appearance-none !pe-8 cursor-pointer"
+      >
+        <option value="top">
+          {t('settings.secondaryPosTop', { defaultValue: 'Top (original above translation)' })}
+        </option>
+        <option value="bottom">
+          {t('settings.secondaryPosBottom', { defaultValue: 'Bottom (original below translation)' })}
+        </option>
+      </select>
+      <ChevronDown
+        size={14}
+        className="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]"
+      />
+    </div>
+  ) : (
     <select
       value={secondaryOnTop ? 'top' : 'bottom'}
       onChange={(e) => onChangeSecondaryOnTop(e.target.value === 'top')}
-      className={isSettings ? 'form-input text-xs w-full sm:w-72 cursor-pointer' : 'sort-select'}
-      style={isSettings ? undefined : { padding: '4px 24px 4px 10px', fontSize: '11.5px' }}
+      className="sort-select"
+      style={{ padding: '4px 24px 4px 10px', fontSize: '11.5px' }}
     >
       <option value="top">
-        {isSettings
-          ? t('settings.secondaryPosTop', { defaultValue: 'Top (original above translation)' })
-          : t('subtitles.positionTop', { defaultValue: 'Top of screen' })}
+        {t('subtitles.positionTop', { defaultValue: 'Top of screen' })}
       </option>
       <option value="bottom">
-        {isSettings
-          ? t('settings.secondaryPosBottom', { defaultValue: 'Bottom (original below translation)' })
-          : t('subtitles.positionBottom', { defaultValue: 'Bottom of screen (below translation)' })}
+        {t('subtitles.positionBottom', { defaultValue: 'Bottom of screen (below translation)' })}
       </option>
     </select>
   );
@@ -135,7 +150,7 @@ export const DualSubStylingFields: React.FC<DualSubStylingFieldsProps> = ({
             label={spec.label}
             description={spec.description}
             control={
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 w-full sm:w-80">
                 <input
                   type="range"
                   step={spec.step}
@@ -143,9 +158,9 @@ export const DualSubStylingFields: React.FC<DualSubStylingFieldsProps> = ({
                   max={spec.max}
                   value={spec.value}
                   onChange={(e) => spec.onChange(Number(e.target.value))}
-                  className="w-36 sm:w-44 accent-[var(--accent)] cursor-pointer"
+                  className="flex-1 min-w-0 accent-[var(--accent)] cursor-pointer"
                 />
-                <span className="font-mono text-xs w-12 text-right">{spec.displayValue}</span>
+                <span className="font-mono text-xs w-12 text-end tabular-nums shrink-0">{spec.displayValue}</span>
               </div>
             }
           />

@@ -241,8 +241,8 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
               ? t(group.titleKey, { defaultValue: group.displayName })
               : group.displayName}
           </h3>
-          <div className="w-full @[660px]:w-auto @[660px]:ms-auto flex flex-wrap @[660px]:flex-nowrap items-center @[660px]:justify-end gap-1.5 @[660px]:gap-2.5 shrink-0">
-            <div className="flex items-center @[660px]:justify-end gap-1 @[660px]:w-28 shrink-0">
+          <div className="w-full @[660px]:w-auto @[660px]:ms-auto flex flex-wrap @[660px]:flex-nowrap items-center @[660px]:justify-end gap-1.5 @[660px]:gap-2 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               {group.capabilities.map((cap) => (
                 <span
                   key={cap}
@@ -252,7 +252,7 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
                 </span>
               ))}
             </div>
-            <div className="flex items-center @[660px]:justify-center @[660px]:w-44 shrink-0 gap-1">
+            <div className="flex items-center shrink-0 gap-1">
               {group.runtimeAvailable ? (
                 <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--accent)]/10 border border-[var(--accent)]/25 text-[var(--accent)] font-medium whitespace-nowrap">
                   {renderRuntimeBadgeLabel(group.runtimeKind)}
@@ -262,7 +262,7 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
                   title={t('modelCenter.runtimeMissingHintNamed', {
                     runtime: getRequiredRuntimeShortName(group.runtimeKind),
                   })}
-                  className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--c-awaiting_permission)]/15 border border-[var(--c-awaiting_permission)]/30 text-[var(--c-awaiting_permission)] font-medium whitespace-nowrap"
+                  className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--c-awaiting_permission)]/10 border border-[var(--c-awaiting_permission)]/25 text-[var(--c-awaiting_permission)] font-medium whitespace-nowrap"
                 >
                   {t('modelCenter.runtimeMissingNamed', {
                     runtime: getRequiredRuntimeShortName(group.runtimeKind),
@@ -275,7 +275,7 @@ export const ModelCenterGroupCard: React.FC<ModelCenterGroupCardProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex items-center @[660px]:justify-end @[660px]:min-w-24 shrink-0 gap-1">
+            <div className="flex items-center @[660px]:justify-end shrink-0 gap-1">
               {group.hfCacheCount > 0 && (
                 <span
                   className="text-[10px] px-1.5 py-0.5 rounded-full font-medium whitespace-nowrap tabular-nums"
