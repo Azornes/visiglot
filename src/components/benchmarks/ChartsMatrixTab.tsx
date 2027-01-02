@@ -837,23 +837,25 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                 {t('benchmarks.textOnlyBadge', { defaultValue: 'Text only' })}
                               </span>
                             )}
-                            {e.tested && e.provenanceLabel && (
-                              <span
-                                data-testid={`ocr-provenance-${e.id}`}
-                                className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
-                                  e.isSimulated
-                                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                                    : e.provenanceKind === 'user_pc_live'
-                                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                                      : 'bg-sky-500/10 text-sky-300 border-sky-500/30'
-                                }`}
-                              >
-                                {e.provenanceLabel}
-                              </span>
-                            )}
                             {e.tested && (
-                              <span className="text-[10px] font-mono text-[var(--fg-dim)]">
-                                {e.testedScenesCount}/{e.totalScenesCount}
+                              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                {e.provenanceLabel && (
+                                  <span
+                                    data-testid={`ocr-provenance-${e.id}`}
+                                    className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                                      e.isSimulated
+                                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                                        : e.provenanceKind === 'user_pc_live'
+                                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                          : 'bg-sky-500/10 text-sky-300 border-sky-500/30'
+                                    }`}
+                                  >
+                                    {e.provenanceLabel}
+                                  </span>
+                                )}
+                                <span className="text-[10px] font-mono text-[var(--fg-dim)]">
+                                  {e.testedScenesCount}/{e.totalScenesCount}
+                                </span>
                               </span>
                             )}
                             {e.tested && e.similarToOcrId && (
